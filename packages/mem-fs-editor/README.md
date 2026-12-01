@@ -168,6 +168,18 @@ Move/rename a file from the `from` path to the `to` path.
 
 `#move` internally uses `#copy` and `#delete`, so `from` can be a glob pattern, and you can provide `options.globOptions` with it. `options.metadata` is passed through to the copy (see [File metadata](#file-metadata)).
 
+### `#glob(patterns, [options])`
+
+Returns the absolute paths, sorted, of the files matching `patterns` (a glob or an array of globs, `!` for exclusion), on disk and in the `mem-fs` store. Files deleted in the store are left out.
+
+- `options.fromBasePath`: folder the relative patterns are resolved from, as in `copy`, defaults to `process.cwd()`.
+- `options.globOptions`: options for disk globbing ([tinyglobby](https://github.com/SuperchupuDev/tinyglobby#options)): `caseSensitiveMatch`, `deep`, `dot`, `expandDirectories` and `followSymbolicLinks`.
+- `options.storeMatchOptions`: options for matching the store files ([picomatch](https://github.com/micromatch/picomatch#options)).
+
+### `#globAsync(patterns, [options])`
+
+Async version of `glob`, which globs the disk asynchronously.
+
 ### `#exists(filepath)`
 
 Returns `true` if a file exists. Returns `false` if the file is not found or deleted.
