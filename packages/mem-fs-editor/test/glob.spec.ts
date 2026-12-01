@@ -10,7 +10,7 @@ describe.each(['glob', 'globAsync'] as const)('#%s()', (method) => {
 
   // `glob` returns the paths, `globAsync` a promise of them.
   const run = (...args: Parameters<MemFsEditor['glob']>): Promise<string[]> =>
-    Promise.resolve(memFs[method](...args));
+    Promise.resolve().then(() => memFs[method](...args));
 
   beforeEach(() => {
     memFs = create(createMemFs<MemFsEditorFile>());
@@ -77,6 +77,31 @@ describe.each(['glob', 'globAsync'] as const)('#%s()', (method) => {
     await expect(
       run(['file-tpl*.txt', '!file-tpl-*.txt'], { fromBasePath }),
     ).resolves.toEqual([getFixture('file-tpl.txt')]);
+  });
+
+  it('applies the negated patterns to the disk and the store alike, whatever their order', async () => {
+    memFs.write(getFixture('file-tpl-new.txt'), 'new');
+    await expect(
+      run(['file-tpl*.txt', '!file-tpl*.txt', 'file-tpl-*.txt'], { fromBasePath }),
+    ).resolves.toEqual([]);
+  });
+
+  it('resolves the disk and the store patterns from fromBasePath, ignoring globOptions.cwd', async () => {
+    const storeOnly = path.resolve('/store-only');
+    memFs.write(path.join(storeOnly, 'file.txt'), 'file');
+    // `cwd` is no longer typed, as JavaScript callers could still pass it.
+    const globOptions = { cwd: fromBasePath, dot: false };
+    await expect(run('*.txt', { fromBasePath: storeOnly, globOptions })).resolves.toEqual(
+      [path.join(storeOnly, 'file.txt')],
+    );
+  });
+
+  it('throws on the removed storeMatchOptions', async () => {
+    // `storeMatchOptions` is no longer typed, as JavaScript callers could still pass it.
+    const options = { fromBasePath, storeMatchOptions: { dot: true } };
+    await expect(run('*.txt', options)).rejects.toThrow(
+      '`storeMatchOptions` was removed, pass the matching options in `globOptions`',
+    );
   });
 
   it('returns each file once', async () => {

@@ -8,7 +8,7 @@ import { isDynamicPattern } from 'tinyglobby';
 import normalize from 'normalize-path';
 import File from 'vinyl';
 
-import type { GlobOptions } from './glob.ts';
+import { assertNoStoreMatchOptions, type GlobOptions } from './glob.ts';
 
 import type { MemFsEditor } from '../index.ts';
 import {
@@ -148,6 +148,7 @@ export async function copyAsync<
   to: string,
   options: CopyAsyncOptions<TransformData, TransformOptions> = {},
 ): Promise<void> {
+  assertNoStoreMatchOptions(options);
   const resolvedTo = path.resolve(to);
   const { noGlob = false } = options;
   const hasGlobOptions = Boolean(options.globOptions);

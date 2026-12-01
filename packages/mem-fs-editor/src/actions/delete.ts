@@ -1,37 +1,22 @@
 import path from 'node:path';
-import { globSync, type GlobOptions } from 'tinyglobby';
-import normalize from 'normalize-path';
 
 import type { MemFsEditor } from '../index.ts';
 import { setDeletedFileState } from '../state.ts';
-import { globify, matchPatterns } from '../util.ts';
+import { globify } from '../util.ts';
+import type { GlobOptions } from './glob.ts';
 
 export default function deleteAction(
   this: MemFsEditor,
   paths: string | string[],
   options?: {
-    globOptions?: Omit<GlobOptions, 'patterns' | 'absolute' | 'onlyFiles'>;
+    /** Glob options, see `glob`. */
+    globOptions?: GlobOptions['globOptions'];
   },
 ): void {
   const pathsArray = Array.isArray(paths) ? paths : [paths];
   const resolvedPaths = globify(pathsArray.map((filePath) => path.resolve(filePath)));
 
-  const globOptions = options?.globOptions ?? {};
-  const files = new Set([
-    ...globSync(resolvedPaths, {
-      ...globOptions,
-      absolute: true,
-      onlyFiles: true,
-    }).map((filePath) => path.resolve(filePath)),
-    ...matchPatterns(
-      this.store
-        .all()
-        .map((file) => file.path)
-        .map((filePath) => normalize(filePath)),
-      resolvedPaths,
-    ).map((filePath) => path.resolve(filePath)),
-  ]);
-  for (const file of files) {
+  for (const file of this.glob(resolvedPaths, { globOptions: options?.globOptions })) {
     const storeFile = this.store.get(file);
     setDeletedFileState(storeFile);
     storeFile.contents = null;

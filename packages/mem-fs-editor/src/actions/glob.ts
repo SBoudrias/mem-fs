@@ -1,3 +1,4 @@
+import assert from 'node:assert';
 import path from 'node:path';
 import normalize from 'normalize-path';
 import {
@@ -22,7 +23,6 @@ export type GlobOptions = {
     TinyGlobOptions,
     | 'braceExpansion'
     | 'caseSensitiveMatch'
-    | 'cwd'
     | 'debug'
     | 'deep'
     | 'dot'
@@ -48,6 +48,16 @@ const toStoreMatchOptions = ({
   noglobstar: globstar === false,
 });
 
+/**
+ * Throw on the removed `storeMatchOptions`, which JavaScript callers could still pass and see ignored.
+ */
+export const assertNoStoreMatchOptions = (options: object): void => {
+  assert.ok(
+    !('storeMatchOptions' in options),
+    '`storeMatchOptions` was removed, pass the matching options in `globOptions`',
+  );
+};
+
 type ResolvedGlob = {
   fromBasePath: string;
   patternList: string[];
@@ -55,11 +65,13 @@ type ResolvedGlob = {
 };
 
 const resolveGlob = (patterns: string | string[], options: GlobOptions): ResolvedGlob => {
+  assertNoStoreMatchOptions(options);
   const fromBasePath = path.resolve(options.fromBasePath ?? process.cwd());
   const patternList = [patterns].flat();
   const diskGlobOptions = {
-    cwd: fromBasePath,
     ...options.globOptions,
+    // `fromBasePath` resolves the patterns of the disk and of the store alike.
+    cwd: fromBasePath,
     absolute: true,
     onlyFiles: true,
   };

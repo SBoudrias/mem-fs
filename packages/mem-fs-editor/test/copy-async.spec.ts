@@ -102,6 +102,18 @@ describe.each(['copy', 'copyAsync'] as const)('#%s()', (method) => {
     expect(memFs.exists('/new/path/file-tpl.txt')).toBe(true);
   });
 
+  it('throws on the removed storeMatchOptions', async () => {
+    // `storeMatchOptions` is no longer typed, as JavaScript callers could still pass it.
+    const options = { fromBasePath: getFixture(), storeMatchOptions: { dot: true } };
+    await expect(
+      Promise.resolve().then(() =>
+        memFs[method](getFixture('file-a.txt'), '/new/path/', options),
+      ),
+    ).rejects.toThrow(
+      '`storeMatchOptions` was removed, pass the matching options in `globOptions`',
+    );
+  });
+
   describe('using append option', () => {
     it('should append file to file already loaded', async () => {
       const filepath = getFixture('file-a.txt');

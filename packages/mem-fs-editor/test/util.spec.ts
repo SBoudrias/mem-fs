@@ -105,11 +105,8 @@ describe('matchPatterns()', () => {
     expect(matchPatterns(paths, ['/a/*', '!/a/c.txt'])).toEqual(['/a/b.txt', '/a/d.js']);
   });
 
-  it('keeps the paths matching a pattern after a negated one', () => {
-    expect(matchPatterns(paths, ['/a/*', '!/a/*.txt', '/a/c.txt'])).toEqual([
-      '/a/c.txt',
-      '/a/d.js',
-    ]);
+  it('removes the paths matching a negated pattern, whatever its order', () => {
+    expect(matchPatterns(paths, ['/a/*', '!/a/*.txt', '/a/c.txt'])).toEqual(['/a/d.js']);
   });
 
   it('keeps nothing with only negated patterns', () => {

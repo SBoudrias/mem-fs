@@ -126,29 +126,26 @@ export function resolveGlobOptions({
 }
 
 /**
- * Filter the paths matching the patterns, like multimatch: a path is kept when the last pattern that matches it is not
- * a negation (`!`).
+ * Filter the paths matching the patterns, like tinyglobby: a path is kept when it matches a pattern and none of the
+ * negated (`!`) ones, whatever their order.
  */
 export function matchPatterns(
   paths: string[],
   patterns: string | string[],
   options?: PicomatchOptions,
 ): string[] {
-  const matchers = [patterns].flat().map((pattern) => {
-    const negated = pattern.startsWith('!');
-    // Pass an options object so picomatch picks the platform separator.
-    return {
-      negated,
-      isMatch: picomatch(negated ? pattern.slice(1) : pattern, { ...options }),
-    };
-  });
-  return paths.filter((filePath) => {
-    let matched = false;
-    for (const { negated, isMatch } of matchers) {
-      if (isMatch(filePath)) {
-        matched = !negated;
-      }
-    }
-    return matched;
-  });
+  const patternList = [patterns].flat();
+  const positive = patternList.filter((pattern) => !pattern.startsWith('!'));
+  const negated = patternList
+    .filter((pattern) => pattern.startsWith('!'))
+    .map((pattern) => pattern.slice(1));
+  if (positive.length === 0) {
+    return [];
+  }
+
+  // Pass an options object so picomatch picks the platform separator.
+  const isMatch = picomatch(positive, { ...options });
+  const isExcluded =
+    negated.length > 0 ? picomatch(negated, { ...options }) : () => false;
+  return paths.filter((filePath) => isMatch(filePath) && !isExcluded(filePath));
 }
