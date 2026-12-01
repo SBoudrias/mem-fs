@@ -95,6 +95,20 @@ describe.each(['copy', 'copyAsync'] as const)('#%s()', (method) => {
     expect(memFs.store.get(newPath).editorMetadata).toEqual({ foo: 1 });
   });
 
+  it('copies the globbed files that exist only in the store', async () => {
+    const fromBasePath = path.resolve('/store-only');
+    memFs.write(path.join(fromBasePath, 'file.txt'), 'file');
+    await memFs[method]('*.txt', '/new/path/', { fromBasePath });
+    expect(memFs.read('/new/path/file.txt')).toBe('file');
+  });
+
+  it('copies a file that exists only in the store to the exact destination', async () => {
+    const filePath = path.resolve('/store-only/file.txt');
+    memFs.write(filePath, 'file');
+    await memFs[method](filePath, '/new/path/renamed.txt');
+    expect(memFs.read('/new/path/renamed.txt')).toBe('file');
+  });
+
   describe('using append option', () => {
     it('should append file to file already loaded', async () => {
       const filepath = getFixture('file-a.txt');
