@@ -107,6 +107,9 @@ export default defineConfig({
     'vitest/prefer-called-exactly-once-with': 'off',
     'vitest/prefer-called-times': 'off',
     'vitest/prefer-strict-equal': 'off',
+    // eslint/no-redeclare cannot model TypeScript's intentional
+    // class/interface declaration merging (used by mem-fs-editor's index.ts)
+    'eslint/no-redeclare': 'off',
     // Store/editor classes do not use explicit member accessibility
     'typescript/explicit-member-accessibility': 'off',
 
