@@ -50,9 +50,8 @@
     "deep-extend": "^0.6.0",
     "ejs": "^7.0.2",
     "isbinaryfile": "5.0.7",
-    "minimatch": "^11.0.9",
-    "multimatch": "^8.0.0",
     "normalize-path": "^3.0.0",
+    "picomatch": "^4.0.4",
     "textextensions": "^6.11.0",
     "tinyglobby": "^0.2.15",
     "vinyl": "^3.0.1"

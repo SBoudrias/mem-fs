@@ -6,6 +6,7 @@ import normalize from 'normalize-path';
 import { isBinaryFileSync } from 'isbinaryfile';
 import textextensions from 'textextensions';
 import binaryextensions from 'binaryextensions';
+import picomatch, { type PicomatchOptions } from 'picomatch';
 
 function notNullOrExclusion(file?: string): boolean {
   return file != null && !file.startsWith('!');
@@ -122,4 +123,32 @@ export function resolveGlobOptions({
   hasDynamicPattern?: boolean;
 }): { preferFiles: boolean } {
   return { preferFiles: noGlob === true || hasDynamicPattern !== true };
+}
+
+/**
+ * Filter the paths matching the patterns, like multimatch: a path is kept when the last pattern that matches it is not
+ * a negation (`!`).
+ */
+export function matchPatterns(
+  paths: string[],
+  patterns: string | string[],
+  options?: PicomatchOptions,
+): string[] {
+  const matchers = [patterns].flat().map((pattern) => {
+    const negated = pattern.startsWith('!');
+    // Pass an options object so picomatch picks the platform separator.
+    return {
+      negated,
+      isMatch: picomatch(negated ? pattern.slice(1) : pattern, { ...options }),
+    };
+  });
+  return paths.filter((filePath) => {
+    let matched = false;
+    for (const { negated, isMatch } of matchers) {
+      if (isMatch(filePath)) {
+        matched = !negated;
+      }
+    }
+    return matched;
+  });
 }

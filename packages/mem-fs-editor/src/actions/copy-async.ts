@@ -8,10 +8,11 @@ import { glob, type GlobOptions, isDynamicPattern } from 'tinyglobby';
 import normalize from 'normalize-path';
 import File from 'vinyl';
 
-import multimatch, { type Options as MultimatchOptions } from 'multimatch';
+import { type PicomatchOptions } from 'picomatch';
 
 import type { MemFsEditor } from '../index.ts';
 import {
+  matchPatterns,
   resolveFromPaths,
   getCommonPath,
   globify,
@@ -70,7 +71,7 @@ type CopyAsyncOptions<
   noGlob?: boolean;
   /**
    * Options for disk globbing.
-   * Glob options that should be compatible with minimatch results.
+   * Glob options that should be compatible with picomatch results.
    */
   globOptions?: Pick<
     GlobOptions,
@@ -85,7 +86,7 @@ type CopyAsyncOptions<
   /**
    * Options for store files matching.
    */
-  storeMatchOptions?: MultimatchOptions;
+  storeMatchOptions?: PicomatchOptions;
   ignoreNoMatch?: boolean;
   fromBasePath?: string;
 };
@@ -165,13 +166,13 @@ export async function copyAsync<
   const resolvedTo = path.resolve(to);
   const { noGlob = false } = options;
   const hasGlobOptions = Boolean(options.globOptions);
-  const hasMultimatchOptions = Boolean(options.storeMatchOptions);
+  const hasStoreMatchOptions = Boolean(options.storeMatchOptions);
   assert.ok(
     !noGlob || !hasGlobOptions,
     '`noGlob` and `globOptions` are mutually exclusive',
   );
   assert.ok(
-    !noGlob || !hasMultimatchOptions,
+    !noGlob || !hasStoreMatchOptions,
     '`noGlob` and `storeMatchOptions` are mutually exclusive',
   );
 
@@ -224,7 +225,7 @@ export async function copyAsync<
       // The store may have a glob path and when we try to copy it will fail because not real file
       .filter((filePath) => !isDynamicPattern(filePath));
 
-    for (const filePath of multimatch(
+    for (const filePath of matchPatterns(
       normalizedStoreFilePaths,
       patterns.map((p) =>
         path.isAbsolute(p) ? p : path.posix.join(normalize(fromBasePath), p),

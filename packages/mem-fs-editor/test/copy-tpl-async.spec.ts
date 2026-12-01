@@ -4,7 +4,6 @@ import path from 'node:path';
 import { type MemFsEditor, type MemFsEditorFile, create } from '../src/index.ts';
 import { create as createMemFs } from 'mem-fs';
 import { getFixture } from './fixtures.ts';
-import multimatch from 'multimatch';
 import { type GlobOptions } from 'tinyglobby';
 import normalizePath from 'normalize-path';
 
@@ -25,14 +24,6 @@ const tinyglobbyMocks = vi.hoisted(() => ({
   glob: vi.fn<TinyglobbyMocks['glob']>(),
   globSync: vi.fn<TinyglobbyMocks['globSync']>(),
 }));
-
-vi.mock(import('multimatch'), async (importOriginal) => {
-  const actual = await importOriginal<{ default: typeof multimatch }>();
-  return {
-    ...actual,
-    default: vi.fn<typeof multimatch>().mockImplementation(actual.default),
-  };
-});
 
 // The `import()` module form types `importOriginal` as the real module, which
 // forces references to tinyglobby's deprecated options-only glob/globSync
@@ -175,21 +166,27 @@ describe.each(['copyTpl', 'copyTplAsync'] as const)('#%s()', (method) => {
     }
   });
 
-  it('should pass storeMatchOptions to multimatch', async () => {
-    const storeMatchOptions = { debug: false } as const;
-    const filepath = getFixture('file-tpl-partial.*');
+  it('should pass storeMatchOptions to the store matching', async () => {
+    const fromBasePath = '/store-only';
+    memFs.write(`${fromBasePath}/.dot.txt`, 'dot');
+    memFs.write(`${fromBasePath}/file.txt`, 'file');
     await memFs[method](
-      [filepath],
+      '*.txt',
       '/new/path/',
       {},
-      { storeMatchOptions, fromBasePath: getFixture() },
+      { fromBasePath, storeMatchOptions: { dot: true } },
     );
+    expect(memFs.read('/new/path/.dot.txt')).toBe('dot');
+    expect(memFs.read('/new/path/file.txt')).toBe('file');
+  });
 
-    expect(multimatch).toHaveBeenCalledWith(
-      expect.any(Array),
-      [normalizePath(filepath)],
-      storeMatchOptions,
-    );
+  it('should not match dot files in the store by default', async () => {
+    const fromBasePath = '/store-only';
+    memFs.write(`${fromBasePath}/.dot.txt`, 'dot');
+    memFs.write(`${fromBasePath}/file.txt`, 'file');
+    await memFs[method]('*.txt', '/new/path/', {}, { fromBasePath });
+    expect(memFs.exists('/new/path/.dot.txt')).toBe(false);
+    expect(memFs.read('/new/path/file.txt')).toBe('file');
   });
 
   it('should fail when passing noGlob and storeMatchOptions', async () => {
