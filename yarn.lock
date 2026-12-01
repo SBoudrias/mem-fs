@@ -1229,8 +1229,8 @@ __metadata:
   linkType: hard
 
 "@sboudrias/package@npm:^1.0.1":
-  version: 1.0.4
-  resolution: "@sboudrias/package@npm:1.0.4"
+  version: 1.1.1
+  resolution: "@sboudrias/package@npm:1.1.1"
   dependencies:
     clipanion: "npm:^4.0.0-rc.4"
     globby: "npm:^16.2.0"
@@ -1240,7 +1240,7 @@ __metadata:
     yaml: "npm:^2.9.0"
   bin:
     package: dist/bin.js
-  checksum: 10/d7ab6efa007e740bf56867e1204ed2144048730e7331564a3f71e6d996ff304c86192de3ab1d652efa00b00316604e7bbad7edcab472b6fc26b9af9341a47ec5
+  checksum: 10/d2ac20d25c001e810ab09af756a2e10bee0b2517b30f53198919800bbf0c407be4356365a4b5217c361f7aa22627c648d63c0a0c2e2efd6c5b3fa550f2065ceb
   languageName: node
   linkType: hard
 
