@@ -69,14 +69,9 @@ type CopyAsyncOptions<
 > = CopySingleAsyncOptions<TransformData, TransformOptions> & {
   noGlob?: boolean;
   /**
-   * Options for disk globbing.
-   * Glob options that should be compatible with picomatch results.
+   * Glob options, see `glob`.
    */
   globOptions?: GlobOptions['globOptions'];
-  /**
-   * Options for store files matching.
-   */
-  storeMatchOptions?: GlobOptions['storeMatchOptions'];
   ignoreNoMatch?: boolean;
   fromBasePath?: string;
 };
@@ -156,14 +151,9 @@ export async function copyAsync<
   const resolvedTo = path.resolve(to);
   const { noGlob = false } = options;
   const hasGlobOptions = Boolean(options.globOptions);
-  const hasStoreMatchOptions = Boolean(options.storeMatchOptions);
   assert.ok(
     !noGlob || !hasGlobOptions,
     '`noGlob` and `globOptions` are mutually exclusive',
-  );
-  assert.ok(
-    !noGlob || !hasStoreMatchOptions,
-    '`noGlob` and `storeMatchOptions` are mutually exclusive',
   );
 
   if (typeof from === 'string') {
@@ -201,7 +191,6 @@ export async function copyAsync<
       ...(await this.globAsync(patterns, {
         fromBasePath,
         globOptions: options.globOptions,
-        storeMatchOptions: options.storeMatchOptions,
       })),
     );
   }

@@ -38,7 +38,7 @@ describe.each(['glob', 'globAsync'] as const)('#%s()', (method) => {
     );
   });
 
-  it('finds the files only in the store with the store match options', async () => {
+  it('finds the files only in the store with the glob options', async () => {
     const storeOnly = path.resolve('/store-only');
     memFs.write(path.join(storeOnly, '.dot.txt'), 'dot');
     memFs.write(path.join(storeOnly, 'file.txt'), 'file');
@@ -46,11 +46,23 @@ describe.each(['glob', 'globAsync'] as const)('#%s()', (method) => {
       path.join(storeOnly, 'file.txt'),
     ]);
     await expect(
-      run('*.txt', { fromBasePath: storeOnly, storeMatchOptions: { dot: true } }),
+      run('*.txt', { fromBasePath: storeOnly, globOptions: { dot: true } }),
     ).resolves.toEqual([
       path.join(storeOnly, '.dot.txt'),
       path.join(storeOnly, 'file.txt'),
     ]);
+  });
+
+  it('matches the files only in the store ignoring case', async () => {
+    const storeOnly = path.resolve('/store-only');
+    memFs.write(path.join(storeOnly, 'FILE.TXT'), 'file');
+    await expect(run('*.txt', { fromBasePath: storeOnly })).resolves.toEqual([]);
+    await expect(
+      run('*.txt', {
+        fromBasePath: storeOnly,
+        globOptions: { caseSensitiveMatch: false },
+      }),
+    ).resolves.toEqual([path.join(storeOnly, 'FILE.TXT')]);
   });
 
   it('leaves out the files deleted in the store', async () => {

@@ -173,8 +173,7 @@ Move/rename a file from the `from` path to the `to` path.
 Returns the absolute paths, sorted, of the files matching `patterns` (a glob or an array of globs, `!` for exclusion), on disk and in the `mem-fs` store. Files deleted in the store are left out.
 
 - `options.fromBasePath`: folder the relative patterns are resolved from, as in `copy`, defaults to `process.cwd()`.
-- `options.globOptions`: options for disk globbing ([tinyglobby](https://github.com/SuperchupuDev/tinyglobby#options)): `caseSensitiveMatch`, `deep`, `dot`, `expandDirectories` and `followSymbolicLinks`.
-- `options.storeMatchOptions`: options for matching the store files ([picomatch](https://github.com/micromatch/picomatch#options)).
+- `options.globOptions`: [tinyglobby](https://github.com/SuperchupuDev/tinyglobby#options) options. `braceExpansion`, `caseSensitiveMatch`, `dot`, `extglob` and `globstar` apply to the disk and the store files; `cwd`, `debug`, `deep`, `expandDirectories` and `followSymbolicLinks` to the disk only.
 
 ### `#globAsync(patterns, [options])`
 

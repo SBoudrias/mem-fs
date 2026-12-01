@@ -15,22 +15,38 @@ export type GlobOptions = {
   /** Folder the relative patterns are resolved from, like in `copy`, defaults to `process.cwd()`. */
   fromBasePath?: string;
   /**
-   * Options for disk globbing.
-   * Glob options that should be compatible with picomatch results.
+   * Glob options. `braceExpansion`, `caseSensitiveMatch`, `dot`, `extglob` and `globstar` apply to the disk and the
+   * store files, the others to the disk only.
    */
   globOptions?: Pick<
     TinyGlobOptions,
+    | 'braceExpansion'
     | 'caseSensitiveMatch'
     | 'cwd'
     | 'debug'
     | 'deep'
     | 'dot'
     | 'expandDirectories'
+    | 'extglob'
     | 'followSymbolicLinks'
+    | 'globstar'
   >;
-  /** Options for store files matching. */
-  storeMatchOptions?: PicomatchOptions;
 };
+
+/** The picomatch options for the store files, as tinyglobby derives them for the disk. */
+const toStoreMatchOptions = ({
+  braceExpansion,
+  caseSensitiveMatch,
+  dot,
+  extglob,
+  globstar,
+}: NonNullable<GlobOptions['globOptions']> = {}): PicomatchOptions => ({
+  dot,
+  nobrace: braceExpansion === false,
+  nocase: caseSensitiveMatch === false,
+  noextglob: extglob === false,
+  noglobstar: globstar === false,
+});
 
 type ResolvedGlob = {
   fromBasePath: string;
@@ -72,7 +88,7 @@ function matchFiles(
       // The store may have a glob path, which is not a real file
       .filter((filePath) => !isDynamicPattern(filePath)),
     storePatterns,
-    options.storeMatchOptions,
+    toStoreMatchOptions(options.globOptions),
   );
 
   return [

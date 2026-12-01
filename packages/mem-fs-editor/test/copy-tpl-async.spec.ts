@@ -166,7 +166,7 @@ describe.each(['copyTpl', 'copyTplAsync'] as const)('#%s()', (method) => {
     }
   });
 
-  it('should pass storeMatchOptions to the store matching', async () => {
+  it('should pass globOptions to the store matching', async () => {
     const fromBasePath = '/store-only';
     memFs.write(`${fromBasePath}/.dot.txt`, 'dot');
     memFs.write(`${fromBasePath}/file.txt`, 'file');
@@ -174,7 +174,7 @@ describe.each(['copyTpl', 'copyTplAsync'] as const)('#%s()', (method) => {
       '*.txt',
       '/new/path/',
       {},
-      { fromBasePath, storeMatchOptions: { dot: true } },
+      { fromBasePath, globOptions: { dot: true } },
     );
     expect(memFs.read('/new/path/.dot.txt')).toBe('dot');
     expect(memFs.read('/new/path/file.txt')).toBe('file');
@@ -187,23 +187,6 @@ describe.each(['copyTpl', 'copyTplAsync'] as const)('#%s()', (method) => {
     await memFs[method]('*.txt', '/new/path/', {}, { fromBasePath });
     expect(memFs.exists('/new/path/.dot.txt')).toBe(false);
     expect(memFs.read('/new/path/file.txt')).toBe('file');
-  });
-
-  it('should fail when passing noGlob and storeMatchOptions', async () => {
-    const expectedError = '`noGlob` and `storeMatchOptions` are mutually exclusive';
-    const from = ['foo'];
-    const dest = '/new/path/';
-    const data = {};
-    const options = { storeMatchOptions: { debug: false }, noGlob: true };
-    if (method === 'copyTpl') {
-      expect(() => {
-        memFs[method](from, dest, data, options);
-      }).toThrow(expectedError);
-    } else {
-      await expect(memFs[method](from, dest, data, options)).rejects.toThrow(
-        expectedError,
-      );
-    }
   });
 
   it('perform no substitution on binary files', async () => {

@@ -51,14 +51,9 @@ type CopyOptions<TransformData = unknown, TransformOptions = unknown> = CopySing
 > & {
   noGlob?: boolean;
   /**
-   * Options for disk globbing.
-   * Glob options that should be compatible with picomatch results.
+   * Glob options, see `glob`.
    */
   globOptions?: GlobOptions['globOptions'];
-  /**
-   * Options for store files matching.
-   */
-  storeMatchOptions?: GlobOptions['storeMatchOptions'];
   ignoreNoMatch?: boolean;
   fromBasePath?: string;
 };
@@ -140,14 +135,9 @@ export function copy<const TransformData = unknown, const TransformOptions = unk
 ): void {
   const { fromBasePath = getCommonPath(from), noGlob = false } = options;
   const hasGlobOptions = Boolean(options.globOptions);
-  const hasStoreMatchOptions = Boolean(options.storeMatchOptions);
   assert.ok(
     !noGlob || !hasGlobOptions,
     '`noGlob` and `globOptions` are mutually exclusive',
-  );
-  assert.ok(
-    !noGlob || !hasStoreMatchOptions,
-    '`noGlob` and `storeMatchOptions` are mutually exclusive',
   );
 
   const resolvedFromPaths = resolveFromPaths({ from, fromBasePath });
@@ -178,7 +168,6 @@ export function copy<const TransformData = unknown, const TransformOptions = unk
     const globbedFiles = this.glob(patterns, {
       fromBasePath,
       globOptions: options.globOptions,
-      storeMatchOptions: options.storeMatchOptions,
     });
 
     const foundResolvedFrom = new Set(foundFiles.map((file) => file.resolvedFrom));
