@@ -62,14 +62,6 @@ Append the new contents to the current file contents.
 - `options.create` (default `false`). Create the file if doesn't exists.
 - `options.metadata`: An arbitrary object attached to the file as `editorMetadata`. See [File metadata](#file-metadata).
 
-### `#appendTpl(filepath, contents, data[, options])`
-
-Append the new `contents` to the existing `filepath` content and parse the new contents as an [ejs](http://ejs.co/) template where `data` is the template context (the variable names available inside the template).
-
-- `options.trimEnd` (default `true`). Trim trailing whitespace of the current file contents.
-- `options.separator` (default `os.EOL`). Separator to insert between current and new contents.
-- `options.transformOptions`. Options passed to the EJS renderer when processing the template, similar to `copyTpl`.
-
 ### `#extendJSON(filepath, contents[, replacer [, space]])`
 
 Extend the content of an existing JSON file with the partial objects provided as argument.
@@ -131,37 +123,6 @@ Same parameters of `copy`. The `fileTransform` function can also return a `Promi
 
 See [copy() documentation for more details](#copyfrom-to-options).
 
-### `#copyTpl(from, to, data[, options])`
-
-Copy the `from` file and, if it is not a binary file, parse its content as an [ejs](http://ejs.co/) template where `data` is the template context (the variable names available inside the template).
-
-`options.transformOptions` replaced the old `tplOptions` parameter and is passed as ejs options. `mem-fs-editor` automatically setup the filename option so you can easily use partials.
-
-You can also optionally pass a `options` object (see [copy() documentation for more details](#copyfrom-to-options)).
-
-Templates syntax looks like this:
-
-```
-<%= value %>
-<%- include('partial.ejs', { name: 'Simon' }) %>
-```
-
-Dir syntax looks like this:
-
-```
-/some/path/dir<%= value %>/...
-```
-
-Refer to the [ejs documentation](http://ejs.co/) for more details.
-
-### `#copyTplAsync(from, to, data[, options])`
-
-Async version of `copyTpl` that uses `copyAsync` instead of `copy`.
-
-Can be used for best performance. Reduces overheads.
-
-Same parameters of `copyTpl` (see [copyTpl() documentation for more details](#copytplfrom-to-data-options)).
-
 ### `#move(from, to, [options])`
 
 Move/rename a file from the `from` path to the `to` path.
@@ -188,7 +149,7 @@ returns promise that is resolved once the pipeline is finished.
 
 ## File metadata
 
-Editor actions that create or copy files (`write`, `writeJSON`, `extendJSON`, `append`, `appendTpl`, `copy`, `copyAsync`, `copyTpl`, `copyTplAsync`, `move`) accept an optional `metadata` option. The object is attached to the underlying mem-fs Vinyl file as `editorMetadata` and remains available during `store.each()`, `store.all()`, and commit transforms.
+Editor actions that create or copy files (`write`, `writeJSON`, `extendJSON`, `append`, `copy`, `copyAsync`, `move`) accept an optional `metadata` option. The object is attached to the underlying mem-fs Vinyl file as `editorMetadata` and remains available during `store.each()`, `store.all()`, and commit transforms.
 
 ```js
 import { Duplex } from 'node:stream';

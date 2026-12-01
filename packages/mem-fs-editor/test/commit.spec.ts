@@ -212,38 +212,3 @@ describe('#copy() and #commit()', () => {
     expect(memFs.dump(output)).toMatchSnapshot();
   });
 });
-
-describe('#copyTpl() and #commit()', () => {
-  const output = path.join(os.tmpdir(), '/mem-fs-editor-test');
-
-  let memFs: MemFsEditor;
-
-  beforeEach(() => {
-    memFs = create(createMemFs<MemFsEditorFile>());
-
-    type CircularContext = {
-      name?: string;
-      a?: CircularContext;
-      b?: CircularContext;
-    };
-    const a: CircularContext = { name: 'foo' };
-    const b = { a };
-    a.b = b;
-
-    memFs.copyTpl(
-      getFixture('**'),
-      output,
-      { name: 'bar' },
-      { transformOptions: { context: { a } } },
-    );
-  });
-
-  afterEach(() => {
-    fs.rmSync(output, { recursive: true, force: true });
-  });
-
-  it('should match snapshot', async () => {
-    await memFs.commit();
-    expect(memFs.dump(output)).toMatchSnapshot();
-  });
-});
