@@ -1,12 +1,20 @@
 import path from 'node:path';
 import normalize from 'normalize-path';
-import { minimatch } from 'minimatch';
+import picomatch from 'picomatch';
 
 import { hasClearedState, hasState } from '../state.ts';
 import type { MemFsEditor, MemFsEditorFile } from '../index.ts';
 
 const defaultDumpFilter = (file: MemFsEditorFile): boolean =>
   hasClearedState(file) || hasState(file);
+
+const createPatternDumpFilter = (
+  pattern: string,
+): ((file: MemFsEditorFile) => boolean) => {
+  // Pass an options object so picomatch picks the platform separator.
+  const isMatch = picomatch(pattern, {});
+  return (file) => defaultDumpFilter(file) && isMatch(file.path);
+};
 
 export type MemFsEditorFileDump = {
   contents: string | null;
@@ -21,7 +29,7 @@ export default function dump<EditorFile extends MemFsEditorFile>(
 ): Record<string, MemFsEditorFileDump> {
   const filterFile: (file: EditorFile, cwd: string) => boolean =
     typeof filter === 'string'
-      ? (file: MemFsEditorFile) => defaultDumpFilter(file) && minimatch(file.path, filter)
+      ? createPatternDumpFilter(filter)
       : (filter ?? defaultDumpFilter);
 
   return Object.fromEntries(

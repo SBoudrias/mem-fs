@@ -16,8 +16,10 @@ import copyTplAsync from './actions/copy-tpl-async.ts';
 import move from './actions/move.ts';
 import commit from './actions/commit.ts';
 import dump from './actions/dump.ts';
+import { glob, globAsync } from './actions/glob.ts';
 
 export type { PipelineOptions, FileTransform } from 'mem-fs';
+export type { GlobOptions } from './actions/glob.ts';
 
 export interface MemFsEditorFile {
   path: string;
@@ -63,6 +65,8 @@ export interface MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEdit
   copyAsync: typeof copyAsync;
   copyTplAsync: typeof copyTplAsync;
   move: typeof move;
+  glob: typeof glob;
+  globAsync: typeof globAsync;
   commit: typeof commit<EditorFile>;
   dump: typeof dump<EditorFile>;
 }
@@ -83,6 +87,8 @@ MemFsEditor.prototype.copyTpl = copyTpl;
 MemFsEditor.prototype.copyAsync = copyAsync;
 MemFsEditor.prototype.copyTplAsync = copyTplAsync;
 MemFsEditor.prototype.move = move;
+MemFsEditor.prototype.glob = glob;
+MemFsEditor.prototype.globAsync = globAsync;
 MemFsEditor.prototype.commit = commit;
 MemFsEditor.prototype.dump = dump;
 

@@ -6,6 +6,7 @@ import normalize from 'normalize-path';
 import { isBinaryFileSync } from 'isbinaryfile';
 import textextensions from 'textextensions';
 import binaryextensions from 'binaryextensions';
+import picomatch, { type PicomatchOptions } from 'picomatch';
 
 function notNullOrExclusion(file?: string): boolean {
   return file != null && !file.startsWith('!');
@@ -122,4 +123,29 @@ export function resolveGlobOptions({
   hasDynamicPattern?: boolean;
 }): { preferFiles: boolean } {
   return { preferFiles: noGlob === true || hasDynamicPattern !== true };
+}
+
+/**
+ * Filter the paths matching the patterns, like tinyglobby: a path is kept when it matches a pattern and none of the
+ * negated (`!`) ones, whatever their order.
+ */
+export function matchPatterns(
+  paths: string[],
+  patterns: string | string[],
+  options?: PicomatchOptions,
+): string[] {
+  const patternList = [patterns].flat();
+  const positive = patternList.filter((pattern) => !pattern.startsWith('!'));
+  const negated = patternList
+    .filter((pattern) => pattern.startsWith('!'))
+    .map((pattern) => pattern.slice(1));
+  if (positive.length === 0) {
+    return [];
+  }
+
+  // Pass an options object so picomatch picks the platform separator.
+  const isMatch = picomatch(positive, { ...options });
+  const isExcluded =
+    negated.length > 0 ? picomatch(negated, { ...options }) : () => false;
+  return paths.filter((filePath) => isMatch(filePath) && !isExcluded(filePath));
 }
