@@ -4,15 +4,14 @@ import fsPromises from 'node:fs/promises';
 import path from 'node:path';
 import createDebug from 'debug';
 
-import { glob, type GlobOptions, isDynamicPattern } from 'tinyglobby';
+import { isDynamicPattern } from 'tinyglobby';
 import normalize from 'normalize-path';
 import File from 'vinyl';
 
-import { type PicomatchOptions } from 'picomatch';
+import type { GlobOptions } from './glob.ts';
 
 import type { MemFsEditor } from '../index.ts';
 import {
-  matchPatterns,
   resolveFromPaths,
   getCommonPath,
   globify,
@@ -73,20 +72,11 @@ type CopyAsyncOptions<
    * Options for disk globbing.
    * Glob options that should be compatible with picomatch results.
    */
-  globOptions?: Pick<
-    GlobOptions,
-    | 'caseSensitiveMatch'
-    | 'cwd'
-    | 'debug'
-    | 'deep'
-    | 'dot'
-    | 'expandDirectories'
-    | 'followSymbolicLinks'
-  >;
+  globOptions?: GlobOptions['globOptions'];
   /**
    * Options for store files matching.
    */
-  storeMatchOptions?: PicomatchOptions;
+  storeMatchOptions?: GlobOptions['storeMatchOptions'];
   ignoreNoMatch?: boolean;
   fromBasePath?: string;
 };
@@ -193,52 +183,32 @@ export async function copyAsync<
     hasDynamicPattern,
   });
 
-  const storeFiles: string[] = [];
+  const files: string[] = [];
   const globResolved: ResolvedFrom[] = [];
 
   for (const resolvedFromPath of resolvedFromPaths) {
     const { resolvedFrom } = resolvedFromPath;
     if (this.exists(resolvedFrom)) {
-      storeFiles.push(resolvedFrom);
+      files.push(resolvedFrom);
     } else {
       globResolved.push(resolvedFromPath);
     }
   }
 
-  let diskFiles: string[] = [];
   if (globResolved.length > 0) {
     const patterns = globResolved.flatMap((file) => globify(file.from));
-    const globMatches = await glob(patterns, {
-      cwd: fromBasePath,
-      ...options.globOptions,
-      absolute: true,
-      onlyFiles: true,
-    });
-    diskFiles = globMatches.map((file) => path.resolve(file));
-
-    const normalizedStoreFilePaths = this.store
-      .all()
-      .filter((file) => this.exists(file.path))
-      .map((file) => file.path)
-      .filter((filePath) => !diskFiles.includes(filePath))
-      .map((filePath) => normalize(filePath))
-      // The store may have a glob path and when we try to copy it will fail because not real file
-      .filter((filePath) => !isDynamicPattern(filePath));
-
-    for (const filePath of matchPatterns(
-      normalizedStoreFilePaths,
-      patterns.map((p) =>
-        path.isAbsolute(p) ? p : path.posix.join(normalize(fromBasePath), p),
-      ),
-      options.storeMatchOptions,
-    )) {
-      storeFiles.push(path.resolve(filePath));
-    }
+    files.push(
+      ...(await this.globAsync(patterns, {
+        fromBasePath,
+        globOptions: options.globOptions,
+        storeMatchOptions: options.storeMatchOptions,
+      })),
+    );
   }
 
   // Sanity checks: Makes sure we copy at least one file.
   assert.ok(
-    (options.ignoreNoMatch ?? false) || diskFiles.length > 0 || storeFiles.length > 0,
+    (options.ignoreNoMatch ?? false) || files.length > 0,
     `Trying to copy from a source that does not exist: ${String(from)}`,
   );
 
@@ -255,12 +225,7 @@ export async function copyAsync<
       path.join(resolvedTo, path.relative(fromBasePath, filepath));
   }
 
-  await Promise.all([
-    ...diskFiles.map((file) =>
-      copySingleAsync(this, file, generateDestination(file), options),
-    ),
-    ...storeFiles.map((file) =>
-      copySingleAsync(this, file, generateDestination(file), options),
-    ),
-  ]);
+  await Promise.all(
+    files.map((file) => copySingleAsync(this, file, generateDestination(file), options)),
+  );
 }

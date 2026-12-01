@@ -2,15 +2,14 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import createDebug from 'debug';
-import { globSync, isDynamicPattern, type GlobOptions } from 'tinyglobby';
-import { type PicomatchOptions } from 'picomatch';
+import { isDynamicPattern } from 'tinyglobby';
+import type { GlobOptions } from './glob.ts';
 import normalize from 'normalize-path';
 import File from 'vinyl';
 import { writeInternal } from './write.ts';
 
 import type { MemFsEditor } from '../index.ts';
 import {
-  matchPatterns,
   resolveFromPaths,
   getCommonPath,
   type ResolvedFrom,
@@ -55,20 +54,11 @@ type CopyOptions<TransformData = unknown, TransformOptions = unknown> = CopySing
    * Options for disk globbing.
    * Glob options that should be compatible with picomatch results.
    */
-  globOptions?: Pick<
-    GlobOptions,
-    | 'caseSensitiveMatch'
-    | 'cwd'
-    | 'debug'
-    | 'deep'
-    | 'dot'
-    | 'expandDirectories'
-    | 'followSymbolicLinks'
-  >;
+  globOptions?: GlobOptions['globOptions'];
   /**
    * Options for store files matching.
    */
-  storeMatchOptions?: PicomatchOptions;
+  storeMatchOptions?: GlobOptions['storeMatchOptions'];
   ignoreNoMatch?: boolean;
   fromBasePath?: string;
 };
@@ -185,31 +175,11 @@ export function copy<const TransformData = unknown, const TransformOptions = unk
 
   if (globResolved.length > 0) {
     const patterns = globResolved.flatMap((file) => globify(file.from));
-    const globbedFiles = globSync(patterns, {
-      cwd: fromBasePath,
-      ...options.globOptions,
-      absolute: true,
-      onlyFiles: true,
-    }).map((filePath) => path.resolve(filePath));
-
-    const normalizedStoreFilePaths = this.store
-      .all()
-      .filter((file) => this.exists(file.path))
-      .map((file) => file.path)
-      .filter((filePath) => !globbedFiles.includes(filePath))
-      .map((filePath) => normalize(filePath))
-      // The store may have a glob path and when we try to copy it will fail because not real file
-      .filter((filePath) => !isDynamicPattern(filePath));
-
-    for (const filePath of matchPatterns(
-      normalizedStoreFilePaths,
-      patterns.map((p) =>
-        path.isAbsolute(p) ? p : path.posix.join(normalize(fromBasePath), p),
-      ),
-      options.storeMatchOptions,
-    )) {
-      globbedFiles.push(path.resolve(filePath));
-    }
+    const globbedFiles = this.glob(patterns, {
+      fromBasePath,
+      globOptions: options.globOptions,
+      storeMatchOptions: options.storeMatchOptions,
+    });
 
     const foundResolvedFrom = new Set(foundFiles.map((file) => file.resolvedFrom));
     foundFiles.push(

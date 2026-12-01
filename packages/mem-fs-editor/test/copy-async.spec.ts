@@ -95,6 +95,13 @@ describe.each(['copy', 'copyAsync'] as const)('#%s()', (method) => {
     expect(memFs.store.get(newPath).editorMetadata).toEqual({ foo: 1 });
   });
 
+  it('skips the globbed files deleted in the store', async () => {
+    memFs.delete(getFixture('file-a.txt'));
+    await memFs[method](getFixture('file-*.txt'), '/new/path/');
+    expect(memFs.exists('/new/path/file-a.txt')).toBe(false);
+    expect(memFs.exists('/new/path/file-tpl.txt')).toBe(true);
+  });
+
   describe('using append option', () => {
     it('should append file to file already loaded', async () => {
       const filepath = getFixture('file-a.txt');

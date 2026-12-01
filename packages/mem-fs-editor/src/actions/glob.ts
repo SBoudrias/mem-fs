@@ -14,10 +14,19 @@ import { matchPatterns } from '../util.ts';
 export type GlobOptions = {
   /** Folder the relative patterns are resolved from, like in `copy`, defaults to `process.cwd()`. */
   fromBasePath?: string;
-  /** Options for disk globbing. */
+  /**
+   * Options for disk globbing.
+   * Glob options that should be compatible with picomatch results.
+   */
   globOptions?: Pick<
     TinyGlobOptions,
-    'caseSensitiveMatch' | 'deep' | 'dot' | 'expandDirectories' | 'followSymbolicLinks'
+    | 'caseSensitiveMatch'
+    | 'cwd'
+    | 'debug'
+    | 'deep'
+    | 'dot'
+    | 'expandDirectories'
+    | 'followSymbolicLinks'
   >;
   /** Options for store files matching. */
   storeMatchOptions?: PicomatchOptions;
@@ -33,8 +42,8 @@ const resolveGlob = (patterns: string | string[], options: GlobOptions): Resolve
   const fromBasePath = path.resolve(options.fromBasePath ?? process.cwd());
   const patternList = [patterns].flat();
   const diskGlobOptions = {
-    ...options.globOptions,
     cwd: fromBasePath,
+    ...options.globOptions,
     absolute: true,
     onlyFiles: true,
   };
