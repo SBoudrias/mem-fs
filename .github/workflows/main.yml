@@ -14,7 +14,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: SBoudrias/fast-setup-node@95d68654de46bf028db39ab4106675eb11017e98 # v1
+      - uses: SBoudrias/fast-setup-node@4d209a1da790e72079015f71c547eff79331b630 # v1
         with:
           node-version: latest
       - run: yarn package lint --check
@@ -38,7 +38,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: SBoudrias/fast-setup-node@95d68654de46bf028db39ab4106675eb11017e98 # v1
+      - uses: SBoudrias/fast-setup-node@4d209a1da790e72079015f71c547eff79331b630 # v1
         with:
           node-version: ${{ matrix.node-version }}
       - run: yarn vitest run --coverage
