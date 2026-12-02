@@ -44,12 +44,10 @@ export type MemFsEditorOptions = {
   /**
    * The template renderer of `copyTpl()` and `appendTpl()`, and of
    * `copyTplAsync()` without `templateAsync`. Those methods throw without one.
-   * `ejsTemplate()` of `@mem-fs/ejs` renders ejs templates.
    */
   template?: Template;
   /**
    * The template renderer of `copyTplAsync()`, which may return a promise.
-   * `ejsTemplateAsync()` of `@mem-fs/ejs` renders ejs templates.
    */
   templateAsync?: AsyncTemplate;
 };
@@ -63,7 +61,7 @@ export function requireTemplate<T extends Template | AsyncTemplate>(
 ): T {
   if (template === undefined) {
     throw new Error(
-      `${method}() needs a template renderer: create the editor with create(store, { template }), like ejsTemplate() of @mem-fs/ejs`,
+      `${method}() needs a template renderer: create the editor with create(store, { template })`,
     );
   }
 

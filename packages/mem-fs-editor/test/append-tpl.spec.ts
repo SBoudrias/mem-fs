@@ -2,14 +2,14 @@ import { describe, beforeEach, it, expect } from 'vitest';
 import os from 'node:os';
 import { type MemFsEditor, type MemFsEditorFile, create } from '../src/index.ts';
 import { create as createMemFs } from 'mem-fs';
-import { ejsTemplate } from '@mem-fs/ejs';
+import { ejsTemplate } from './ejs-template.ts';
 import { getFixture } from './fixtures.ts';
 
 describe('#appendTpl()', () => {
   let memFs: MemFsEditor;
 
   beforeEach(() => {
-    memFs = create(createMemFs<MemFsEditorFile>(), { template: ejsTemplate() });
+    memFs = create(createMemFs<MemFsEditorFile>(), { template: ejsTemplate });
   });
 
   it("doesn't accept async EJS rendering", () => {

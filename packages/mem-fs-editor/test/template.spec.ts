@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { create as createMemFs } from 'mem-fs';
-import { ejsTemplate } from '@mem-fs/ejs';
+import { ejsTemplate } from './ejs-template.ts';
 import {
   type AsyncTemplate,
   type MemFsEditorFile,
@@ -114,7 +114,7 @@ describe('template renderers', () => {
 
   it('chooses the template engine by file type', () => {
     const engines: Record<string, Template> = {
-      '.ejs': ejsTemplate(),
+      '.ejs': ejsTemplate,
       '.upper': ({ destinationPath, contents }) => ({
         path: destinationPath.replace(/\.upper$/v, ''),
         contents: contents.toString().toUpperCase(),

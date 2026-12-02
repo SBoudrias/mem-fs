@@ -403,23 +403,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@mem-fs/ejs@workspace:*, @mem-fs/ejs@workspace:packages/ejs":
-  version: 0.0.0-use.local
-  resolution: "@mem-fs/ejs@workspace:packages/ejs"
-  dependencies:
-    "@types/ejs": "npm:^3.1.5"
-    binaryextensions: "npm:^6.11.0"
-    ejs: "npm:^7.0.2"
-    isbinaryfile: "npm:5.0.7"
-    textextensions: "npm:^6.11.0"
-  peerDependencies:
-    "@types/node": ">=20"
-  peerDependenciesMeta:
-    "@types/node":
-      optional: true
-  languageName: unknown
-  linkType: soft
-
 "@mem-fs/root@workspace:.":
   version: 0.0.0-use.local
   resolution: "@mem-fs/root@workspace:."
@@ -1888,15 +1871,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"binaryextensions@npm:^6.11.0":
-  version: 6.11.0
-  resolution: "binaryextensions@npm:6.11.0"
-  dependencies:
-    editions: "npm:^6.21.0"
-  checksum: 10/5b61b16f89e871c95e9b802ffb171e5a0c0f54569894c28c5602381a0617b38f4c1b15fda0047a270745411b6f672689c4e87519a4a58dbc5cde8d280971c852
-  languageName: node
-  linkType: hard
-
 "brace-expansion@npm:^5.0.12":
   version: 5.1.0
   resolution: "brace-expansion@npm:5.1.0"
@@ -2186,15 +2160,6 @@ __metadata:
   bin:
     dotenv: dist/index.cjs
   checksum: 10/585a2667f55791c4eb854114d56af8dc26fc4f936b829cbd1974e42e74218a98158cbf0d495e1eec517e5dac9a425902cc16646a86a18a077d2cd403a5552dcc
-  languageName: node
-  linkType: hard
-
-"editions@npm:^6.21.0":
-  version: 6.22.0
-  resolution: "editions@npm:6.22.0"
-  dependencies:
-    version-range: "npm:^4.15.0"
-  checksum: 10/d6bbfbd8f534f24c55ed2afa935033dd4715db54807d178946ab004bf77171a0e7ad23f7ee737a8389d33dd2d80bce9e65e6a94190abed79075f99c511754eb8
   languageName: node
   linkType: hard
 
@@ -2948,17 +2913,19 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "mem-fs-editor@workspace:packages/mem-fs-editor"
   dependencies:
-    "@mem-fs/ejs": "workspace:*"
     "@types/commondir": "npm:^1.0.2"
     "@types/debug": "npm:^4.1.12"
     "@types/deep-extend": "npm:^0.6.2"
+    "@types/ejs": "npm:^3.1.5"
     "@types/escape-regexp": "npm:^0.0.3"
     "@types/normalize-path": "npm:^3.0.2"
     "@types/picomatch": "npm:^4.0.2"
     commondir: "npm:^1.0.0"
     debug: "npm:^4.4.3"
     deep-extend: "npm:^0.6.0"
+    ejs: "npm:^7.0.2"
     escape-regexp: "npm:0.0.1"
+    isbinaryfile: "npm:5.0.7"
     mem-fs: "npm:^5.0.0"
     minimatch: "npm:^11.0.9"
     multimatch: "npm:^8.0.0"
@@ -4139,15 +4106,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"textextensions@npm:^6.11.0":
-  version: 6.11.0
-  resolution: "textextensions@npm:6.11.0"
-  dependencies:
-    editions: "npm:^6.21.0"
-  checksum: 10/f0fc73c38462fe4cb675c7b176494763c819be1e9fc4c10d669bad47b20fcf576de2331b19c729c64cbff9451b9e92ae05c04a5c4321edc66d5e5bde7ec2047f
-  languageName: node
-  linkType: hard
-
 "tinybench@npm:^6.2.3":
   version: 6.2.5
   resolution: "tinybench@npm:6.2.5"
@@ -4467,13 +4425,6 @@ __metadata:
   version: 0.5.0
   resolution: "verkit@npm:0.5.0"
   checksum: 10/82efcb8da3d8e20d8745a51ab6500046651297ff6446ea83ca83ee4d1f610347a4d4553adf9c74d483814ad6752e3eec8250313c32912f853ea34fd31203dbec
-  languageName: node
-  linkType: hard
-
-"version-range@npm:^4.15.0":
-  version: 4.15.0
-  resolution: "version-range@npm:4.15.0"
-  checksum: 10/6349d6cd23bd119482e97f662fbc1d0ffb816b820063c64647142633897bd9cede0b70a7d929d36aa7997b2187634176b29f429760f1f2db546333893ceb1b30
   languageName: node
   linkType: hard
 

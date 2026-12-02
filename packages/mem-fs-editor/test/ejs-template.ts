@@ -1,0 +1,70 @@
+import ejs from 'ejs';
+import { isBinaryFileSync } from 'isbinaryfile';
+import type { TemplateFile, TemplateResult } from '../src/index.ts';
+
+/**
+ * Removes the `.ejs` extension of the rendered path, but when the destination
+ * given ends with `.ejs`: the output is then expected to be an `.ejs` file.
+ */
+const removeEjsExtension = (renderedPath: string, to: string): string =>
+  to.endsWith('.ejs') ? renderedPath : renderedPath.replace(/\.ejs$/v, '');
+
+/**
+ * The ejs renderer of the tests, the rendering of `copyTpl()` before the
+ * renderers were given to the editor: the path and the contents of the text
+ * files are rendered, with the template file as the ejs filename.
+ */
+export const ejsTemplate = ({
+  destinationPath,
+  sourcePath,
+  to,
+  contents,
+  data,
+  options,
+}: TemplateFile): TemplateResult => {
+  const ejsOptions: ejs.Options = { ...options };
+  if (ejsOptions.async === true) {
+    throw new Error('Async EJS rendering is not supported');
+  }
+
+  const renderedPath = ejs.render(destinationPath, data, {
+    ...ejsOptions,
+    cache: false, // Cache uses filename as key, which is not provided in this case.
+    async: false,
+  });
+  const processedContent = isBinaryFileSync(contents)
+    ? contents
+    : ejs.render(contents.toString(), data, {
+        filename: sourcePath,
+        ...ejsOptions,
+        async: false,
+      });
+
+  return { path: removeEjsExtension(renderedPath, to), contents: processedContent };
+};
+
+/**
+ * The async ejs renderer of the tests, the rendering of `copyTplAsync()`.
+ */
+export const ejsTemplateAsync = async ({
+  destinationPath,
+  sourcePath,
+  to,
+  contents,
+  data,
+  options,
+}: TemplateFile): Promise<TemplateResult> => {
+  const ejsOptions: ejs.Options = { ...options };
+  const renderedPath = await ejs.render(destinationPath, data, {
+    ...ejsOptions,
+    cache: false, // Cache uses filename as key, which is not provided in this case.
+  });
+  const processedContent = isBinaryFileSync(contents)
+    ? contents
+    : await ejs.render(contents.toString(), data, {
+        filename: sourcePath,
+        ...ejsOptions,
+      });
+
+  return { path: removeEjsExtension(renderedPath, to), contents: processedContent };
+};
