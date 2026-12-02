@@ -16,8 +16,17 @@ import copyTplAsync from './actions/copy-tpl-async.ts';
 import move from './actions/move.ts';
 import commit from './actions/commit.ts';
 import dump from './actions/dump.ts';
+import type { AsyncTemplate, MemFsEditorOptions, Template } from './template.ts';
 
 export type { PipelineOptions, FileTransform } from 'mem-fs';
+export type {
+  AsyncTemplate,
+  MemFsEditorOptions,
+  Template,
+  TemplateData,
+  TemplateFile,
+  TemplateResult,
+} from './template.ts';
 
 export interface MemFsEditorFile {
   path: string;
@@ -40,9 +49,21 @@ export interface VinylMemFsEditorFile
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging
 export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFile> {
   store: Store<EditorFile>;
+  /**
+   * The template renderer of `copyTpl()` and `appendTpl()`, set at
+   * construction time via `create(store, { template })`.
+   */
+  readonly template: Template | undefined;
+  /**
+   * The template renderer of `copyTplAsync()`, set at construction time via
+   * `create(store, { templateAsync })`; `template` without it.
+   */
+  readonly templateAsync: AsyncTemplate | undefined;
 
-  constructor(store: Store<EditorFile>) {
+  constructor(store: Store<EditorFile>, options: MemFsEditorOptions = {}) {
     this.store = store;
+    this.template = options.template;
+    this.templateAsync = options.templateAsync;
   }
 }
 
@@ -86,6 +107,9 @@ MemFsEditor.prototype.move = move;
 MemFsEditor.prototype.commit = commit;
 MemFsEditor.prototype.dump = dump;
 
-export function create<T extends MemFsEditorFile>(store: Store<T>): MemFsEditor<T> {
-  return new MemFsEditor<T>(store);
+export function create<T extends MemFsEditorFile>(
+  store: Store<T>,
+  options?: MemFsEditorOptions,
+): MemFsEditor<T> {
+  return new MemFsEditor<T>(store, options);
 }

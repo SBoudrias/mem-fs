@@ -18,6 +18,42 @@ fs.write('somefile.js', 'var a = 1;');
 await fs.commit();
 ```
 
+### Templates
+
+`copyTpl()`, `copyTplAsync()` and `appendTpl()` render templates with the renderer given to `create()`, and throw without one: mem-fs-editor depends on no template engine. [`@mem-fs/ejs`](../ejs/README.md) provides the [ejs](http://ejs.co/) renderers:
+
+```js
+import { create as createMemFs } from 'mem-fs';
+import { create as createEditor } from 'mem-fs-editor';
+import { ejsTemplate, ejsTemplateAsync } from '@mem-fs/ejs';
+
+const fs = createEditor(createMemFs(), {
+  template: ejsTemplate(),
+  templateAsync: ejsTemplateAsync(),
+});
+```
+
+- `template`: the renderer of `copyTpl()` and `appendTpl()`, and of `copyTplAsync()` without `templateAsync`.
+- `templateAsync`: the renderer of `copyTplAsync()`, which may return a promise.
+
+A renderer gets the file to render, `{ sourcePath, destinationPath, to, contents, data, options }`, where `to` is the destination given to the method, `data` its template context and `options` its `options.transformOptions`. It returns `{ path, contents }`, the rendered destination path and contents; `appendTpl()` uses the contents only. Since it gets the file name, a renderer can choose the engine per file type:
+
+```js
+import path from 'node:path';
+
+const engines = { '.ejs': ejsTemplate(), '.hbs': handlebarsTemplate() };
+
+const fs = createEditor(createMemFs(), {
+  template: (file) => {
+    const engine = engines[path.extname(file.sourcePath)];
+    // Not a template: copied as it is.
+    return engine
+      ? engine(file)
+      : { path: file.destinationPath, contents: file.contents };
+  },
+});
+```
+
 ### `#read(filepath, [options])`
 
 Read a file and return its contents as a string.
@@ -64,11 +100,11 @@ Append the new contents to the current file contents.
 
 ### `#appendTpl(filepath, contents, data[, options])`
 
-Append the new `contents` to the existing `filepath` content and parse the new contents as an [ejs](http://ejs.co/) template where `data` is the template context (the variable names available inside the template).
+Append the new `contents` to the existing `filepath` content and render the new contents with the `template` renderer (see [Templates](#templates)), where `data` is the template context (the variable names available inside the template).
 
 - `options.trimEnd` (default `true`). Trim trailing whitespace of the current file contents.
 - `options.separator` (default `os.EOL`). Separator to insert between current and new contents.
-- `options.transformOptions`. Options passed to the EJS renderer when processing the template, similar to `copyTpl`.
+- `options.transformOptions`. Options passed to the template renderer, similar to `copyTpl`.
 
 ### `#extendJSON(filepath, contents[, replacer [, space]])`
 
@@ -133,13 +169,13 @@ See [copy() documentation for more details](#copyfrom-to-options).
 
 ### `#copyTpl(from, to, data[, options])`
 
-Copy the `from` file and, if it is not a binary file, parse its content as an [ejs](http://ejs.co/) template where `data` is the template context (the variable names available inside the template).
+Copy the `from` file and render its path and content with the `template` renderer (see [Templates](#templates)), where `data` is the template context (the variable names available inside the template).
 
-`options.transformOptions` replaced the old `tplOptions` parameter and is passed as ejs options. `mem-fs-editor` automatically setup the filename option so you can easily use partials.
+`options.transformOptions` replaced the old `tplOptions` parameter and is passed to the renderer. With `ejsTemplate()`, binary files are not rendered, the `.ejs` extension is removed (but when `to` ends with `.ejs`), and the template file is the ejs filename option so you can easily use partials.
 
 You can also optionally pass a `options` object (see [copy() documentation for more details](#copyfrom-to-options)).
 
-Templates syntax looks like this:
+With `ejsTemplate()`, templates syntax looks like this:
 
 ```
 <%= value %>
@@ -156,7 +192,7 @@ Refer to the [ejs documentation](http://ejs.co/) for more details.
 
 ### `#copyTplAsync(from, to, data[, options])`
 
-Async version of `copyTpl` that uses `copyAsync` instead of `copy`.
+Async version of `copyTpl` that uses `copyAsync` instead of `copy`, and the `templateAsync` renderer (`template` without it). With `ejsTemplateAsync()`, `options.transformOptions.async` renders the async templates of ejs.
 
 Can be used for best performance. Reduces overheads.
 
