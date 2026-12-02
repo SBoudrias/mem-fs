@@ -82,25 +82,36 @@ describe('state', () => {
     file.isNew = true;
     file.stateCleared = 'deleted';
     file.committed = true;
+    file.originalContents = Buffer.from('orig');
+    file.originalStat = { mode: 0o644 };
 
     resetFile(file);
 
-    expect(file.state).toBeUndefined();
-    expect(file.isNew).toBeUndefined();
-    expect(file.stateCleared).toBeUndefined();
-    expect(file.committed).toBeUndefined();
+    expect([
+      file.state,
+      file.isNew,
+      file.stateCleared,
+      file.committed,
+      file.originalContents,
+      file.originalStat,
+    ]).toEqual([undefined, undefined, undefined, undefined, undefined, undefined]);
   });
 
   it('clearFileState()', () => {
     file.state = 'modified';
     file.isNew = true;
+    file.originalContents = Buffer.from('orig');
+    file.originalStat = { mode: 0o644 };
 
     clearFileState(file);
 
-    expect(file.state).toBeUndefined();
-    expect(file.stateCleared).toBe('modified');
-    expect(file.isNew).toBeUndefined();
+    expect([file.state, file.stateCleared, file.isNew]).toEqual([
+      undefined,
+      'modified',
+      undefined,
+    ]);
     expect(hasClearedState(file)).toBe(true);
+    expect([file.originalContents, file.originalStat]).toEqual([undefined, undefined]);
   });
 
   describe('isFileNew()', () => {

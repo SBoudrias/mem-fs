@@ -186,6 +186,145 @@ Each file passed through the pipeline carries its `editorMetadata` (if any), so 
 
 returns promise that is resolved once the pipeline is finished.
 
+### `getChange(file)`
+
+> **Experimental** This API is experimental and may change without a major version bump.
+
+Resolve the pending change staged for a store file, asynchronously and without touching the disk.
+
+This is the primary building block for inspecting or persisting pending changes yourself: call it inside a concurrent `#commit()` or `store.pipeline()` transform (e.g. a `p-transform` processing several files at once) to resolve each file as soon as it is ready, instead of waiting for the previous file.
+
+```js
+import { Duplex } from 'node:stream';
+import { getChange } from 'mem-fs-editor';
+
+await fs.commit(
+  Duplex.from(async function* (source) {
+    for await (const file of source) {
+      const change = await getChange(file);
+      // { path, contents, originalContents, stat, originalStat, state, changed, file, markCommitted(), discard() }
+      yield file;
+    }
+  }),
+);
+```
+
+The resolved change carries:
+
+- `path`: The absolute file path (string)
+- `contents`: The pending contents (Buffer, `null` for deletions)
+- `stat`: The pending stat (e.g. `mode`) staged by the write, `null` or `undefined` when the write staged none
+- `originalContents`: The on-disk contents before the first modification (Buffer, `null` for new files, `null` for a deleted directory)
+- `originalStat`: The on-disk stat before the first modification (`null` for new files)
+- `state`: `'added'` (nothing on the disk at that path), `'modified'`, or `'deleted'`
+- `changed`: `false` when the pending contents and mode are identical to the on-disk ones, `true` otherwise. Always `true` for `'added'` and `'deleted'` changes
+- `file`: The underlying store file, carrying `originalContents`/`originalStat`
+- `markCommitted()`: The same bookkeeping `commit()` performs once a file is persisted, without writing to the disk
+- `discard()`: Drop the pending change in memory, without writing to the disk
+
+`state` is a discriminated union: narrowing on it refines `contents`, `originalContents`, `originalStat` and `changed`.
+
+It resolves to `undefined` when the file has no pending change to persist: no staged state, or a deletion of a path that does not exist on the disk.
+
+It throws when persisting the change would fail on any channel, the same way `commit()` does: writing an empty file (`contents` is `null`), or writing over a path holding a directory.
+
+#### `markCommitted()` vs `discard()`
+
+Both stop the change from being persisted later; they differ in what the store keeps in memory.
+
+Use `markCommitted()` once you persisted the change yourself, or when skipping a no-op where `changed` is `false`. It clears the pending state and marks the file as committed, and the in-memory contents stay in the store as the baseline for subsequent writes.
+
+Use `discard()` to skip a _changed_ file without persisting it (e.g. a conflict you choose to leave alone). It restores the file's `originalContents`/`originalStat`, clears the pending state and does not mark the file as committed, so the store stays in sync with the disk: `read()` returns the disk contents again, and a later `commit()` leaves the file untouched.
+
+#### Skipping unchanged files in a `commit()` transform
+
+```js
+import { Duplex } from 'node:stream';
+import { getChange } from 'mem-fs-editor';
+
+await fs.commit(
+  Duplex.from(async function* (source) {
+    for await (const file of source) {
+      const change = await getChange(file);
+      if (change && !change.changed) {
+        // Nothing to write: back in sync with the disk, so commit() skips it.
+        change.discard();
+      }
+
+      yield file;
+    }
+  }),
+);
+```
+
+`commit()` appends its own persist transform after yours, and the staged state decides what it writes: a change you marked committed or discarded is no longer pending, so its file is left as-is while the remaining pending files are persisted normally.
+
+### `#stream([options])`
+
+> **Experimental** This API is experimental and may change without a major version bump.
+
+Sequential async-generator wrapper over [`getChange()`](#getchangefile): it yields each pending change one at a time, letting you decide what to persist, and how.
+
+For concurrent processing (e.g. `p-transform` inside `#commit()` or `store.pipeline()`), call `getChange(file)` directly inside your transform instead: `stream()` resolves one file at a time, in store order.
+
+```js
+import { create as createMemFs } from 'mem-fs';
+import { create as createEditor } from 'mem-fs-editor';
+
+const fs = createEditor(createMemFs());
+
+fs.write('existing.txt', updatedContents);
+fs.write('new-file.txt', 'brand new');
+
+for await (const change of fs.stream()) {
+  // {
+  //   path,                  // absolute file path
+  //   contents,              // pending contents (Buffer, null for deletions)
+  //   originalContents,      // on-disk contents before the first write (Buffer, null for new files)
+  //   stat,                  // pending stat (e.g. mode) staged by the write
+  //   originalStat,          // on-disk stat before the first write (null for new files)
+  //   state,                 // 'added' | 'modified' | 'deleted'
+  //   changed,               // false when contents and mode are identical to the on-disk ones
+  //   file,                  // underlying store file, carrying originalContents/originalStat
+  //   markCommitted(),       // mark the change as handled (commit() bookkeeping, no disk write)
+  //   discard(),             // drop the pending change, keeping the store in sync with the disk
+  // }
+}
+```
+
+`stream()` never writes to the disk and does not reset the pending state: `commit()` still works after streaming, and streamed files remain pending until you call `markCommitted()` or `discard()` on the yielded change.
+
+It iterates a snapshot of the pending files taken when the generator starts: files written while you iterate are not yielded.
+
+Note that a `write()` with contents identical to the file on disk still marks the file as `modified` (backwards compatible with `commit()`); use `changed` to detect writes that would be a no-op, including mode-only changes (e.g. making a script executable).
+
+Pass `options.filter` to narrow the stream to matching pending files; it never widens it to files without a staged change.
+
+#### Skipping unchanged files
+
+```js
+for await (const change of fs.stream()) {
+  if (change.changed) {
+    await persist(change.path, change.contents); // your own persistence
+  }
+
+  change.markCommitted();
+}
+```
+
+#### Diffing against the original contents
+
+```js
+for await (const change of fs.stream()) {
+  if (change.state === 'modified') {
+    const patch = diff(change.originalContents, change.contents);
+    console.log(change.path, patch);
+  }
+}
+```
+
+The original contents and stat are tracked on the store's file object as `originalContents`/`originalStat` (also reachable through `store.get()` and commit transforms). For files already tracked in memory when they were first modified (loaded through `read()`, `copy()`, ...), they are present on the file as soon as it becomes pending, using the in-memory contents: the disk is not read again. For files written without being loaded first, they stay `undefined` until they are resolved once from the disk through `await getChange(file)` (or `stream()`), then memoized on the file. Either way both fields are cleared when the file's state is reset (e.g. by `commit()`, `markCommitted()` or `discard()`), so each modification cycle captures a fresh original.
+
 ## File metadata
 
 Editor actions that create or copy files (`write`, `writeJSON`, `extendJSON`, `append`, `appendTpl`, `copy`, `copyAsync`, `copyTpl`, `copyTplAsync`, `move`) accept an optional `metadata` option. The object is attached to the underlying mem-fs Vinyl file as `editorMetadata` and remains available during `store.each()`, `store.all()`, and commit transforms.
