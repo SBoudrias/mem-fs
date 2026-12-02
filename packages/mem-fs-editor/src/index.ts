@@ -19,7 +19,8 @@ import dump from './actions/dump.ts';
 import stream from './actions/stream.ts';
 
 export type { PipelineOptions, FileTransform } from 'mem-fs';
-export type { StreamedFile, StreamOptions } from './actions/stream.ts';
+export { getChange, type FileChange } from './change.ts';
+export type { StreamOptions } from './actions/stream.ts';
 
 export interface MemFsEditorFile {
   path: string;
@@ -36,13 +37,13 @@ export interface MemFsEditorFile {
    * editor, alongside `originalStat`. For files already tracked in memory
    * when they were first modified, it is the same Buffer reference as their
    * previous `contents` (mutating that Buffer in place mutates the original
-   * too). For files written without being loaded first, it is resolved from
-   * the disk once, when first needed (e.g. by `stream()`). `null` when the
-   * file doesn't exist on the disk.
+   * too). For files written without being loaded first, it remains
+   * `undefined` until resolved from the disk once via `getChange()` (or
+   * `stream()`). `null` when the file doesn't exist on the disk.
    *
-   * Set when the file becomes pending, deleted when its state is reset
-   * (e.g. by `commit()`), so each modification cycle captures a fresh
-   * original.
+   * Cleared when the file's state is reset (e.g. by `commit()`,
+   * `markCommitted()`, or `discard()`), so each modification cycle captures a
+   * fresh original.
    */
   originalContents?: Buffer | null;
 

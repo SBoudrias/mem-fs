@@ -2,7 +2,7 @@ import assert from 'node:assert';
 import path from 'node:path';
 import type fs from 'node:fs';
 import { hasState, isFileStateModified, setModifiedFileState } from '../state.ts';
-import { captureOriginalContents } from '../original-contents.ts';
+import { captureOriginalContents } from '../change.ts';
 import File from 'vinyl';
 import type { MemFsEditor, MemFsEditorFile } from '../index.ts';
 import type { Store } from 'mem-fs';
@@ -34,8 +34,8 @@ export function writeInternal<EditorFile extends MemFsEditorFile>(
       // Capture the pre-modification original from memory only for files
       // carrying no pending state (a fresh disk load). Files already pending
       // without a captured original (written without being loaded first)
-      // resolve their original from the disk when streamed, so a second
-      // write does not capture the first pending contents as the original.
+      // resolve their original from the disk lazily via `getChange()`, so a
+      // second write does not capture the first pending contents as original.
       if (!hasState(existingFile)) {
         captureOriginalContents(existingFile);
       }

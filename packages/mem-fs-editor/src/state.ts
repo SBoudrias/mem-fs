@@ -61,6 +61,8 @@ export const resetFile = (file: MemFsEditorFile): void => {
   resetFileState(file);
   resetFileCommitStates(file);
   delete file.isNew;
+  delete file.originalContents;
+  delete file.originalStat;
 };
 
 export const clearFileState = (file: MemFsEditorFile): void => {

@@ -5,7 +5,7 @@ import normalize from 'normalize-path';
 
 import type { MemFsEditor } from '../index.ts';
 import { hasState, setDeletedFileState } from '../state.ts';
-import { captureOriginalContents } from '../original-contents.ts';
+import { captureOriginalContents } from '../change.ts';
 import { globify } from '../util.ts';
 
 export default function deleteAction(
@@ -38,7 +38,7 @@ export default function deleteAction(
     // Capture the pre-modification original from memory only for files
     // carrying no pending state (a fresh disk load). Files already modified
     // (e.g. written without being loaded) resolve their original from the
-    // disk lazily, when streamed.
+    // disk lazily via `getChange()`.
     if (!hasState(storeFile)) {
       captureOriginalContents(storeFile);
     }

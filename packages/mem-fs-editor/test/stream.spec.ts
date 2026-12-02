@@ -113,18 +113,24 @@ describe('#stream()', () => {
     const file = path.join(output, 'file.txt');
     fs.writeFileSync(file, 'on disk');
 
-    let reads = 0;
+    let asyncReads = 0;
+    let syncReads = 0;
+    const { readFile } = fs.promises;
     const { readFileSync } = fs;
+    vi.spyOn(fs.promises, 'readFile').mockImplementation((...args) => {
+      asyncReads += 1;
+      return readFile(...args);
+    });
     vi.spyOn(fs, 'readFileSync').mockImplementation((...args) => {
-      reads += 1;
+      syncReads += 1;
       return readFileSync(...args);
     });
 
     memFs.write(file, 'in editor');
 
-    // Writing a file never loaded in the store does not read the disk:
-    // commit()-only users pay nothing.
-    expect(reads).toBe(0);
+    // Writing a file never loaded in the store does not read the disk, neither
+    // synchronously nor asynchronously: commit()-only users pay nothing.
+    expect([asyncReads, syncReads]).toEqual([0, 0]);
 
     fs.writeFileSync(file, 'changed behind our back');
 
@@ -132,16 +138,18 @@ describe('#stream()', () => {
       expect(streamed.originalContents?.toString()).toBe('changed behind our back');
     }
 
-    // The original is resolved from the disk once, when streamed.
-    expect(reads).toBe(1);
+    // The original is resolved from the disk once, asynchronously, when
+    // streamed.
+    expect([asyncReads, syncReads]).toEqual([1, 0]);
 
     for await (const streamed of memFs.stream()) {
       expect(streamed.originalContents?.toString()).toBe('changed behind our back');
     }
 
     // ... and never re-read afterwards.
-    expect(reads).toBe(1);
+    expect([asyncReads, syncReads]).toEqual([1, 0]);
 
+    vi.mocked(fs.promises.readFile).mockRestore();
     vi.mocked(fs.readFileSync).mockRestore();
   });
 
@@ -545,19 +553,19 @@ describe('#stream()', () => {
 
     const file = path.join(output, 'unreadable.txt');
     fs.writeFileSync(file, 'contents');
-    fs.chmodSync(file, 0o000);
     memFs.write(file, 'updated');
-    fs.chmodSync(file, 0o644);
 
-    // The file is readable again, but resolving the original through a
-    // mocked permission error propagates instead of reporting a new file.
-    const { readFileSync } = fs;
-    vi.spyOn(fs, 'readFileSync').mockImplementation((...args) => {
+    // Resolving the original through a mocked permission error propagates
+    // instead of reporting a new file.
+    const { readFile } = fs.promises;
+    vi.spyOn(fs.promises, 'readFile').mockImplementation((...args) => {
       if (args[0] === file) {
-        throw Object.assign(new Error('permission denied'), { code: 'EACCES' });
+        return Promise.reject(
+          Object.assign(new Error('permission denied'), { code: 'EACCES' }),
+        );
       }
 
-      return readFileSync(...args);
+      return readFile(...args);
     });
 
     await expect(async () => {
@@ -566,7 +574,7 @@ describe('#stream()', () => {
       }
     }).rejects.toThrow(/permission denied/v);
 
-    vi.mocked(fs.readFileSync).mockRestore();
+    vi.mocked(fs.promises.readFile).mockRestore();
   });
 
   it('propagates stat errors resolving the original', async () => {
@@ -575,13 +583,15 @@ describe('#stream()', () => {
     const file = path.join(output, 'stat-error.txt');
     memFs.write(file, 'updated');
 
-    const { statSync } = fs;
-    vi.spyOn(fs, 'statSync').mockImplementation((...args) => {
+    const { stat } = fs.promises;
+    vi.spyOn(fs.promises, 'stat').mockImplementation((...args) => {
       if (args[0] === file) {
-        throw Object.assign(new Error('permission denied'), { code: 'EACCES' });
+        return Promise.reject(
+          Object.assign(new Error('permission denied'), { code: 'EACCES' }),
+        );
       }
 
-      return statSync(...args);
+      return stat(...args);
     });
 
     await expect(async () => {
@@ -590,22 +600,24 @@ describe('#stream()', () => {
       }
     }).rejects.toThrow(/permission denied/v);
 
-    vi.mocked(fs.statSync).mockRestore();
+    vi.mocked(fs.promises.stat).mockRestore();
   });
 
-  it('resolves the original of a path statSync reports as ENOTDIR', async () => {
+  it('resolves the original of a path stat reports as ENOTDIR', async () => {
     const memFs = create(createMemFs<MemFsEditorFile>());
 
     const file = path.join(output, 'enotdir.txt');
     memFs.write(file, 'updated');
 
-    const { statSync } = fs;
-    vi.spyOn(fs, 'statSync').mockImplementation((...args) => {
+    const { stat } = fs.promises;
+    vi.spyOn(fs.promises, 'stat').mockImplementation((...args) => {
       if (args[0] === file) {
-        throw Object.assign(new Error('not a directory'), { code: 'ENOTDIR' });
+        return Promise.reject(
+          Object.assign(new Error('not a directory'), { code: 'ENOTDIR' }),
+        );
       }
 
-      return statSync(...args);
+      return stat(...args);
     });
 
     for await (const streamed of memFs.stream()) {
@@ -613,7 +625,7 @@ describe('#stream()', () => {
       expect(streamed.originalContents).toBeNull();
     }
 
-    vi.mocked(fs.statSync).mockRestore();
+    vi.mocked(fs.promises.stat).mockRestore();
   });
 
   describe('markCommitted()', () => {
@@ -627,9 +639,9 @@ describe('#stream()', () => {
       let seen = 0;
       for await (const change of memFs.stream()) {
         seen += 1;
-        expect(change.state).toBe('modified');
-        if (change.contents === null) {
-          throw new Error('expected contents');
+        // Narrowing on `state` refines `contents` to a Buffer.
+        if (change.state !== 'modified') {
+          throw new Error(`expected a modified change, got ${change.state}`);
         }
 
         expect(change.contents.toString()).toBe('updated');
@@ -652,6 +664,52 @@ describe('#stream()', () => {
     });
   });
 
+  describe('discard()', () => {
+    it('skips a changed file and keeps the store in sync with the disk', async () => {
+      const memFs = create(createMemFs<MemFsEditorFile>());
+
+      const file = path.join(output, 'discarded.txt');
+      fs.writeFileSync(file, 'on disk');
+      memFs.write(file, 'pending');
+
+      for await (const change of memFs.stream()) {
+        expect(change.state).toBe('modified');
+        expect(change.changed).toBe(true);
+        change.discard();
+      }
+
+      // The store file is back in sync with the disk: not committed, not
+      // pending, holding the disk contents and no captured original.
+      const storeFile = memFs.store.get(file);
+      expect([
+        storeFile.committed,
+        storeFile.state,
+        storeFile.contents?.toString(),
+        storeFile.originalContents,
+      ]).toEqual([undefined, undefined, 'on disk', undefined]);
+      expect(memFs.read(file)).toBe('on disk');
+
+      // Nothing is pending anymore, and commit() leaves the disk untouched.
+      const stillPending = [];
+      for await (const change of memFs.stream()) {
+        stillPending.push(change);
+      }
+      expect(stillPending).toEqual([]);
+
+      await memFs.commit();
+      expect(fs.readFileSync(file, 'utf8')).toBe('on disk');
+
+      // A later write captures the disk contents as its original.
+      memFs.write(file, 'pending again');
+      for await (const change of memFs.stream()) {
+        expect(change.state).toBe('modified');
+        expect(change.changed).toBe(true);
+        expect(change.originalContents?.toString()).toBe('on disk');
+        expect(change.contents?.toString()).toBe('pending again');
+      }
+    });
+  });
+
   describe('skip-unchanged-files usage', () => {
     it('lets the consumer only persist files that actually changed', async () => {
       const memFs = create(createMemFs<MemFsEditorFile>());
@@ -667,11 +725,8 @@ describe('#stream()', () => {
 
       const written = new Set<string>();
       for await (const change of memFs.stream()) {
-        if (change.contents === null) {
-          throw new Error('expected contents');
-        }
-
-        if (change.changed) {
+        // Narrowing on `state` refines `contents` to a Buffer.
+        if (change.state !== 'deleted' && change.changed) {
           fs.writeFileSync(change.path, change.contents);
           written.add(change.path);
         }
