@@ -25,22 +25,24 @@ await fs.commit();
 - `template`: the renderer of `copyTpl()` and `appendTpl()`, and of `copyTplAsync()` without `templateAsync`.
 - `templateAsync`: the renderer of `copyTplAsync()`, which may return a promise.
 
-A renderer gets the file to render, `{ sourcePath, destinationPath, to, contents, data, options }`, where `to` is the destination given to the method, `data` its template context and `options` its `options.transformOptions`. It returns `{ path, contents }`, the rendered destination path and contents; `appendTpl()` uses the contents only. Binary files are given too: a renderer leaves them as they are.
+A renderer gets the file to render, `{ sourcePath, destinationPath, to, contents, data, options }`, where `to` is the destination given to the method, `data` its template context and `options` its `options.transformOptions`. It returns `{ path, contents }`, the rendered destination path and contents; `appendTpl()` uses the contents only. Binary files are given too: a renderer leaves them as they are, telling them by their extension for instance.
 
-An [ejs](http://ejs.co/) renderer, like the one mem-fs-editor used before:
+An [ejs](http://ejs.co/) renderer, like the one mem-fs-editor used before, but for the binary files told by their extension:
 
 ```js
 import ejs from 'ejs';
-import { isBinaryFileSync } from 'isbinaryfile';
 import { create as createMemFs } from 'mem-fs';
 import { create as createEditor } from 'mem-fs-editor';
+
+// The binary files, by their extension, are not rendered.
+const BINARY_FILE = /\.(?:bin|gif|ico|jpe?g|pdf|png|webp|woff2?|zip)$/i;
 
 const ejsTemplate = ({ destinationPath, sourcePath, to, contents, data, options }) => {
   const renderedPath = ejs.render(destinationPath, data, { ...options, cache: false });
   return {
     // Without the .ejs extension, but when the destination given ends with .ejs.
     path: to.endsWith('.ejs') ? renderedPath : renderedPath.replace(/\.ejs$/, ''),
-    contents: isBinaryFileSync(contents)
+    contents: BINARY_FILE.test(sourcePath)
       ? contents
       : // The template file as filename, so templates can include partials.
         ejs.render(contents.toString(), data, { filename: sourcePath, ...options }),

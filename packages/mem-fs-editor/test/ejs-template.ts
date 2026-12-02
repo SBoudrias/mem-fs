@@ -1,6 +1,8 @@
 import ejs from 'ejs';
-import { isBinaryFileSync } from 'isbinaryfile';
 import type { TemplateFile, TemplateResult } from '../src/index.ts';
+
+/** The binary files, by their extension, are not rendered. */
+const BINARY_FILE = /\.(?:bin|gif|ico|jpe?g|pdf|png|webp|woff2?|zip)$/iv;
 
 /**
  * Removes the `.ejs` extension of the rendered path, but when the destination
@@ -11,8 +13,8 @@ const removeEjsExtension = (renderedPath: string, to: string): string =>
 
 /**
  * The ejs renderer of the tests, the rendering of `copyTpl()` before the
- * renderers were given to the editor: the path and the contents of the text
- * files are rendered, with the template file as the ejs filename.
+ * renderers were given to the editor: the path and the contents of the files
+ * but the binary ones are rendered, with the template file as the ejs filename.
  */
 export const ejsTemplate = ({
   destinationPath,
@@ -32,7 +34,7 @@ export const ejsTemplate = ({
     cache: false, // Cache uses filename as key, which is not provided in this case.
     async: false,
   });
-  const processedContent = isBinaryFileSync(contents)
+  const processedContent = BINARY_FILE.test(sourcePath)
     ? contents
     : ejs.render(contents.toString(), data, {
         filename: sourcePath,
@@ -59,7 +61,7 @@ export const ejsTemplateAsync = async ({
     ...ejsOptions,
     cache: false, // Cache uses filename as key, which is not provided in this case.
   });
-  const processedContent = isBinaryFileSync(contents)
+  const processedContent = BINARY_FILE.test(sourcePath)
     ? contents
     : await ejs.render(contents.toString(), data, {
         filename: sourcePath,
