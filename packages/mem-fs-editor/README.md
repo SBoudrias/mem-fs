@@ -25,49 +25,61 @@ await fs.commit();
 - `template`: the renderer of `copyTpl()` and `appendTpl()`, and of `copyTplAsync()` without `templateAsync`.
 - `templateAsync`: the renderer of `copyTplAsync()`, which may return a promise.
 
-A renderer gets the file to render, `{ sourcePath, destinationPath, to, contents, data, options }`, where `to` is the destination given to the method, `data` its template context and `options` its `options.transformOptions`. It returns `{ path, contents }`, the rendered destination path and contents; `appendTpl()` uses the contents only. Binary files are given too: a renderer leaves them as they are, telling them by their extension for instance.
+A renderer gets the file to render, `{ sourcePath, destinationPath, to, contents, data, options }`, where `to` is the destination given to the method, `data` its template context and `options` its `options.transformOptions`. It returns `{ path, contents }`, the destination path and the rendered contents; `appendTpl()` gives the file it appends to as `sourcePath` and `destinationPath`, and uses the contents only. Every copied file is given, binary ones included: the renderer chooses which ones to render. With a map of engines like the one below, `appendTpl()` renders its contents only into a file of an engine's extension.
 
-An [ejs](http://ejs.co/) renderer, like the one mem-fs-editor used before, but for the binary files told by their extension:
-
-```js
-import ejs from 'ejs';
-import { create as createMemFs } from 'mem-fs';
-import { create as createEditor } from 'mem-fs-editor';
-
-// The binary files, by their extension, are not rendered.
-const BINARY_FILE = /\.(?:bin|gif|ico|jpe?g|pdf|png|webp|woff2?|zip)$/i;
-
-const ejsTemplate = ({ destinationPath, sourcePath, to, contents, data, options }) => {
-  const renderedPath = ejs.render(destinationPath, data, { ...options, cache: false });
-  return {
-    // Without the .ejs extension, but when the destination given ends with .ejs.
-    path: to.endsWith('.ejs') ? renderedPath : renderedPath.replace(/\.ejs$/, ''),
-    contents: BINARY_FILE.test(sourcePath)
-      ? contents
-      : // The template file as filename, so templates can include partials.
-        ejs.render(contents.toString(), data, { filename: sourcePath, ...options }),
-  };
-};
-
-const fs = createEditor(createMemFs(), { template: ejsTemplate });
-```
-
-Since it gets the file name, a renderer can choose the engine per file type:
+Since it gets the file name, a renderer can choose the template engine by the file extension, from a map of engines. Here, with [ejs](http://ejs.co/) and [Handlebars](https://handlebarsjs.com/), for both renderers:
 
 ```js
 import path from 'node:path';
+import ejs from 'ejs';
+import Handlebars from 'handlebars';
+import { create as createMemFs } from 'mem-fs';
+import { create as createEditor } from 'mem-fs-editor';
 
-const engines = { '.ejs': ejsTemplate, '.hbs': handlebarsTemplate };
+// The template engines, by the extension of the template.
+const engines = {
+  // The template file as filename, so templates can include partials.
+  '.ejs': (text, { sourcePath, data, options }) =>
+    ejs.render(text, data, { filename: sourcePath, ...options }),
+  '.hbs': (text, { data, options }) => Handlebars.compile(text, options)(data),
+};
+
+// Renders the files of an engine, without its extension (but when the destination
+// given has it); the other files, the binary ones included, are copied as they are.
+const render = (file) => {
+  const extension = path.extname(file.sourcePath);
+  const engine = engines[extension];
+  if (!engine) {
+    return { path: file.destinationPath, contents: file.contents };
+  }
+
+  const { destinationPath, to } = file;
+  return {
+    path:
+      destinationPath.endsWith(extension) && !to.endsWith(extension)
+        ? destinationPath.slice(0, -extension.length)
+        : destinationPath,
+    contents: engine(file.contents.toString(), file),
+  };
+};
 
 const fs = createEditor(createMemFs(), {
-  template: (file) => {
-    const engine = engines[path.extname(file.sourcePath)];
-    // Not a template: copied as it is.
-    return engine
-      ? engine(file)
-      : { path: file.destinationPath, contents: file.contents };
+  template: render,
+  // copyTplAsync() awaits the contents, so an engine can render asynchronously,
+  // like ejs with `{ async: true }` as options.transformOptions.
+  templateAsync: async (file) => {
+    const { path, contents } = render(file);
+    return { path, contents: await contents };
   },
 });
+
+fs.copyTpl('templates/**', 'out', { name: 'my-app' }); // a.txt.ejs → a.txt, b.txt.hbs → b.txt
+await fs.copyTplAsync(
+  'templates/c.txt.ejs',
+  'out/c.txt',
+  { name: 'my-app' },
+  { transformOptions: { async: true } },
+);
 ```
 
 ### `#read(filepath, [options])`
