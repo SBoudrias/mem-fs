@@ -208,10 +208,9 @@ describe('#stream()', () => {
     const originalStat = fs.statSync(file);
     memFs.read(file);
 
-    // Same contents, only the mode changes (making the script executable);
-    // only `mode` is read, the rest of the stat is irrelevant here.
-    // oxlint-disable-next-line typescript/no-misused-spread
-    const executableStat = { ...originalStat, mode: 0o755 };
+    // Same contents, only the mode changes (making the script executable).
+    const executableStat = fs.statSync(file);
+    executableStat.mode = 0o755;
     memFs.write(file, 'same contents', { stat: executableStat });
 
     for await (const streamed of memFs.stream()) {
