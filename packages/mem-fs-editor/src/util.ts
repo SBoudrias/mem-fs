@@ -3,9 +3,6 @@ import path from 'node:path';
 import commondir from 'commondir';
 import { isDynamicPattern } from 'tinyglobby';
 import normalize from 'normalize-path';
-import { isBinaryFileSync } from 'isbinaryfile';
-import textextensions from 'textextensions';
-import binaryextensions from 'binaryextensions';
 
 function notNullOrExclusion(file?: string): boolean {
   return file != null && !file.startsWith('!');
@@ -71,22 +68,6 @@ export function globify(inputFilePath: string | string[]): string | string[] {
   }
 
   throw new Error('Only file path or directory path are supported.');
-}
-
-export function isBinary(filePath: string, newFileContents?: Buffer): boolean {
-  const extension = path.extname(filePath).replace(/^\./v, '') || path.basename(filePath);
-  if (binaryextensions.includes(extension)) {
-    return true;
-  }
-
-  if (textextensions.includes(extension)) {
-    return false;
-  }
-
-  return (
-    (fs.existsSync(filePath) && isBinaryFileSync(filePath)) ||
-    (newFileContents != null && isBinaryFileSync(newFileContents))
-  );
 }
 
 export type ResolvedFrom = {

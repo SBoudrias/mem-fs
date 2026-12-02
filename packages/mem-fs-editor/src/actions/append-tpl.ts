@@ -1,8 +1,9 @@
-import ejs from 'ejs';
+import path from 'node:path';
 import type { MemFsEditor } from '../index.ts';
+import { requireTemplate, type TemplateData } from '../template.ts';
 
 type AppendTplOptions = NonNullable<Parameters<MemFsEditor['append']>[2]> & {
-  transformOptions?: ejs.Options;
+  transformOptions?: object;
 };
 
 export default function appendTpl(
@@ -10,17 +11,21 @@ export default function appendTpl(
   ...[to, contents, data, options]: [
     to: string,
     contents: string | Buffer,
-    data?: ejs.Data,
+    data?: TemplateData,
     options?: AppendTplOptions,
   ]
 ): void {
-  if (options?.transformOptions?.async === true) {
-    throw new Error('Async EJS rendering is not supported');
-  }
-
-  this.append(
+  const template = requireTemplate(this.template, 'appendTpl');
+  const filepath = path.resolve(to);
+  // The rendered contents only: the file appended to is `to`.
+  const { contents: rendered } = template({
+    sourcePath: filepath,
+    destinationPath: filepath,
     to,
-    ejs.render(contents.toString(), data, { ...options?.transformOptions, async: false }),
-    options,
-  );
+    contents: Buffer.from(contents),
+    data,
+    options: options?.transformOptions,
+  });
+
+  this.append(to, rendered, options);
 }

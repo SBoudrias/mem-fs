@@ -20,7 +20,8 @@ import { create as createStore } from 'mem-fs';
 import { create as createEditor } from 'mem-fs-editor';
 
 const store = createStore();
-const editor = createEditor(store);
+// The template renderer of copyTpl(): see Templates in the mem-fs-editor README.
+const editor = createEditor(store, { template: ejsTemplate });
 
 editor.write('package.json', JSON.stringify({ type: 'module' }, null, 2));
 editor.copyTpl('templates/index.js.ejs', 'src/index.js', {
