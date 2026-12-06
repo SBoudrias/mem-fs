@@ -4,7 +4,6 @@ import path from 'node:path';
 import createDebug from 'debug';
 import { globSync, isDynamicPattern, type GlobOptions } from 'tinyglobby';
 import multimatch, { type Options as MultimatchOptions } from 'multimatch';
-import normalize from 'normalize-path';
 import File from 'vinyl';
 import { writeInternal } from './write.ts';
 
@@ -15,6 +14,7 @@ import {
   type ResolvedFrom,
   resolveGlobOptions,
   globify,
+  normalizePath,
 } from '../util.ts';
 
 const debug = createDebug('mem-fs-editor:copy');
@@ -161,7 +161,7 @@ export function copy<const TransformData = unknown, const TransformOptions = unk
 
   const resolvedFromPaths = resolveFromPaths({ from, fromBasePath });
   const hasDynamicPattern = resolvedFromPaths.some((f) =>
-    isDynamicPattern(normalize(f.from)),
+    isDynamicPattern(normalizePath(f.from)),
   );
   const { preferFiles } = resolveGlobOptions({
     noGlob,
@@ -196,14 +196,14 @@ export function copy<const TransformData = unknown, const TransformOptions = unk
       .filter((file) => this.exists(file.path))
       .map((file) => file.path)
       .filter((filePath) => !globbedFiles.includes(filePath))
-      .map((filePath) => normalize(filePath))
+      .map((filePath) => normalizePath(filePath))
       // The store may have a glob path and when we try to copy it will fail because not real file
       .filter((filePath) => !isDynamicPattern(filePath));
 
     for (const filePath of multimatch(
       normalizedStoreFilePaths,
       patterns.map((p) =>
-        path.isAbsolute(p) ? p : path.posix.join(normalize(fromBasePath), p),
+        path.isAbsolute(p) ? p : path.posix.join(normalizePath(fromBasePath), p),
       ),
       options.storeMatchOptions,
     )) {
@@ -214,7 +214,7 @@ export function copy<const TransformData = unknown, const TransformOptions = unk
     foundFiles.push(
       ...resolveFromPaths({
         from: globbedFiles
-          .map((filePath) => normalize(filePath))
+          .map((filePath) => normalizePath(filePath))
           .filter((filePath) => !foundResolvedFrom.has(filePath)),
         fromBasePath,
       }),

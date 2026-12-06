@@ -1,11 +1,65 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import commondir from 'commondir';
 import { isDynamicPattern } from 'tinyglobby';
-import normalize from 'normalize-path';
 import { isBinaryFileSync } from 'isbinaryfile';
 import textextensions from 'textextensions';
 import binaryextensions from 'binaryextensions';
+
+const SLASH_SPLIT_RE = /[\/\\]+/v;
+const ABSOLUTE_PATH_RE = /^(?:[A-Za-z]:)?[\/\\]/v;
+const WIN32_NAMESPACE_RE = /^\\\\[?.]\\/v;
+
+export function normalizePath(filePath: string): string {
+  if (filePath === '\\' || filePath === '/') {
+    return '/';
+  }
+
+  if (filePath.length <= 1) {
+    return filePath;
+  }
+
+  // Preserve the leading `//` for Win32 namespace prefixes (`\\?\` and `\\.\`)
+  // so Windows `path.parse()` still recognizes them after normalization.
+  let prefix = '';
+  let input = filePath;
+  if (input.length > 4 && WIN32_NAMESPACE_RE.test(input)) {
+    input = input.slice(2);
+    prefix = '//';
+  }
+
+  const segments = input.split(SLASH_SPLIT_RE);
+  if (segments.at(-1) === '') {
+    segments.pop();
+  }
+
+  return prefix + segments.join('/');
+}
+
+export function commonDir(paths: string[]): string {
+  const [first, ...rest] = paths;
+  if (first === undefined) {
+    return '/';
+  }
+
+  let prefix = first.split(SLASH_SPLIT_RE);
+  for (const file of rest) {
+    if (!ABSOLUTE_PATH_RE.test(file)) {
+      throw new Error('relative path without a basedir');
+    }
+
+    const segments = file.split(SLASH_SPLIT_RE);
+    const limit = Math.min(prefix.length, segments.length);
+    let i = 0;
+    while (i < limit && prefix[i] === segments[i]) {
+      i += 1;
+    }
+
+    prefix = prefix.slice(0, i);
+  }
+
+  // Windows handles forward-slash paths natively.
+  return prefix.length > 1 ? prefix.join('/') : '/';
+}
 
 function notNullOrExclusion(file?: string): boolean {
   return file != null && !file.startsWith('!');
@@ -17,7 +71,7 @@ export function getCommonPath(filePath: string | string[]): string {
       .filter((file) => notNullOrExclusion(file))
       .map((file) => getCommonPath(file));
 
-    return commondir(paths);
+    return commonDir(paths);
   }
 
   const globStartIndex = filePath.indexOf('*');
@@ -49,7 +103,7 @@ export function globify(inputFilePath: string | string[]): string | string[] {
     return globbed;
   }
 
-  const filePath = normalize(inputFilePath);
+  const filePath = normalizePath(inputFilePath);
 
   if (isDynamicPattern(filePath)) {
     return filePath;
@@ -58,7 +112,7 @@ export function globify(inputFilePath: string | string[]): string | string[] {
   if (!fs.existsSync(filePath)) {
     // The target of a pattern who's not a glob and doesn't match an existing
     // Entity on the disk is ambiguous. As such, match both files and directories.
-    return [filePath, normalize(path.join(filePath, '**'))];
+    return [filePath, normalizePath(path.join(filePath, '**'))];
   }
 
   const fsStats = fs.statSync(filePath);
@@ -67,7 +121,7 @@ export function globify(inputFilePath: string | string[]): string | string[] {
   }
 
   if (fsStats.isDirectory()) {
-    return normalize(path.join(filePath, '**'));
+    return normalizePath(path.join(filePath, '**'));
   }
 
   throw new Error('Only file path or directory path are supported.');
