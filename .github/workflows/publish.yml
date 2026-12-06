@@ -4,9 +4,9 @@ name: Release
 # See CONTRIBUTING.md "Releasing" for the maintainer flow.
 #
 # Triggered by pushes to `main`. `yarn lerna version` bumps versions, commits,
-# and creates tags (mem-fs@<version>, mem-fs-editor@<version>) all pointing at
-# the same commit; `lerna publish from-git --stage` then publishes every
-# package tagged at HEAD in a single run.
+# and creates tags (mem-fs@<version>, mem-fs-editor@<version>,
+# @mem-fs/<name>@<version>) all pointing at the same commit; `lerna publish
+# from-git --stage` then publishes every package tagged at HEAD in a single run.
 #
 # Security model:
 #   - No npm token exists to steal; auth is GitHub OIDC → npm Trusted Publishing.
@@ -38,7 +38,7 @@ jobs:
       - name: Check for release tags at HEAD
         id: check
         run: |
-          if git tag --list 'mem-fs@*' 'mem-fs-editor@*' '@mem-fs/jsonc@*' '@mem-fs/ejs@*' --points-at HEAD | grep -q .; then
+          if git tag --list 'mem-fs@*' 'mem-fs-editor@*' '@mem-fs/*@*' --points-at HEAD | grep -q .; then
             echo "has-release=true" >> "$GITHUB_OUTPUT"
           else
             echo "has-release=false" >> "$GITHUB_OUTPUT"

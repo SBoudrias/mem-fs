@@ -1,4 +1,5 @@
 import type { Store } from 'mem-fs';
+import type { StatefulFile } from 'mem-fs/state';
 import type Vinyl from 'vinyl';
 import read from './actions/read.ts';
 import readJSON from './actions/read-json.ts';
@@ -37,15 +38,9 @@ import {
 export type { PipelineOptions, FileTransform } from 'mem-fs';
 export type { GlobOptions } from './glob.ts';
 
-export interface MemFsEditorFile {
-  path: string;
+export interface MemFsEditorFile extends StatefulFile {
   stat?: { mode?: number } | null;
   contents: Buffer | null;
-
-  committed?: boolean;
-  isNew?: boolean;
-  state?: 'modified' | 'deleted';
-  stateCleared?: 'modified' | 'deleted';
 
   editorMetadata?: Record<string, unknown>;
 }

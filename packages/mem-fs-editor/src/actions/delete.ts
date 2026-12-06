@@ -1,7 +1,7 @@
 import path from 'node:path';
 
 import type { MemFsEditor, VinylMemFsEditorFile } from '../index.ts';
-import { setDeletedFileState } from '../state.ts';
+import { setDeletedFileState } from 'mem-fs/state';
 import { globify } from '../util.ts';
 import type { GlobOptions } from '../glob.ts';
 
