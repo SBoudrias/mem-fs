@@ -56,8 +56,7 @@ describe('#copyTpl()', () => {
 
   beforeEach(() => {
     memFs = create(createMemFs<MemFsEditorFile>(), {
-      template: ejsTemplate,
-      templateAsync: ejsTemplateAsync,
+      template: { render: ejsTemplate, renderAsync: ejsTemplateAsync },
     });
   });
 
@@ -73,8 +72,7 @@ describe.each(['copyTpl', 'copyTplAsync'] as const)('#%s()', (method) => {
 
   beforeEach(() => {
     memFs = create(createMemFs<MemFsEditorFile>(), {
-      template: ejsTemplate,
-      templateAsync: ejsTemplateAsync,
+      template: { render: ejsTemplate, renderAsync: ejsTemplateAsync },
     });
   });
 

@@ -15,11 +15,10 @@ export default function appendTpl(
     options?: AppendTplOptions,
   ]
 ): void {
-  const template = requireTemplate(this.template, 'appendTpl');
+  const template = requireTemplate(this.template.render, 'appendTpl');
   const filepath = path.resolve(to);
-  // The rendered contents only: the file appended to is `to`.
+  // Inline template: no source file, and the file appended to is `to`.
   const { contents: rendered } = template({
-    sourcePath: filepath,
     destinationPath: filepath,
     to,
     contents: Buffer.from(contents),

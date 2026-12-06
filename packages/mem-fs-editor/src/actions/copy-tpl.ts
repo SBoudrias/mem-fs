@@ -13,30 +13,16 @@ type CopyTplParameters = [
   to: string,
   data?: TemplateData,
   options?: CopyTplOptions,
-  compatOptions?: Omit<
-    NonNullable<Parameters<MemFsEditor['copy']>[2]>,
-    'fileTransform' | 'transformData'
-  >,
 ];
 
 export function copyTpl(
   this: MemFsEditor,
-  ...[from, to, data = {}, options, compatOptions]: CopyTplParameters
+  ...[from, to, data = {}, options]: CopyTplParameters
 ): void {
-  const template = requireTemplate(this.template, 'copyTpl');
-  let resolvedOptions = options;
-  /* v8 ignore next -- @preserve */
-  if (compatOptions) {
-    // Backward compatibility: in compat mode `options` carries the template
-    // options at runtime despite its declared type.
-    resolvedOptions = {
-      ...compatOptions,
-      transformOptions: options,
-    };
-  }
+  const template = requireTemplate(this.template.render, 'copyTpl');
 
   this.copy(from, to, {
-    ...resolvedOptions,
+    ...options,
     transformData: data,
     fileTransform: (file) => template({ ...file, to }),
   });

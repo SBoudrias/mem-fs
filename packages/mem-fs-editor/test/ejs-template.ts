@@ -4,6 +4,18 @@ import type { TemplateFile, TemplateResult } from '../src/index.ts';
 /** The binary files, by their extension, are not rendered. */
 const BINARY_FILE = /\.(?:bin|gif|ico|jpe?g|pdf|png|webp|woff2?|zip)$/iv;
 
+const isBinarySource = (sourcePath?: string): boolean =>
+  sourcePath !== undefined && BINARY_FILE.test(sourcePath);
+
+const ejsContentOptions = (
+  sourcePath: string | undefined,
+  destinationPath: string,
+  options: ejs.Options,
+): ejs.Options => ({
+  filename: sourcePath ?? destinationPath,
+  ...options,
+});
+
 /**
  * Removes the `.ejs` extension of the rendered path, but when the destination
  * given ends with `.ejs`: the output is then expected to be an `.ejs` file.
@@ -34,11 +46,10 @@ export const ejsTemplate = ({
     cache: false, // Cache uses filename as key, which is not provided in this case.
     async: false,
   });
-  const processedContent = BINARY_FILE.test(sourcePath)
+  const processedContent = isBinarySource(sourcePath)
     ? contents
     : ejs.render(contents.toString(), data, {
-        filename: sourcePath,
-        ...ejsOptions,
+        ...ejsContentOptions(sourcePath, destinationPath, ejsOptions),
         async: false,
       });
 
@@ -61,12 +72,13 @@ export const ejsTemplateAsync = async ({
     ...ejsOptions,
     cache: false, // Cache uses filename as key, which is not provided in this case.
   });
-  const processedContent = BINARY_FILE.test(sourcePath)
+  const processedContent = isBinarySource(sourcePath)
     ? contents
-    : await ejs.render(contents.toString(), data, {
-        filename: sourcePath,
-        ...ejsOptions,
-      });
+    : await ejs.render(
+        contents.toString(),
+        data,
+        ejsContentOptions(sourcePath, destinationPath, ejsOptions),
+      );
 
   return { path: removeEjsExtension(renderedPath, to), contents: processedContent };
 };

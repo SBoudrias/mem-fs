@@ -6,11 +6,14 @@
 export type TemplateData = Record<string, any>;
 
 /**
- * A file to render, given to the `template` and `templateAsync` renderers.
+ * A file to render, given to the `template` renderers.
  */
 export type TemplateFile = {
-  /** The template file. */
-  sourcePath: string;
+  /**
+   * The template file path, or `undefined` when rendering inline contents from
+   * `appendTpl()`.
+   */
+  sourcePath?: string;
   /** The path the file is written to, before the renderer renders it. */
   destinationPath: string;
   /** The destination given to `copyTpl()`, `copyTplAsync()` or `appendTpl()`. */
@@ -40,17 +43,42 @@ export type AsyncTemplate = (
   file: TemplateFile,
 ) => TemplateResult | Promise<TemplateResult>;
 
-export type MemFsEditorOptions = {
+/**
+ * Template renderers configured via `create(store, { template })`.
+ */
+export type TemplateOptions = {
   /**
    * The template renderer of `copyTpl()` and `appendTpl()`, and of
-   * `copyTplAsync()` without `templateAsync`. Those methods throw without one.
+   * `copyTplAsync()` without `renderAsync`.
    */
-  template?: Template;
+  render?: Template;
   /**
    * The template renderer of `copyTplAsync()`, which may return a promise.
    */
-  templateAsync?: AsyncTemplate;
+  renderAsync?: AsyncTemplate;
 };
+
+export type ResolvedTemplate = {
+  render: Template | undefined;
+  renderAsync: AsyncTemplate | undefined;
+};
+
+/**
+ * Normalize the `template` option (a single sync renderer or `{ render, renderAsync }`)
+ * into `{ render, renderAsync }`.
+ */
+export function resolveTemplate(
+  option: Template | TemplateOptions | undefined,
+): ResolvedTemplate {
+  if (typeof option === 'function') {
+    return { render: option, renderAsync: undefined };
+  }
+
+  return {
+    render: option?.render,
+    renderAsync: option?.renderAsync,
+  };
+}
 
 /**
  * The renderer a method needs, or an error telling how to configure it.

@@ -16,17 +16,34 @@ import copyTplAsync from './actions/copy-tpl-async.ts';
 import move from './actions/move.ts';
 import commit from './actions/commit.ts';
 import dump from './actions/dump.ts';
-import type { AsyncTemplate, MemFsEditorOptions, Template } from './template.ts';
+import {
+  resolveTemplate,
+  type ResolvedTemplate,
+  type Template,
+  type TemplateOptions,
+} from './template.ts';
 
 export type { PipelineOptions, FileTransform } from 'mem-fs';
 export type {
   AsyncTemplate,
-  MemFsEditorOptions,
   Template,
   TemplateData,
   TemplateFile,
+  TemplateOptions,
   TemplateResult,
 } from './template.ts';
+
+/**
+ * Editor-level options accepted by `create(store, options)` and the
+ * `MemFsEditor` constructor.
+ */
+export type MemFsEditorOptions = {
+  /**
+   * Template renderer(s) used by `copyTpl()`, `copyTplAsync()` and
+   * `appendTpl()`. Pass a sync renderer function or `{ render, renderAsync }`.
+   */
+  template?: Template | TemplateOptions;
+};
 
 export interface MemFsEditorFile {
   path: string;
@@ -50,20 +67,14 @@ export interface VinylMemFsEditorFile
 export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFile> {
   store: Store<EditorFile>;
   /**
-   * The template renderer of `copyTpl()` and `appendTpl()`, set at
-   * construction time via `create(store, { template })`.
+   * Template renderer(s) used by `copyTpl()`, `copyTplAsync()` and
+   * `appendTpl()`, set at construction time via `create(store, { template })`.
    */
-  readonly template: Template | undefined;
-  /**
-   * The template renderer of `copyTplAsync()`, set at construction time via
-   * `create(store, { templateAsync })`; `template` without it.
-   */
-  readonly templateAsync: AsyncTemplate | undefined;
+  readonly template: ResolvedTemplate;
 
   constructor(store: Store<EditorFile>, options: MemFsEditorOptions = {}) {
     this.store = store;
-    this.template = options.template;
-    this.templateAsync = options.templateAsync;
+    this.template = resolveTemplate(options.template);
   }
 }
 
