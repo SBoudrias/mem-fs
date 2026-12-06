@@ -67,6 +67,13 @@ describe('@mem-fs/jsonc', () => {
   }
 }
 `);
+    expect(fs.readJSON(tsconfigPath)).toEqual({
+      compilerOptions: {
+        target: 'ES2022',
+        module: 'commonjs',
+        strict: true,
+      },
+    });
   });
 
   it('extendJSON() updates existing values in place', () => {
