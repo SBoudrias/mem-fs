@@ -60,7 +60,9 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
         typeof options.json.parse !== 'function' ||
         typeof options.json.stringify !== 'function'
       ) {
-        throw new TypeError('json.parse and json.stringify are both required');
+        throw new TypeError(
+          'mem-fs-editor: json.parse and json.stringify are both required',
+        );
       }
 
       this.json = {

@@ -193,14 +193,18 @@ describe('custom json hooks', () => {
         // @ts-expect-error - testing runtime validation when stringify is omitted
         json: { parse: fakeParse },
       }),
-    ).toThrow(new TypeError('json.parse and json.stringify are both required'));
+    ).toThrow(
+      new TypeError('mem-fs-editor: json.parse and json.stringify are both required'),
+    );
 
     expect(() =>
       create(createMemFs<MemFsEditorFile>(), {
         // @ts-expect-error - testing runtime validation when parse is omitted
         json: { stringify: fakeStringify },
       }),
-    ).toThrow(new TypeError('json.parse and json.stringify are both required'));
+    ).toThrow(
+      new TypeError('mem-fs-editor: json.parse and json.stringify are both required'),
+    );
   });
 
   it('a read-only consumer can pass a stringify hook that throws', () => {
