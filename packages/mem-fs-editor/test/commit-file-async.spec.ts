@@ -68,10 +68,8 @@ describe('#commitFileAsync()', () => {
   });
 
   it("doesn't commit an unmodified file", async () => {
-    await commitFileAsync({
-      ...newFile,
-      state: undefined,
-    });
+    const { state: _state, ...unmodifiedFile } = newFile;
+    await commitFileAsync(unmodifiedFile);
     expect(fs.existsSync(filenameNew)).toBe(false);
   });
 
