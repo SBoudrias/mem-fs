@@ -4,13 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { create as createMemFs } from 'mem-fs';
 import { ejsTemplate } from './ejs-template.ts';
-import {
-  type AsyncTemplate,
-  type MemFsEditorFile,
-  type Template,
-  type TemplateFile,
-  create,
-} from '../src/index.ts';
+import { type MemFsEditorFile, create } from '../src/index.ts';
+import type { AsyncTemplate, Template, TemplateFile } from '../src/template.ts';
 import { getFixture } from './fixtures.ts';
 
 const upperCaseTemplate: Template = ({ destinationPath, contents }) => ({
@@ -210,5 +205,23 @@ describe('template renderers', () => {
     memFs.write('/out/README.md', '# Title');
     memFs.appendTpl('/out/README.md', 'Hello <%= name %>', { name: 'bar' });
     expect(memFs.read('/out/README.md')).toBe(`# Title${os.EOL}Hello bar`);
+  });
+
+  it('supports combining json and template options on create()', () => {
+    const parse = vi.fn<(text: string) => unknown>((text) => JSON.parse(text) as unknown);
+    const stringify = vi.fn<(value: unknown) => string>((value) => JSON.stringify(value));
+    const memFs = create(createMemFs<MemFsEditorFile>(), {
+      json: { parse, stringify },
+      template: upperCaseTemplate,
+    });
+
+    memFs.writeJSON('/out/data.json', { ok: true });
+    expect(memFs.readJSON('/out/data.json')).toEqual({ ok: true });
+    expect(parse).toHaveBeenCalledOnce();
+    expect(stringify).toHaveBeenCalledOnce();
+
+    const filepath = getFixture('file-a.txt');
+    memFs.copyTpl(filepath, '/out/file.txt');
+    expect(memFs.read('/out/file.txt')).toBe(memFs.read(filepath).toUpperCase());
   });
 });

@@ -8,14 +8,16 @@ yarn install
 
 ## Commands
 
-| Command           | What it does                                         |
-| ----------------- | ---------------------------------------------------- |
-| `yarn test`       | Runs vitest with coverage                            |
-| `yarn vitest run` | Runs vitest without coverage (faster)                |
-| `yarn pretest`    | `package lint --check`, eslint, oxfmt, tsc typecheck |
-| `yarn tsc`        | Builds every package to `dist/` (turbo)              |
-| `yarn eslint .`   | Lint                                                 |
-| `yarn oxfmt`      | Format                                               |
+| Command           | What it does                                               |
+| ----------------- | ---------------------------------------------------------- |
+| `yarn test`       | Runs vitest with coverage                                  |
+| `yarn vitest run` | Runs vitest without coverage (faster)                      |
+| `yarn pretest`    | Runs `yarn tsc` and `yarn lint`                            |
+| `yarn lint`       | Runs oxlint, oxfmt, package lint, and jscpd (turbo-cached) |
+| `yarn tsc`        | Builds every package to `dist/` (turbo)                    |
+| `yarn dev`        | Watches and incrementally builds packages (turbo)          |
+| `yarn oxlint`     | Lint with oxlint                                           |
+| `yarn oxfmt`      | Format with oxfmt                                          |
 
 ## Releasing
 
@@ -39,7 +41,7 @@ Pushing to `main` triggers `.github/workflows/publish.yml`. A `guard` job checks
 
 1. **test** — `yarn install --immutable` + `yarn vitest run`
 2. **build** — `yarn tsc`
-3. **publish** — `yarn lerna publish from-git --stage --yes --no-git-reset`
+3. **publish** — `yarn lerna publish from-git --stage --concurrency 1 --yes --no-git-reset`
 
 `lerna publish from-git` publishes every package tagged at HEAD (all tags created by `lerna version` point at the same commit). lerna-lite applies the `publishConfig` manifest overrides (main/types/exports) natively, runs the `prepublishOnly` build, and stages each package via npm's staged publishing. The packages are now **staged**, not live.
 
@@ -64,4 +66,4 @@ Then configure the Trusted Publisher on npmjs.com. Later releases use the push �
 
 ## Published packages
 
-Only `mem-fs` and `mem-fs-editor` are published. `@repo/tsconfig` and the root package are `private: true`.
+`mem-fs`, `mem-fs-editor`, and `@mem-fs/jsonc` are published. `@repo/tsconfig` and the root package are `private: true`.

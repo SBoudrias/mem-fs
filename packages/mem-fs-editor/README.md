@@ -320,3 +320,23 @@ Dump files to compare expected result.
 Provide a `cwd` for relative path. Allows to omit temporary path.
 Provide a `filter` function or a pattern to focus on specific files.
 `dump` returns only modified (committed or not) files when no filter or a pattern is provided.
+
+## Custom JSON handling (JSONC)
+
+Files like `tsconfig.json` allow comments and trailing commas, which `JSON.parse` cannot read and `JSON.stringify` strips. Use [`@mem-fs/jsonc`](../jsonc/README.md) to read and patch JSONC files while keeping comments and formatting intact:
+
+```js
+import { create as createStore } from 'mem-fs';
+import { create as createEditor } from 'mem-fs-editor';
+import { jsonc } from '@mem-fs/jsonc';
+
+const fs = createEditor(createStore(), { json: jsonc });
+
+const config = fs.readJSON('tsconfig.json');
+fs.extendJSON('tsconfig.json', { compilerOptions: { strict: true } });
+```
+
+To plug in a different parser, pass `{ json: { parse, stringify } }` to `create(store, options)` (both functions are required):
+
+- `parse(text)`: returns the parsed value and throws on invalid input.
+- `stringify(value, { originalText, replacer, space })`: returns the text to write as-is. `originalText` is the current file text (or `undefined` for a new file), and `replacer` / `space` come from `writeJSON()` and `extendJSON()`.

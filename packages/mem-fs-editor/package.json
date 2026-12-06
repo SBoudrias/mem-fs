@@ -61,7 +61,7 @@
     "@types/normalize-path": "^3.0.2",
     "ejs": "^7.0.2",
     "escape-regexp": "0.0.1",
-    "mem-fs": "^5.0.0"
+    "mem-fs": "workspace:*"
   },
   "peerDependencies": {
     "@types/node": ">=20",

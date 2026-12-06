@@ -22,8 +22,10 @@ export default function appendTpl(
     destinationPath: filepath,
     to,
     contents: Buffer.from(contents),
-    data,
-    options: options?.transformOptions,
+    ...(data !== undefined && { data }),
+    ...(options?.transformOptions !== undefined && {
+      options: options.transformOptions,
+    }),
   });
 
   this.append(to, rendered, options);

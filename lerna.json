@@ -2,5 +2,17 @@
   "npmClient": "yarn",
   "version": "independent",
   "useWorkspaces": true,
-  "syncWorkspaceLock": true
+  "syncWorkspaceLock": true,
+  "ignoreChanges": [
+    "**/*.test.ts",
+    "**/*.spec.ts",
+    "**/__snapshots__/**",
+    "**/*.snap",
+    "**/test/**"
+  ],
+  "command": {
+    "version": {
+      "message": "chore(release): publish"
+    }
+  }
 }

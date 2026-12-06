@@ -1,5 +1,5 @@
 import ejs from 'ejs';
-import type { TemplateFile, TemplateResult } from '../src/index.ts';
+import type { TemplateFile, TemplateResult } from '../src/template.ts';
 
 /** The binary files, by their extension, are not rendered. */
 const BINARY_FILE = /\.(?:bin|gif|ico|jpe?g|pdf|png|webp|woff2?|zip)$/iv;

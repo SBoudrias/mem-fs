@@ -16,6 +16,7 @@ import copyTplAsync from './actions/copy-tpl-async.ts';
 import move from './actions/move.ts';
 import commit from './actions/commit.ts';
 import dump from './actions/dump.ts';
+import { DEFAULT_JSON, type JSONOptions } from './json.ts';
 import {
   resolveTemplate,
   type ResolvedTemplate,
@@ -24,26 +25,6 @@ import {
 } from './template.ts';
 
 export type { PipelineOptions, FileTransform } from 'mem-fs';
-export type {
-  AsyncTemplate,
-  Template,
-  TemplateData,
-  TemplateFile,
-  TemplateOptions,
-  TemplateResult,
-} from './template.ts';
-
-/**
- * Editor-level options accepted by `create(store, options)` and the
- * `MemFsEditor` constructor.
- */
-export type MemFsEditorOptions = {
-  /**
-   * Template renderer(s) used by `copyTpl()`, `copyTplAsync()` and
-   * `appendTpl()`. Pass a sync renderer function or `{ render, renderAsync }`.
-   */
-  template?: Template | TemplateOptions;
-};
 
 export interface MemFsEditorFile {
   path: string;
@@ -66,15 +47,33 @@ export interface VinylMemFsEditorFile
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging
 export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFile> {
   store: Store<EditorFile>;
+  readonly json: JSONOptions;
   /**
    * Template renderer(s) used by `copyTpl()`, `copyTplAsync()` and
    * `appendTpl()`, set at construction time via `create(store, { template })`.
    */
   readonly template: ResolvedTemplate;
 
-  constructor(store: Store<EditorFile>, options: MemFsEditorOptions = {}) {
+  constructor(
+    store: Store<EditorFile>,
+    options: { json?: JSONOptions; template?: Template | TemplateOptions } = {},
+  ) {
     this.store = store;
     this.template = resolveTemplate(options.template);
+    if (options.json === undefined) {
+      this.json = DEFAULT_JSON;
+    } else {
+      if (
+        typeof options.json.parse !== 'function' ||
+        typeof options.json.stringify !== 'function'
+      ) {
+        throw new TypeError(
+          'mem-fs-editor: json.parse and json.stringify are both required',
+        );
+      }
+
+      this.json = options.json;
+    }
   }
 }
 
@@ -120,7 +119,7 @@ MemFsEditor.prototype.dump = dump;
 
 export function create<T extends MemFsEditorFile>(
   store: Store<T>,
-  options?: MemFsEditorOptions,
+  options?: { json?: JSONOptions; template?: Template | TemplateOptions },
 ): MemFsEditor<T> {
   return new MemFsEditor<T>(store, options);
 }
