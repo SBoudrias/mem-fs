@@ -41,4 +41,4 @@ jobs:
       - name: Install dependencies
         run: yarn install --immutable
       - name: Run compat matrix
-        run: node tools/compat/run.mjs
+        run: node tools/compat/run.ts
