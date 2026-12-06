@@ -1,5 +1,6 @@
 import path from 'node:path';
 import os from 'node:os';
+import createDebug from 'debug';
 import { describe, beforeEach, it, expect, vi } from 'vitest';
 import {
   applyEdits,
@@ -10,8 +11,7 @@ import {
 } from 'jsonc-parser';
 import {
   MemFsEditor,
-  type JSONParser,
-  type JSONStringify,
+  type JSONOptions,
   type JSONStringifyContext,
   type MemFsEditorFile,
   create,
@@ -116,7 +116,7 @@ function patchStringify(value: unknown, context: JSONStringifyContext): string {
   return text;
 }
 
-const createJSONCEditor = (json: Partial<JSONParser> = {}): MemFsEditor =>
+const createJSONCEditor = (json: JSONOptions = {}): MemFsEditor =>
   create(createMemFs<MemFsEditorFile>(), {
     json: { parse: safeParseJSONC, stringify: patchStringify, ...json },
   });
@@ -241,7 +241,7 @@ describe('jsonc round-trip with a consumer-provided parser', () => {
   });
 
   it('writeJSON() sees an existing empty file as originalText "" (not undefined)', () => {
-    const stringify = vi.fn<JSONStringify>(patchStringify);
+    const stringify = vi.fn<typeof patchStringify>(patchStringify);
     const editor = createJSONCEditor({ stringify });
     editor.write(tsconfigPath, '');
 
@@ -254,7 +254,7 @@ describe('jsonc round-trip with a consumer-provided parser', () => {
   });
 
   it('writeJSON() passes undefined originalText for a new file', () => {
-    const stringify = vi.fn<JSONStringify>(patchStringify);
+    const stringify = vi.fn<typeof patchStringify>(patchStringify);
     const editor = createJSONCEditor({ stringify });
 
     editor.writeJSON(tsconfigPath, { a: 1 });
@@ -266,7 +266,7 @@ describe('jsonc round-trip with a consumer-provided parser', () => {
   });
 
   it('writeJSON() receives the original text and parsed original of the target file', () => {
-    const stringify = vi.fn<JSONStringify>(patchStringify);
+    const stringify = vi.fn<typeof patchStringify>(patchStringify);
     const editor = createJSONCEditor({ stringify });
     editor.write(tsconfigPath, tsconfigJSONC);
 
@@ -290,7 +290,7 @@ describe('jsonc round-trip with a consumer-provided parser', () => {
   });
 
   it('writeJSON() passes replacer and space to the stringify hook', () => {
-    const stringify = vi.fn<JSONStringify>(patchStringify);
+    const stringify = vi.fn<typeof patchStringify>(patchStringify);
     const editor = createJSONCEditor({ stringify });
     editor.write(tsconfigPath, tsconfigJSONC);
 
@@ -338,60 +338,97 @@ describe('jsonc round-trip with a consumer-provided parser', () => {
     });
   });
 
-  it('a parse-only config falls back to JSON.stringify and loses comments (documented)', () => {
-    const parseOnly = create(createMemFs<MemFsEditorFile>(), {
-      json: { parse: safeParseJSONC },
+  it('extendJSON() parses an existing file only once', () => {
+    const parse = vi.fn<typeof safeParseJSONC>(safeParseJSONC);
+    const stringify = vi.fn<typeof patchStringify>(patchStringify);
+    const editor = create(createMemFs<MemFsEditorFile>(), {
+      json: { parse, stringify },
     });
-    parseOnly.write(tsconfigPath, tsconfigJSONC);
-    parseOnly.extendJSON(tsconfigPath, { compilerOptions: { strict: true } });
+    editor.write(tsconfigPath, tsconfigJSONC);
 
-    expect(parseOnly.read(tsconfigPath)).toBe(
-      `${JSON.stringify(
-        { compilerOptions: { target: 'ES2022', module: 'commonjs', strict: true } },
-        null,
-        2,
-      )}\n`,
+    editor.extendJSON(tsconfigPath, { compilerOptions: { strict: true } });
+
+    expect(parse).toHaveBeenCalledOnce();
+    expect(stringify).toHaveBeenCalledWith(
+      { compilerOptions: { target: 'ES2022', module: 'commonjs', strict: true } },
+      expect.objectContaining({
+        originalText: tsconfigJSONC,
+        original: { compilerOptions: { target: 'ES2022', module: 'commonjs' } },
+      }),
+    );
+    expect(editor.read(tsconfigPath)).toContain('// compiler options');
+    expect(editor.read(tsconfigPath)).toContain('"strict": true');
+  });
+
+  it('extendJSON() passes undefined original and originalText for a missing file', () => {
+    const parse = vi.fn<typeof safeParseJSONC>(safeParseJSONC);
+    const stringify = vi.fn<typeof patchStringify>(patchStringify);
+    const editor = create(createMemFs<MemFsEditorFile>(), {
+      json: { parse, stringify },
+    });
+
+    editor.extendJSON(tsconfigPath, { fresh: true });
+
+    expect(parse).not.toHaveBeenCalled();
+    expect(stringify).toHaveBeenCalledWith(
+      { fresh: true },
+      expect.objectContaining({ originalText: undefined, original: undefined }),
+    );
+    expect(editor.read(tsconfigPath)).toBe(
+      `${JSON.stringify({ fresh: true }, null, 2)}\n`,
     );
   });
 
-  it('a per-call json option overrides the editor-level parser', () => {
-    const editor = createJSONCEditor({
-      parse: () => {
-        throw new Error('editor parser should not be used');
-      },
-    });
-    editor.write(tsconfigPath, tsconfigJSONC);
-
-    expect(
-      editor.readJSON(tsconfigPath, undefined, { json: { parse: safeParseJSONC } }),
-    ).toEqual({ compilerOptions: { target: 'ES2022', module: 'commonjs' } });
-  });
-
-  it('a per-call json.stringify option overrides the editor-level one', () => {
-    const stringify = vi.fn<JSONStringify>(() => 'per-call');
-    const editor = createJSONCEditor();
-    editor.write(tsconfigPath, tsconfigJSONC);
-
-    editor.writeJSON(tsconfigPath, { foo: 'bar' }, undefined, undefined, {
+  it('a stringify-only config uses JSON.parse for context.original', () => {
+    const stringify = vi.fn<typeof patchStringify>(patchStringify);
+    const editor = create(createMemFs<MemFsEditorFile>(), {
       json: { stringify },
     });
+    editor.write(tsconfigPath, '{"a": 1}\n');
+
+    editor.writeJSON(tsconfigPath, { a: 2 });
 
     expect(stringify).toHaveBeenCalledWith(
-      { foo: 'bar' },
-      expect.objectContaining({ originalText: tsconfigJSONC }),
+      { a: 2 },
+      expect.objectContaining({ originalText: '{"a": 1}\n', original: { a: 1 } }),
     );
-    expect(editor.read(tsconfigPath)).toBe('per-call');
   });
 
-  it('a per-call json option without stringify falls back to the editor one', () => {
-    const editor = createJSONCEditor();
-    editor.write(tsconfigPath, tsconfigJSONC);
-
-    editor.writeJSON(tsconfigPath, { a: 1 }, undefined, undefined, {
-      json: { parse: safeParseJSONC },
+  it('a parse-only config falls back to JSON.stringify, drops comments, and logs a debug warning', () => {
+    const previousNamespaces = createDebug.disable();
+    const logged: string[] = [];
+    const logSpy = vi.spyOn(createDebug, 'log').mockImplementation((message: string) => {
+      logged.push(message);
     });
+    createDebug.enable('mem-fs-editor:extend-json');
 
-    expect(editor.read(tsconfigPath)).toBe(`${JSON.stringify({ a: 1 }, null, 2)}\n`);
+    try {
+      const parseOnly = create(createMemFs<MemFsEditorFile>(), {
+        json: { parse: safeParseJSONC },
+      });
+      parseOnly.write(tsconfigPath, tsconfigJSONC);
+      parseOnly.extendJSON(tsconfigPath, { compilerOptions: { strict: true } });
+
+      expect(logged).toHaveLength(1);
+      expect(logged[0]).toContain('JSON.stringify');
+      expect(parseOnly.read(tsconfigPath)).toBe(
+        `${JSON.stringify(
+          { compilerOptions: { target: 'ES2022', module: 'commonjs', strict: true } },
+          null,
+          2,
+        )}\n`,
+      );
+
+      logged.length = 0;
+
+      // With both parse and stringify configured, no warning is logged.
+      memFs.write(tsconfigPath, tsconfigJSONC);
+      memFs.extendJSON(tsconfigPath, { compilerOptions: { strict: true } });
+      expect(logged).toHaveLength(0);
+    } finally {
+      logSpy.mockRestore();
+      createDebug.enable(previousNamespaces);
+    }
   });
 
   it('new MemFsEditor(store, options) accepts the same json options', () => {

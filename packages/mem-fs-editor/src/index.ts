@@ -16,21 +16,17 @@ import copyTplAsync from './actions/copy-tpl-async.ts';
 import move from './actions/move.ts';
 import commit from './actions/commit.ts';
 import dump from './actions/dump.ts';
-import {
-  DEFAULT_JSON_PARSER,
-  type MemFsEditorOptions,
-  type ResolvedJSONParser,
-} from './json.ts';
+import { type JSONOptions } from './json.ts';
 
 export type { PipelineOptions, FileTransform } from 'mem-fs';
-export type {
-  JSONParse,
-  JSONParser,
-  JSONReplacer,
-  JSONStringify,
-  JSONStringifyContext,
-  MemFsEditorOptions,
-} from './json.ts';
+export type { JSONOptions, JSONStringifyContext } from './json.ts';
+
+export type MemFsEditorOptions = {
+  /**
+   * Custom JSON handling used by `readJSON`, `writeJSON` and `extendJSON`.
+   */
+  json?: JSONOptions;
+};
 
 export interface MemFsEditorFile {
   path: string;
@@ -53,18 +49,11 @@ export interface VinylMemFsEditorFile
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging
 export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFile> {
   store: Store<EditorFile>;
-  /**
-   * JSON handling used by the JSON helpers. Set at construction time via
-   * `create(store, { json: { parse, stringify } })`.
-   */
-  readonly json: ResolvedJSONParser;
+  readonly json: JSONOptions;
 
   constructor(store: Store<EditorFile>, options: MemFsEditorOptions = {}) {
     this.store = store;
-    this.json = {
-      parse: options.json?.parse ?? DEFAULT_JSON_PARSER.parse,
-      stringify: options.json?.stringify ?? DEFAULT_JSON_PARSER.stringify,
-    };
+    this.json = { ...options.json };
   }
 }
 
