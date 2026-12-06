@@ -94,7 +94,7 @@ describe('getChange()', () => {
 
     const file = path.join(output, 'unchanged.txt');
     fs.writeFileSync(file, 'same contents');
-    // Written without being loaded: the original is resolved from the disk.
+    // A write stages no baseline: the original is resolved lazily from disk.
     memFs.write(file, 'same contents');
 
     const change = await getChange(memFs.store.get(file));
@@ -161,7 +161,7 @@ describe('getChange()', () => {
 
     const file = path.join(output, 'deleted.txt');
     fs.writeFileSync(file, 'to delete');
-    // Deleted without being loaded first.
+    // The original is resolved lazily from disk, when the change is inspected.
     memFs.delete(file);
 
     const change = await getChange(memFs.store.get(file));
@@ -256,7 +256,7 @@ describe('getChange()', () => {
 
     const file = path.join(output, 'memoized.txt');
     fs.writeFileSync(file, 'on disk');
-    // Written without being loaded: the original is resolved from the disk.
+    // The original is resolved lazily from disk, when the change is inspected.
     memFs.write(file, 'in editor');
     const storeFile = memFs.store.get(file);
 
@@ -298,7 +298,7 @@ describe('getChange()', () => {
 
     const file = path.join(output, 'modified.txt');
     fs.writeFileSync(file, 'disk');
-    // Written without being loaded: the original is resolved from disk in getChange().
+    // The original is resolved lazily from disk, when the change is inspected.
     memFs.write(file, 'pending1');
 
     const change = await getChange(memFs.store.get(file));
@@ -410,7 +410,7 @@ describe('getChange()', () => {
     const changed = path.join(output, 'changed.txt');
     fs.writeFileSync(unchanged, 'same');
     fs.writeFileSync(changed, 'old');
-    // Written without being loaded: both resolve their original from the disk.
+    // Both resolve their original lazily from disk, when inspected.
     memFs.write(unchanged, 'same');
     memFs.write(changed, 'new');
 
@@ -454,7 +454,7 @@ describe('getChange()', () => {
     const fast = path.join(output, 'fast.txt');
     fs.writeFileSync(slow, 'slow original');
     fs.writeFileSync(fast, 'fast original');
-    // Written without being loaded: both resolve their original from the disk.
+    // Both resolve their original lazily from disk, when inspected.
     memFs.write(slow, 'slow pending');
     memFs.write(fast, 'fast pending');
 
@@ -891,7 +891,7 @@ describe('getChange()', () => {
       });
     });
 
-    it('captures the adopted disk contents from memory on the next write', async () => {
+    it('resolves the adopted disk contents lazily on the next write', async () => {
       const memFs = create(createMemFs<MemFsEditorFile>());
 
       const file = path.join(output, 'adopted-write.txt');
@@ -907,16 +907,100 @@ describe('getChange()', () => {
       });
 
       memFs.write(file, 'updated');
-      const change = await getChange(storeFile);
 
-      // The committed in-memory contents match the disk, so the original is
-      // captured without touching the disk.
-      expect(change).toMatchObject({
+      // Writing never reads the disk nor captures anything.
+      expect([asyncReads, storeFile.originalContents]).toEqual([0, undefined]);
+
+      const first = await getChange(storeFile);
+      expect(first).toMatchObject({
         state: 'modified',
         changed: true,
         originalContents: Buffer.from('external'),
       });
-      expect(asyncReads).toBe(0);
+      expect(asyncReads).toBe(1);
+
+      // The resolved original is memoized: the second call does not re-read.
+      const second = await getChange(storeFile);
+      expect(second?.originalContents).toEqual(Buffer.from('external'));
+      expect(asyncReads).toBe(1);
+    });
+  });
+
+  describe('lazy-only resolution', () => {
+    it('diffs a loaded file against the disk as it is at getChange() time', async () => {
+      const memFs = create(createMemFs<MemFsEditorFile>());
+
+      const file = path.join(output, 'loaded-then-rewritten.txt');
+      fs.writeFileSync(file, 'original on disk');
+      memFs.read(file);
+      memFs.write(file, 'pending');
+      const storeFile = memFs.store.get(file);
+
+      // write() resolves nothing, even for a file loaded in memory: no buffer
+      // is retained from the load.
+      expect(storeFile.originalContents).toBeUndefined();
+
+      // The disk changes behind the editor before the change is inspected.
+      fs.writeFileSync(file, 'changed on disk');
+
+      let asyncReads = 0;
+      let syncReads = 0;
+      const { readFile } = fs.promises;
+      const { readFileSync } = fs;
+      vi.spyOn(fs.promises, 'readFile').mockImplementation((...args) => {
+        asyncReads += 1;
+        return readFile(...args);
+      });
+      vi.spyOn(fs, 'readFileSync').mockImplementation((...args) => {
+        syncReads += 1;
+        return readFileSync(...args);
+      });
+
+      // The baseline is the disk as it is now, not the load-time contents.
+      const first = await getChange(storeFile);
+      expect(first).toMatchObject({
+        state: 'modified',
+        changed: true,
+        originalContents: Buffer.from('changed on disk'),
+      });
+      expect(asyncReads).toBe(1);
+
+      // ... memoized on the file, so the second call does not re-read.
+      const second = await getChange(storeFile);
+      expect(second?.originalContents).toEqual(Buffer.from('changed on disk'));
+      expect([asyncReads, syncReads]).toEqual([1, 0]);
+    });
+
+    it('resolves a copy destination from disk, ignoring the source originals', async () => {
+      const memFs = create(createMemFs<MemFsEditorFile>());
+
+      const source = path.join(output, 'copy-source.txt');
+      const destination = path.join(output, 'copy-destination.txt');
+      fs.writeFileSync(source, 'source disk');
+      memFs.write(source, 'pending');
+
+      // Resolve the source first, so the file carries an original.
+      const sourceChange = await getChange(memFs.store.get(source));
+      expect(sourceChange).toMatchObject({ state: 'modified', changed: true });
+      expect(memFs.store.get(source).originalPath).toBe(source);
+
+      memFs.copy(source, destination);
+
+      // The copy carries the source's resolved original (vinyl clones custom
+      // properties), but the destination re-resolves its own from disk.
+      const destinationFile = memFs.store.get(destination);
+      const destinationChange = await getChange(destinationFile);
+
+      expect(destinationChange).toMatchObject({
+        state: 'added',
+        originalContents: null,
+        originalStat: null,
+      });
+      expect(destinationChange?.path).toBe(destination);
+      expect([destinationFile.originalPath, destinationFile.originalContents]).toEqual([
+        destination,
+        null,
+      ]);
     });
   });
 
@@ -948,7 +1032,7 @@ describe('getChange()', () => {
       expect(fs.readFileSync(file, 'utf8')).toBe('mutated in transform');
     });
 
-    it('reports a loaded file deleted after it disappeared from the disk with its in-memory original', async () => {
+    it('returns undefined for a loaded file deleted after it disappeared from the disk', async () => {
       const memFs = create(createMemFs<MemFsEditorFile>());
 
       const file = path.join(output, 'deleted-after-load.txt');
@@ -958,14 +1042,9 @@ describe('getChange()', () => {
       fs.rmSync(file);
       memFs.delete(file);
 
-      const change = await getChange(memFs.store.get(file));
-
-      expect(change).toMatchObject({
-        state: 'deleted',
-        contents: null,
-        changed: true,
-        originalContents: Buffer.from('in memory original'),
-      });
+      // Nothing exists on disk to delete, matching what commit() does: the
+      // in-memory contents are not used as a baseline.
+      await expect(getChange(memFs.store.get(file))).resolves.toBeUndefined();
     });
 
     it('resolves undefined for a glob deletion of an in-memory-only directory', async () => {

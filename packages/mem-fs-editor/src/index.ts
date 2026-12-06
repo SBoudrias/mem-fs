@@ -37,35 +37,29 @@ export interface MemFsEditorFile {
   stateCleared?: 'modified' | 'deleted';
 
   /**
-   * The baseline contents for the current modification cycle, alongside
-   * `originalStat` and `originalPath`.
+   * The on-disk baseline contents for the current modification cycle,
+   * alongside `originalStat` and `originalPath`.
    *
-   * For files already tracked in memory and in sync with the disk when first
-   * modified, this is captured from memory (the same Buffer reference as their
-   * previous `contents` — mutating that Buffer in place mutates the original
-   * too). For files written without being loaded first, or whose previous
-   * state was cleared without committing, this stays `undefined` until
-   * resolved from the disk once via `getChange()` (or `stream()`), where it
-   * reflects the disk at resolution time. `null` when the file doesn't exist
-   * on the disk.
+   * Stays `undefined` during `write()`/`delete()` and is resolved lazily from
+   * disk once via `getChange()` (or `stream()`), then memoized on the file.
+   * `null` when the file doesn't exist on disk (or for a directory).
    *
    * Cleared when the file's state is reset (e.g. by `commit()`,
    * `markCommitted()`, `clearFileState()`, `resetFile()`, or `discard()`), so
-   * each modification cycle captures a fresh original.
+   * each modification cycle resolves a fresh baseline from disk.
    */
   originalContents?: Buffer | null;
 
   /**
-   * The baseline stat (`fs.stat`, not `lstat`) captured or resolved alongside
-   * `originalContents`. `null` for new files.
+   * The on-disk baseline stat (`fs.stat`, not `lstat`) resolved lazily
+   * alongside `originalContents`. `null` for new files.
    */
   originalStat?: { mode?: number } | null;
 
   /**
-   * The file path `originalContents` and `originalStat` were captured or
-   * resolved for. When a transform renames `file.path`, `getChange()` treats
-   * any original recorded for a different path as stale and re-resolves from
-   * the disk.
+   * The file path `originalContents` and `originalStat` were resolved for.
+   * When a transform renames `file.path`, `getChange()` treats any original
+   * recorded for a different path as stale and re-resolves from disk.
    */
   originalPath?: string;
 

@@ -282,7 +282,7 @@ To skip a _changed_ file instead — a conflict you keep as-is — call `change.
 
 > **Experimental** This API is experimental and may change without a major version bump.
 
-Standalone helper (also exported from `mem-fs-editor/state`) that marks a store file as committed without writing to the disk: it sets `committed` and `stateCleared` (defaulting `stateCleared` to `'modified'` when the file has no pending state), clears the pending state, and drops the captured originals so the next modification starts from a fresh baseline.
+Standalone helper (also exported from `mem-fs-editor/state`) that marks a store file as committed without writing to the disk: it sets `committed` and `stateCleared` (defaulting `stateCleared` to `'modified'` when the file has no pending state), clears the pending state, and drops any resolved originals so the next modification resolves a fresh baseline from disk.
 
 Use it for custom persistence when you do not need a `FileChange` first, and to adopt a file that was created directly on disk outside the store — `store.get(path)` loads it, and from then on the editor treats it as in sync with the disk:
 
@@ -292,7 +292,7 @@ import { markCommitted } from 'mem-fs-editor';
 writeFileDirectly(path, contents); // your own write, outside the editor
 markCommitted(fs.store.get(path)); // adopt it: in sync with the disk from here on
 
-fs.write(path, 'updated'); // captures the disk contents, no re-read
+fs.write(path, 'updated'); // next getChange() diffs against the adopted file on disk
 ```
 
 Like `FileChange.markCommitted()`, it does not call `store.add()` and emits no `'change'` event.
@@ -361,13 +361,12 @@ for await (const change of fs.stream()) {
 }
 ```
 
-The original contents, stat and path are tracked on the store's file object as `originalContents`/`originalStat`/`originalPath` (also reachable through `store.get()` and commit transforms).
+The original contents, stat and path are tracked on the store's file object as `originalContents`/`originalStat`/`originalPath` (also reachable through `store.get()` and commit transforms). Resolution is always lazy and from the disk:
 
-For files already tracked in memory and in sync with the disk when they were first modified (loaded through `read()`, `copy()`, ...), the original is captured from memory, using the same Buffer reference as their previous `contents`: the disk is not read again. For files written without being loaded first, or whose previous pending state was cleared **without** being committed (e.g. skipped via `clearFileState()`), the fields stay `undefined` until they are resolved once from the disk through `await getChange(file)` (or `stream()`), then memoized on the file: the next `write()` re-resolves from the disk rather than treating the unwritten in-memory contents as the baseline.
-
-Either way `originalPath` records the path the original was resolved for: if a transform renames `file.path`, the original is stale and `getChange()` re-resolves it from the disk for the new path.
-
-All three fields are cleared when the file's state is reset (e.g. by `commit()`, `markCommitted()`, `clearFileState()`, `resetFile()` or `discard()`), so each modification cycle captures a fresh original.
+- `write()` and `delete()` resolve nothing: no disk I/O happens, and no buffer from a previous `read()` is retained. All three fields stay `undefined` while a change is only staged.
+- They are resolved once, asynchronously from disk, when the change is inspected through `await getChange(file)` (or `stream()`), then memoized on the file. Concurrent `getChange()` calls for the same file share a single load.
+- `originalPath` records the path the original was resolved for. If a transform renames `file.path`, the recorded original is stale and `getChange()` re-resolves it from disk for the new path.
+- All three fields are cleared when the file's state is reset (e.g. by `commit()`, `markCommitted()`, `clearFileState()`, `resetFile()` or `discard()`), so each modification cycle resolves a fresh baseline from disk.
 
 A file carrying its originals can be moved to another store with `store.add(file)`: the originals travel with it, and `getChange()` keeps using them as long as `file.path` is unchanged.
 

@@ -2,7 +2,6 @@ import path from 'node:path';
 
 import type { MemFsEditor } from '../index.ts';
 import { setDeletedFileState } from '../state.ts';
-import { captureOriginalIfInSync } from '../original-tracking.ts';
 import { globify } from '../util.ts';
 import type { GlobOptions } from '../glob.ts';
 
@@ -24,11 +23,6 @@ export default function deleteAction(
     ...(options.globOptions !== undefined && { globOptions: options.globOptions }),
   })) {
     const storeFile = this.store.get(file);
-    // Capture the pre-modification original from memory only when the
-    // in-memory contents match the disk; otherwise resolve lazily via
-    // `getChange()`.
-    captureOriginalIfInSync(storeFile);
-
     setDeletedFileState(storeFile);
     storeFile.contents = null;
     this.store.add(storeFile);

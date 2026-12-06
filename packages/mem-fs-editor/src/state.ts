@@ -1,16 +1,15 @@
 import fs from 'node:fs';
 import { type MemFsEditorFile } from './index.ts';
-import {
-  clearOriginalFields,
-  trackCleared,
-  trackCommitted,
-  trackReset,
-  trackStateSet,
-} from './original-tracking.ts';
 
 const states: Record<'MODIFIED' | 'DELETED', MemFsEditorFile['state']> = {
   MODIFIED: 'modified',
   DELETED: 'deleted',
+};
+
+const clearOriginalFields = (file: MemFsEditorFile): void => {
+  delete file.originalContents;
+  delete file.originalStat;
+  delete file.originalPath;
 };
 
 export const setFileState = (
@@ -22,8 +21,6 @@ export const setFileState = (
   } else {
     file.state = state;
   }
-
-  trackStateSet(file);
 };
 
 export const isFileNew = (file: MemFsEditorFile): boolean => {
@@ -50,7 +47,6 @@ export const isFilePending = (file: MemFsEditorFile): boolean =>
 
 export const setCommittedFile = (file: MemFsEditorFile): void => {
   file.committed = true;
-  trackCommitted(file);
 };
 
 export const isFileCommitted = (file: MemFsEditorFile): boolean =>
@@ -76,19 +72,17 @@ export const resetFile = (file: MemFsEditorFile): void => {
   resetFileCommitStates(file);
   delete file.isNew;
   clearOriginalFields(file);
-  trackReset(file);
 };
 
 export const clearFileState = (file: MemFsEditorFile): void => {
   if (file.state != null) {
     file.stateCleared = file.state;
-    trackCleared(file);
   }
 
   resetFileState(file);
   delete file.isNew;
-  // The original contents were persisted (or cleared) along with the
-  // state: a new modification cycle captures a fresh original.
+  // Drop any resolved originals along with the state so the next
+  // modification cycle resolves a fresh baseline from disk.
   clearOriginalFields(file);
 };
 

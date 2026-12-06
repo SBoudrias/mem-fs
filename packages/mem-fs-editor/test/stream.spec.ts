@@ -57,20 +57,27 @@ describe('#stream()', () => {
     expect(streamed[1]?.contents?.toString()).toBe('brand new');
   });
 
-  it('exposes the original contents without re-reading the disk', async () => {
+  it('resolves the original contents of a loaded file lazily and memoizes them', async () => {
     const memFs = create(createMemFs<MemFsEditorFile>());
 
     const file = path.join(output, 'file.txt');
     fs.writeFileSync(file, 'original contents');
-    // Load the file in memory before writing, so the editor knows the
-    // pre-modification contents without hitting the disk.
+    // Loading then writing resolves nothing: the original is read from the
+    // disk lazily, when the change is first streamed.
     memFs.read(file);
     memFs.write(file, 'modified contents');
+    const storeFile = memFs.store.get(file);
+
+    expect(storeFile.originalContents).toBeUndefined();
 
     for await (const streamed of memFs.stream()) {
       expect(streamed.originalContents?.toString()).toBe('original contents');
       expect(streamed.contents?.toString()).toBe('modified contents');
     }
+
+    // ... and it is memoized on the file afterwards.
+    expect(storeFile.originalContents?.toString()).toBe('original contents');
+    expect(storeFile.originalPath).toBe(file);
   });
 
   it('keeps the original of the first modification across subsequent writes', async () => {
@@ -107,7 +114,7 @@ describe('#stream()', () => {
     }
   });
 
-  it('resolves the original contents of a file written without being loaded first, once', async () => {
+  it('resolves the original contents of a write-first file once', async () => {
     const memFs = create(createMemFs<MemFsEditorFile>());
 
     const file = path.join(output, 'file.txt');
@@ -505,8 +512,8 @@ describe('#stream()', () => {
 
     const file = path.join(output, 'same-contents.txt');
     fs.writeFileSync(file, 'same contents');
-    // Written without being loaded: the original is resolved from the disk
-    // when streamed, staging no stat.
+    // A write stages no baseline: the original is resolved from the disk when
+    // streamed, staging no stat.
     memFs.write(file, 'same contents');
 
     for await (const streamed of memFs.stream()) {

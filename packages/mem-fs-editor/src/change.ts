@@ -1,6 +1,5 @@
 import fs from 'node:fs/promises';
 import type { MemFsEditorFile } from './index.ts';
-import { clearOriginalFields, trackReset } from './original-tracking.ts';
 import { hasState, isFileStateDeleted, markCommitted, resetFileState } from './state.ts';
 
 type FileStat = { mode?: number } | null;
@@ -60,10 +59,10 @@ async function loadOriginalFromDisk(filepath: string): Promise<Original> {
 }
 
 /**
- * Resolve the original contents and stat of a pending file: reuses a valid
- * original captured/resolved for the current `file.path`, deduplicates
- * concurrent loads for the same file and path by memoizing the in-flight
- * promise, and re-resolves from the disk when `file.path` changed.
+ * Resolve the original contents and stat of a pending file lazily from disk
+ * via `fs/promises`: reuses a valid original already resolved for the current
+ * `file.path`, deduplicates concurrent loads for the same file and path by
+ * memoizing the in-flight promise, and re-resolves when `file.path` changed.
  */
 async function resolveOriginalContents(file: MemFsEditorFile): Promise<Original> {
   if (
@@ -228,11 +227,11 @@ export type FileChange<EditorFile extends MemFsEditorFile = MemFsEditorFile> =
  * the disk.
  *
  * Usable directly inside concurrent `commit()` / `store.pipeline()` transforms:
- * for files written without being loaded first, the on-disk original is read
- * once via `fs/promises` (deduplicated across concurrent calls) and memoized on
- * the file as `originalContents`/`originalStat`/`originalPath`. If a transform
- * renames `file.path`, the memoized original is treated as stale and
- * re-resolved for the new path.
+ * the on-disk original is resolved lazily once via `fs/promises` (deduplicated
+ * across concurrent calls) and memoized on the file as
+ * `originalContents`/`originalStat`/`originalPath`. If a transform renames
+ * `file.path`, the memoized original is treated as stale and re-resolved for
+ * the new path.
  *
  * Returns `undefined` when the file has no pending change to persist (no
  * staged state, or a deletion of a path that does not exist on the disk).
@@ -285,8 +284,9 @@ export async function getChange<EditorFile extends MemFsEditorFile>(
     file.stat = originalStat;
     resetFileState(file);
     delete file.isNew;
-    clearOriginalFields(file);
-    trackReset(file);
+    delete file.originalContents;
+    delete file.originalStat;
+    delete file.originalPath;
     return true;
   };
 
