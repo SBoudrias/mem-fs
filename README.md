@@ -2,11 +2,12 @@
 
 In-memory file storage and editing utilities for code generators and project scaffolding tools.
 
-This repository publishes three packages:
+This repository publishes four packages:
 
 - [`mem-fs`](./packages/mem-fs/README.md): a vinyl-backed in-memory file store.
 - [`mem-fs-editor`](./packages/mem-fs-editor/README.md): high-level read, write, copy, template, and commit helpers built on top of `mem-fs`.
 - [`@mem-fs/jsonc`](./packages/jsonc/README.md): comment-preserving JSONC adapter for `mem-fs-editor`.
+- [`@mem-fs/ejs`](./packages/ejs/README.md): EJS template adapter (and reference adapter) for `mem-fs-editor`.
 
 ## Install
 
@@ -21,8 +22,7 @@ import { create as createStore } from 'mem-fs';
 import { create as createEditor } from 'mem-fs-editor';
 
 const store = createStore();
-// The template renderer of copyTpl(): see Templates in the mem-fs-editor README.
-const editor = createEditor(store, { template: ejsTemplate });
+const editor = createEditor(store);
 
 editor.write('package.json', JSON.stringify({ type: 'module' }, null, 2));
 editor.copyTpl('templates/index.js.ejs', 'src/index.js', {

@@ -1,3 +1,6 @@
+import ejs from 'ejs';
+import { isBinary } from './util.ts';
+
 /**
  * The template context: the variable names available inside the template.
  */
@@ -63,20 +66,89 @@ export type ResolvedTemplate = {
   renderAsync: AsyncTemplate | undefined;
 };
 
+const stripEjsExtension = (renderedPath: string, to: string): string =>
+  to.endsWith('.ejs') ? renderedPath : renderedPath.replace(/\.ejs$/v, '');
+
+const isBinarySource = (sourcePath: string | undefined, contents: Buffer): boolean =>
+  sourcePath !== undefined && isBinary(sourcePath, contents);
+
+const buildEjsContentOptions = (file: TemplateFile): ejs.Options => ({
+  filename: file.sourcePath ?? file.destinationPath,
+  ...file.options,
+});
+
+const defaultRender: Template = (file) => {
+  const ejsOptions: ejs.Options = { ...file.options };
+  if (ejsOptions.async === true) {
+    throw new Error('Async EJS rendering is not supported');
+  }
+
+  const renderedPath =
+    file.sourcePath === undefined
+      ? file.destinationPath
+      : stripEjsExtension(
+          ejs.render(file.destinationPath, file.data, {
+            ...ejsOptions,
+            cache: false, // Cache uses filename as key, which is not provided in this case.
+            async: false,
+          }),
+          file.to,
+        );
+
+  const renderedContents = isBinarySource(file.sourcePath, file.contents)
+    ? file.contents
+    : ejs.render(file.contents.toString(), file.data, {
+        ...buildEjsContentOptions(file),
+        async: false,
+      });
+
+  return { path: renderedPath, contents: renderedContents };
+};
+
+const defaultRenderAsync: AsyncTemplate = async (file) => {
+  const ejsOptions: ejs.Options = { ...file.options };
+  const renderedPath = stripEjsExtension(
+    await ejs.render(file.destinationPath, file.data, {
+      ...ejsOptions,
+      cache: false, // Cache uses filename as key, which is not provided in this case.
+    }),
+    file.to,
+  );
+
+  const renderedContents = isBinarySource(file.sourcePath, file.contents)
+    ? file.contents
+    : await ejs.render(file.contents.toString(), file.data, buildEjsContentOptions(file));
+
+  return { path: renderedPath, contents: renderedContents };
+};
+
 /**
- * Normalize the `template` option (a single sync renderer or `{ render, renderAsync }`)
- * into `{ render, renderAsync }`.
+ * Default EJS template renderers used when `create(store, { template })` is
+ * omitted.
+ */
+export const DEFAULT_TEMPLATE: ResolvedTemplate = {
+  render: defaultRender,
+  renderAsync: defaultRenderAsync,
+};
+
+/**
+ * Normalize the `template` option (omitted, a single sync renderer, or
+ * `{ render, renderAsync }`) into `{ render, renderAsync }`.
  */
 export function resolveTemplate(
   option: Template | TemplateOptions | undefined,
 ): ResolvedTemplate {
+  if (option === undefined) {
+    return DEFAULT_TEMPLATE;
+  }
+
   if (typeof option === 'function') {
     return { render: option, renderAsync: undefined };
   }
 
   return {
-    render: option?.render,
-    renderAsync: option?.renderAsync,
+    render: option.render,
+    renderAsync: option.renderAsync,
   };
 }
 
@@ -89,7 +161,7 @@ export function requireTemplate<T extends Template | AsyncTemplate>(
 ): T {
   if (template === undefined) {
     throw new Error(
-      `${method}() needs a template renderer: create the editor with create(store, { template })`,
+      `${method}() needs a template renderer: configure template.render on create(store, { template })`,
     );
   }
 

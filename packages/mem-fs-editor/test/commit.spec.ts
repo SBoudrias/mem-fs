@@ -4,7 +4,6 @@ import { Duplex } from 'node:stream';
 import os from 'node:os';
 import { describe, beforeEach, it, expect, afterEach, vi } from 'vitest';
 import { create as createMemFs } from 'mem-fs';
-import { ejsTemplate } from './ejs-template.ts';
 import { type MemFsEditor, type MemFsEditorFile, create } from '../src/index.ts';
 import { getFixture } from './fixtures.ts';
 import { isFilePending } from '../src/state.ts';
@@ -220,7 +219,7 @@ describe('#copyTpl() and #commit()', () => {
   let memFs: MemFsEditor;
 
   beforeEach(() => {
-    memFs = create(createMemFs<MemFsEditorFile>(), { template: ejsTemplate });
+    memFs = create(createMemFs<MemFsEditorFile>());
 
     type CircularContext = {
       name?: string;

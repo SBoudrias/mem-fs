@@ -3,7 +3,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { type MemFsEditor, type MemFsEditorFile, create } from '../src/index.ts';
 import { create as createMemFs } from 'mem-fs';
-import { ejsTemplate, ejsTemplateAsync } from './ejs-template.ts';
 import { getFixture } from './fixtures.ts';
 import { type GlobOptions } from 'tinyglobby';
 import { normalizePath } from '../src/util.ts';
@@ -46,9 +45,7 @@ describe('#copyTpl()', () => {
   let memFs: MemFsEditor;
 
   beforeEach(() => {
-    memFs = create(createMemFs<MemFsEditorFile>(), {
-      template: { render: ejsTemplate, renderAsync: ejsTemplateAsync },
-    });
+    memFs = create(createMemFs<MemFsEditorFile>());
   });
 
   it("doesn't accept async EJS rendering", () => {
@@ -62,9 +59,7 @@ describe.each(['copyTpl', 'copyTplAsync'] as const)('#%s()', (method) => {
   let memFs: MemFsEditor;
 
   beforeEach(() => {
-    memFs = create(createMemFs<MemFsEditorFile>(), {
-      template: { render: ejsTemplate, renderAsync: ejsTemplateAsync },
-    });
+    memFs = create(createMemFs<MemFsEditorFile>());
   });
 
   it(`${method === 'copyTpl' ? "doesn't return" : 'returns'} a promise`, () => {

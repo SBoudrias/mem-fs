@@ -1,6 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { isDynamicPattern } from 'tinyglobby';
+import { isBinaryFileSync } from 'isbinaryfile';
+import textextensions from 'textextensions';
+import binaryextensions from 'binaryextensions';
 import picomatch from 'picomatch';
 
 const SLASH_SPLIT_RE = /[\/\\]+/v;
@@ -123,6 +126,22 @@ export function globify(inputFilePath: string | string[]): string | string[] {
   }
 
   throw new Error('Only file path or directory path are supported.');
+}
+
+export function isBinary(filePath: string, newFileContents?: Buffer): boolean {
+  const extension = path.extname(filePath).replace(/^\./v, '') || path.basename(filePath);
+  if (binaryextensions.includes(extension)) {
+    return true;
+  }
+
+  if (textextensions.includes(extension)) {
+    return false;
+  }
+
+  return (
+    (fs.existsSync(filePath) && isBinaryFileSync(filePath)) ||
+    (newFileContents != null && isBinaryFileSync(newFileContents))
+  );
 }
 
 export type ResolvedFrom = {

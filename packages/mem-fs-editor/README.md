@@ -18,101 +18,33 @@ fs.write('somefile.js', 'var a = 1;');
 await fs.commit();
 ```
 
-### Templates
+### Custom template rendering
 
-`copyTpl()`, `copyTplAsync()` and `appendTpl()` render templates using the renderer configured on `create(store, { template })`, and throw without one: mem-fs-editor has no built-in template engine.
-
-Pass `template` as either:
+`copyTpl()`, `copyTplAsync()`, and `appendTpl()` render [ejs](https://ejs.co/) templates out of the box. To use another template engine (Handlebars, Eta, Mustache, multi-engine dispatch by extension) or your own EJS version, pass `template` to `create(store, options)`:
 
 - a single sync renderer function (`create(store, { template: render })`), used by `copyTpl()`, `appendTpl()`, and `copyTplAsync()`; or
-- `{ render, renderAsync }`, where `render` is used by `copyTpl()` and `appendTpl()` (and as a fallback by `copyTplAsync()`), and `renderAsync` is used by `copyTplAsync()` and may return a promise.
+- `{ render, renderAsync }`, where `render` handles `copyTpl()` and `appendTpl()` (and serves as a fallback for `copyTplAsync()`), and `renderAsync` handles `copyTplAsync()` and may return a promise.
 
-A renderer receives `{ sourcePath, destinationPath, to, contents, data, options }` and returns `{ path, contents }`:
+Each renderer receives `{ sourcePath, destinationPath, to, contents, data, options }` and returns `{ path, contents }`:
 
-- `sourcePath`: the template file path for `copyTpl()` / `copyTplAsync()`, or `undefined` for inline templates from `appendTpl()`.
-- `destinationPath`: the resolved destination path before rendering.
-- `to`: the destination passed to the method (so a renderer can keep a `.ejs` suffix when `to` ends with `.ejs`).
-- `contents`: the template `Buffer`. Every copied file is passed, binary files included; the renderer decides which ones to skip.
-- `data`: the template context.
-- `options`: the caller's `options.transformOptions`.
+- `sourcePath`: source template path for `copyTpl()` / `copyTplAsync()`, or `undefined` for inline templates from `appendTpl()`.
+- `destinationPath`: resolved destination path before rendering.
+- `to`: destination argument passed to the method (so a renderer can preserve an extension when `to` ends with it).
+- `contents`: template `Buffer`. Every copied file is passed, binary files included; the renderer decides which ones to skip.
+- `data`: template context.
+- `options`: caller's `options.transformOptions`.
 
 `appendTpl()` uses only the returned `contents` and always appends to `to`.
 
-#### EJS recipe (compatible with previous `copyTpl` behavior)
-
-This recipe matches mem-fs-editor's previous built-in [ejs](https://ejs.co/) behavior: it renders both destination paths and contents, skips binary files by extension, resolves `include()` partials relative to `sourcePath ?? destinationPath`, strips a trailing `.ejs` extension unless `to` ends with `.ejs`, and supports async rendering via `copyTplAsync()`:
+See [`@mem-fs/ejs`](../ejs/README.md) for a ready-to-use EJS adapter and a complete reference guide to writing your own adapter:
 
 ```js
-import ejs from 'ejs';
-import { create as createMemFs } from 'mem-fs';
+import { create as createStore } from 'mem-fs';
 import { create as createEditor } from 'mem-fs-editor';
+import { ejs } from '@mem-fs/ejs';
 
-const BINARY_FILE = /\.(?:bin|gif|ico|jpe?g|pdf|png|webp|woff2?|zip)$/i;
-
-const stripEjsExt = (renderedPath, to) =>
-  to.endsWith('.ejs') ? renderedPath : renderedPath.replace(/\.ejs$/, '');
-
-const ejsRender = ({ sourcePath, destinationPath, to, contents, data, options }) => {
-  const renderedPath = ejs.render(destinationPath, data, {
-    ...options,
-    cache: false,
-    async: false,
-  });
-  const renderedContents =
-    sourcePath && BINARY_FILE.test(sourcePath)
-      ? contents
-      : ejs.render(contents.toString(), data, {
-          filename: sourcePath ?? destinationPath,
-          ...options,
-          async: false,
-        });
-
-  return { path: stripEjsExt(renderedPath, to), contents: renderedContents };
-};
-
-const ejsRenderAsync = async ({
-  sourcePath,
-  destinationPath,
-  to,
-  contents,
-  data,
-  options,
-}) => {
-  const renderedPath = await ejs.render(destinationPath, data, {
-    ...options,
-    cache: false,
-  });
-  const renderedContents =
-    sourcePath && BINARY_FILE.test(sourcePath)
-      ? contents
-      : await ejs.render(contents.toString(), data, {
-          filename: sourcePath ?? destinationPath,
-          ...options,
-        });
-
-  return { path: stripEjsExt(renderedPath, to), contents: renderedContents };
-};
-
-const fs = createEditor(createMemFs(), {
-  template: {
-    render: ejsRender,
-    renderAsync: ejsRenderAsync,
-  },
-});
-
-// Sync-only shorthand (also used by copyTplAsync when renderAsync is omitted):
-// const fs = createEditor(createMemFs(), { template: ejsRender });
-
-fs.copyTpl('templates/**', 'out', { name: 'my-app' });
-await fs.copyTplAsync(
-  'templates/c.txt.ejs',
-  'out/c.txt',
-  { name: 'my-app' },
-  { transformOptions: { async: true } },
-);
+const fs = createEditor(createStore(), { template: ejs });
 ```
-
-Because a renderer receives `sourcePath` (or `undefined` for `appendTpl()`), you can also dispatch across multiple template engines by `path.extname(file.sourcePath)` and handle inline `appendTpl()` templates explicitly when `file.sourcePath === undefined`.
 
 ### `#read(filepath, [options])`
 
@@ -160,7 +92,7 @@ Append the new contents to the current file contents.
 
 ### `#appendTpl(filepath, contents, data[, options])`
 
-Append the new `contents` to the existing `filepath` content and render the new contents with the `template` renderer (see [Templates](#templates)), where `data` is the template context (the variable names available inside the template).
+Append the new `contents` to the existing `filepath` content and render the new contents as an [ejs](https://ejs.co/) template (or with a custom `template` renderer; see [Custom template rendering](#custom-template-rendering)), where `data` is the template context (the variable names available inside the template).
 
 - `options.trimEnd` (default `true`). Trim trailing whitespace of the current file contents.
 - `options.separator` (default `os.EOL`). Separator to insert between current and new contents.
@@ -229,13 +161,13 @@ See [copy() documentation for more details](#copyfrom-to-options).
 
 ### `#copyTpl(from, to, data[, options])`
 
-Copy the `from` file and render its path and content with the `template` renderer (see [Templates](#templates)), where `data` is the template context (the variable names available inside the template).
+Copy the `from` file and, if it is not a binary file, render its path and content as an [ejs](https://ejs.co/) template (or with a custom `template` renderer; see [Custom template rendering](#custom-template-rendering)), where `data` is the template context (the variable names available inside the template).
 
-`options.transformOptions` replaced the old `tplOptions` parameter and is passed to the renderer.
+`options.transformOptions` replaced the old `tplOptions` parameter and is passed to the template renderer.
 
 You can also optionally pass a `options` object (see [copy() documentation for more details](#copyfrom-to-options)).
 
-With the ejs renderer of [Templates](#templates), templates syntax looks like this:
+With the default ejs renderer, templates syntax looks like this:
 
 ```
 <%= value %>
@@ -252,7 +184,7 @@ Refer to the [ejs documentation](http://ejs.co/) for more details.
 
 ### `#copyTplAsync(from, to, data[, options])`
 
-Async version of `copyTpl` that uses `copyAsync` instead of `copy`, and the `template.renderAsync` renderer (falling back to `template.render`), which can render async templates, like the ones of ejs with `async: true`.
+Async version of `copyTpl` that uses `copyAsync` instead of `copy`, and `template.renderAsync` (falling back to `template.render`) when a custom renderer is configured. Can render async templates, like ejs with `async: true`.
 
 Can be used for best performance. Reduces overheads.
 

@@ -3,7 +3,6 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { create as createMemFs } from 'mem-fs';
-import { ejsTemplate } from './ejs-template.ts';
 import { type MemFsEditorFile, create } from '../src/index.ts';
 import type { AsyncTemplate, Template, TemplateFile } from '../src/template.ts';
 import { getFixture } from './fixtures.ts';
@@ -13,29 +12,38 @@ const upperCaseTemplate: Template = ({ destinationPath, contents }) => ({
   contents: contents.toString().toUpperCase(),
 });
 
+const bracketTemplate: Template = ({ destinationPath, contents, data }) => ({
+  path: destinationPath.replace(/\.tpl$/v, ''),
+  contents: contents.toString().replaceAll('{{name}}', String(data?.['name'] ?? '')),
+});
+
 describe('template renderers', () => {
-  it('copyTpl() throws without a template renderer', () => {
+  it('uses built-in EJS rendering by default without configuring template', async () => {
     const memFs = create(createMemFs<MemFsEditorFile>());
-    expect(() => {
-      memFs.copyTpl(getFixture('file-a.txt'), '/new/path/file.txt');
-    }).toThrow('copyTpl() needs a template renderer');
+    const filepath = getFixture('file-tpl.txt');
+
+    memFs.copyTpl(filepath, '/out/sync.txt', { name: 'sync' });
+    expect(memFs.read('/out/sync.txt')).toBe(`sync${os.EOL}`);
+
+    await memFs.copyTplAsync(filepath, '/out/async.txt', { name: 'async' });
+    expect(memFs.read('/out/async.txt')).toBe(`async${os.EOL}`);
+
+    memFs.appendTpl('/out/sync.txt', 'appended <%= name %>', { name: 'inline' });
+    expect(memFs.read('/out/sync.txt')).toBe(`sync${os.EOL}appended inline`);
   });
 
-  it('copyTplAsync() rejects without a template renderer', async () => {
+  it('appendTpl() resolves EJS partials relative to the target file by default', () => {
     const memFs = create(createMemFs<MemFsEditorFile>());
-    await expect(
-      memFs.copyTplAsync(getFixture('file-a.txt'), '/new/path/file.txt'),
-    ).rejects.toThrow('copyTplAsync() needs a template renderer');
+    const filepath = getFixture('file-a.txt');
+    const originalContent = memFs.read(filepath);
+    memFs.appendTpl(filepath, "<%- include('file-tpl-partial.txt') %>", {});
+
+    expect(memFs.read(filepath)).toBe(
+      `${originalContent.trimEnd()}${os.EOL}partial${os.EOL}`,
+    );
   });
 
-  it('appendTpl() throws without a template renderer', () => {
-    const memFs = create(createMemFs<MemFsEditorFile>());
-    expect(() => {
-      memFs.appendTpl(getFixture('file-a.txt'), 'appended');
-    }).toThrow('appendTpl() needs a template renderer');
-  });
-
-  it('copyTpl() renders with the template renderer', () => {
+  it('copyTpl() renders with a custom template renderer', () => {
     const template = vi.fn<Template>(upperCaseTemplate);
     const memFs = create(createMemFs<MemFsEditorFile>(), { template });
     const filepath = getFixture('file-a.txt');
@@ -58,7 +66,7 @@ describe('template renderers', () => {
     });
   });
 
-  it('copyTplAsync() renders with the async template renderer', async () => {
+  it('copyTplAsync() renders with the custom async template renderer', async () => {
     const render = vi.fn<Template>(upperCaseTemplate);
     const renderAsync = vi.fn<AsyncTemplate>(async (file) => {
       await Promise.resolve();
@@ -77,7 +85,7 @@ describe('template renderers', () => {
     expect(render).not.toHaveBeenCalled();
   });
 
-  it('copyTplAsync() renders with the sync renderer without renderAsync', async () => {
+  it('copyTplAsync() falls back to the custom sync renderer without renderAsync', async () => {
     const memFs = create(createMemFs<MemFsEditorFile>(), {
       template: upperCaseTemplate,
     });
@@ -162,20 +170,9 @@ describe('template renderers', () => {
     expect(template.mock.calls[0]?.[0].sourcePath).toBeUndefined();
   });
 
-  it('appendTpl() resolves EJS partials relative to the target file', () => {
-    const memFs = create(createMemFs<MemFsEditorFile>(), { template: ejsTemplate });
-    const filepath = getFixture('file-a.txt');
-    const originalContent = memFs.read(filepath);
-    memFs.appendTpl(filepath, "<%- include('file-tpl-partial.txt') %>", {});
-
-    expect(memFs.read(filepath)).toBe(
-      `${originalContent.trimEnd()}${os.EOL}partial${os.EOL}`,
-    );
-  });
-
   it('chooses the template engine by file type and renders inline appendTpl()', () => {
     const engines: Record<string, Template> = {
-      '.ejs': ejsTemplate,
+      '.tpl': bracketTemplate,
       '.upper': ({ destinationPath, contents }) => ({
         path: destinationPath.replace(/\.upper$/v, ''),
         contents: contents.toString().toUpperCase(),
@@ -184,7 +181,7 @@ describe('template renderers', () => {
     const memFs = create(createMemFs<MemFsEditorFile>(), {
       template(file) {
         if (file.sourcePath === undefined) {
-          return ejsTemplate(file);
+          return bracketTemplate(file);
         }
 
         const engine = engines[path.extname(file.sourcePath)];
@@ -193,17 +190,17 @@ describe('template renderers', () => {
           : { path: file.destinationPath, contents: file.contents };
       },
     });
-    memFs.write('/templates/a.txt.ejs', '<%= name %>');
+    memFs.write('/templates/a.txt.tpl', '{{name}}');
     memFs.write('/templates/b.txt.upper', 'b');
-    memFs.write('/templates/c.txt', '<%= name %>');
+    memFs.write('/templates/c.txt', '{{name}}');
     memFs.copyTpl('/templates/**', '/out', { name: 'bar' });
 
     expect(memFs.read('/out/a.txt')).toBe('bar');
     expect(memFs.read('/out/b.txt')).toBe('B');
-    expect(memFs.read('/out/c.txt')).toBe('<%= name %>');
+    expect(memFs.read('/out/c.txt')).toBe('{{name}}');
 
     memFs.write('/out/README.md', '# Title');
-    memFs.appendTpl('/out/README.md', 'Hello <%= name %>', { name: 'bar' });
+    memFs.appendTpl('/out/README.md', 'Hello {{name}}', { name: 'bar' });
     expect(memFs.read('/out/README.md')).toBe(`# Title${os.EOL}Hello bar`);
   });
 

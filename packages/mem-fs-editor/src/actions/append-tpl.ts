@@ -1,9 +1,10 @@
 import path from 'node:path';
+import type ejs from 'ejs';
 import type { MemFsEditor } from '../index.ts';
 import { requireTemplate, type TemplateData } from '../template.ts';
 
 type AppendTplOptions = NonNullable<Parameters<MemFsEditor['append']>[2]> & {
-  transformOptions?: object;
+  transformOptions?: ejs.Options | Record<string, unknown>;
 };
 
 export default function appendTpl(
