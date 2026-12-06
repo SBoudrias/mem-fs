@@ -2,9 +2,8 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import createDebug from 'debug';
-import { globSync, isDynamicPattern, type GlobOptions } from 'tinyglobby';
-import multimatch, { type Options as MultimatchOptions } from 'multimatch';
-import normalize from 'normalize-path';
+import { isDynamicPattern } from 'tinyglobby';
+import { assertValidGlobOptions, type GlobOptions } from '../glob.ts';
 import File from 'vinyl';
 import { writeInternal } from './write.ts';
 
@@ -15,6 +14,7 @@ import {
   type ResolvedFrom,
   resolveGlobOptions,
   globify,
+  normalizePath,
 } from '../util.ts';
 
 const debug = createDebug('mem-fs-editor:copy');
@@ -51,23 +51,9 @@ type CopyOptions<TransformData = unknown, TransformOptions = unknown> = CopySing
 > & {
   noGlob?: boolean;
   /**
-   * Options for disk globbing.
-   * Glob options that should be compatible with minimatch results.
+   * Glob options, see `glob`.
    */
-  globOptions?: Pick<
-    GlobOptions,
-    | 'caseSensitiveMatch'
-    | 'cwd'
-    | 'debug'
-    | 'deep'
-    | 'dot'
-    | 'expandDirectories'
-    | 'followSymbolicLinks'
-  >;
-  /**
-   * Options for store files matching.
-   */
-  storeMatchOptions?: MultimatchOptions;
+  globOptions?: NonNullable<GlobOptions['globOptions']>;
   ignoreNoMatch?: boolean;
   fromBasePath?: string;
 };
@@ -147,21 +133,17 @@ export function copy<const TransformData = unknown, const TransformOptions = unk
   to: string,
   options: CopyOptions<TransformData, TransformOptions> = {},
 ): void {
+  assertValidGlobOptions(options);
   const { fromBasePath = getCommonPath(from), noGlob = false } = options;
   const hasGlobOptions = Boolean(options.globOptions);
-  const hasMultimatchOptions = Boolean(options.storeMatchOptions);
   assert.ok(
     !noGlob || !hasGlobOptions,
     '`noGlob` and `globOptions` are mutually exclusive',
   );
-  assert.ok(
-    !noGlob || !hasMultimatchOptions,
-    '`noGlob` and `storeMatchOptions` are mutually exclusive',
-  );
 
   const resolvedFromPaths = resolveFromPaths({ from, fromBasePath });
   const hasDynamicPattern = resolvedFromPaths.some((f) =>
-    isDynamicPattern(normalize(f.from)),
+    isDynamicPattern(normalizePath(f.from)),
   );
   const { preferFiles } = resolveGlobOptions({
     noGlob,
@@ -184,37 +166,16 @@ export function copy<const TransformData = unknown, const TransformOptions = unk
 
   if (globResolved.length > 0) {
     const patterns = globResolved.flatMap((file) => globify(file.from));
-    const globbedFiles = globSync(patterns, {
-      cwd: fromBasePath,
-      ...options.globOptions,
-      absolute: true,
-      onlyFiles: true,
-    }).map((filePath) => path.resolve(filePath));
-
-    const normalizedStoreFilePaths = this.store
-      .all()
-      .filter((file) => this.exists(file.path))
-      .map((file) => file.path)
-      .filter((filePath) => !globbedFiles.includes(filePath))
-      .map((filePath) => normalize(filePath))
-      // The store may have a glob path and when we try to copy it will fail because not real file
-      .filter((filePath) => !isDynamicPattern(filePath));
-
-    for (const filePath of multimatch(
-      normalizedStoreFilePaths,
-      patterns.map((p) =>
-        path.isAbsolute(p) ? p : path.posix.join(normalize(fromBasePath), p),
-      ),
-      options.storeMatchOptions,
-    )) {
-      globbedFiles.push(path.resolve(filePath));
-    }
+    const globbedFiles = this.glob(patterns, {
+      fromBasePath,
+      ...(options.globOptions !== undefined && { globOptions: options.globOptions }),
+    });
 
     const foundResolvedFrom = new Set(foundFiles.map((file) => file.resolvedFrom));
     foundFiles.push(
       ...resolveFromPaths({
         from: globbedFiles
-          .map((filePath) => normalize(filePath))
+          .map((filePath) => normalizePath(filePath))
           .filter((filePath) => !foundResolvedFrom.has(filePath)),
         fromBasePath,
       }),
