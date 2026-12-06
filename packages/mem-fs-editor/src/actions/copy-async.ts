@@ -5,7 +5,6 @@ import path from 'node:path';
 import createDebug from 'debug';
 
 import { glob, type GlobOptions, isDynamicPattern } from 'tinyglobby';
-import normalize from 'normalize-path';
 import File from 'vinyl';
 
 import multimatch, { type Options as MultimatchOptions } from 'multimatch';
@@ -15,6 +14,7 @@ import {
   resolveFromPaths,
   getCommonPath,
   globify,
+  normalizePath,
   resolveGlobOptions,
   type ResolvedFrom,
 } from '../util.ts';
@@ -185,7 +185,7 @@ export async function copyAsync<
   const { fromBasePath = getCommonPath(from) } = options;
   const resolvedFromPaths = resolveFromPaths({ from, fromBasePath });
   const hasDynamicPattern = resolvedFromPaths.some((f) =>
-    isDynamicPattern(normalize(f.from)),
+    isDynamicPattern(normalizePath(f.from)),
   );
   const { preferFiles } = resolveGlobOptions({
     noGlob,
@@ -220,14 +220,14 @@ export async function copyAsync<
       .filter((file) => this.exists(file.path))
       .map((file) => file.path)
       .filter((filePath) => !diskFiles.includes(filePath))
-      .map((filePath) => normalize(filePath))
+      .map((filePath) => normalizePath(filePath))
       // The store may have a glob path and when we try to copy it will fail because not real file
       .filter((filePath) => !isDynamicPattern(filePath));
 
     for (const filePath of multimatch(
       normalizedStoreFilePaths,
       patterns.map((p) =>
-        path.isAbsolute(p) ? p : path.posix.join(normalize(fromBasePath), p),
+        path.isAbsolute(p) ? p : path.posix.join(normalizePath(fromBasePath), p),
       ),
       options.storeMatchOptions,
     )) {

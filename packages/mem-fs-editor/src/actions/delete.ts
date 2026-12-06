@@ -1,11 +1,10 @@
 import path from 'node:path';
 import { globSync, type GlobOptions } from 'tinyglobby';
 import multimatch from 'multimatch';
-import normalize from 'normalize-path';
 
 import type { MemFsEditor } from '../index.ts';
 import { setDeletedFileState } from '../state.ts';
-import { globify } from '../util.ts';
+import { globify, normalizePath } from '../util.ts';
 
 export default function deleteAction(
   this: MemFsEditor,
@@ -28,7 +27,7 @@ export default function deleteAction(
       this.store
         .all()
         .map((file) => file.path)
-        .map((filePath) => normalize(filePath)),
+        .map((filePath) => normalizePath(filePath)),
       resolvedPaths,
     ).map((filePath) => path.resolve(filePath)),
   ]);

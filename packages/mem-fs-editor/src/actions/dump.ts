@@ -1,9 +1,9 @@
 import path from 'node:path';
-import normalize from 'normalize-path';
 import { minimatch } from 'minimatch';
 
 import { hasClearedState, hasState } from '../state.ts';
 import type { MemFsEditor, MemFsEditorFile } from '../index.ts';
+import { normalizePath } from '../util.ts';
 
 const defaultDumpFilter = (file: MemFsEditorFile): boolean =>
   hasClearedState(file) || hasState(file);
@@ -29,7 +29,7 @@ export default function dump<EditorFile extends MemFsEditorFile>(
       .all()
       .filter((file) => filterFile(file, cwd))
       .map((file) => {
-        const filePath = normalize(path.relative(cwd, file.path));
+        const filePath = normalizePath(path.relative(cwd, file.path));
         const fileDump: MemFsEditorFileDump = {
           contents: file.contents?.toString() ?? null,
         };
