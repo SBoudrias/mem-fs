@@ -14,12 +14,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: corepack enable
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: SBoudrias/fast-setup-node@4d209a1da790e72079015f71c547eff79331b630 # v1
         with:
           node-version: latest
-          cache: yarn
-      - run: yarn install --immutable
       - run: yarn package lint --check
       - run: yarn oxfmt --check
       - run: yarn tsc
@@ -41,10 +38,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: corepack enable
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: SBoudrias/fast-setup-node@4d209a1da790e72079015f71c547eff79331b630 # v1
         with:
           node-version: ${{ matrix.node-version }}
-          cache: yarn
-      - run: yarn install --immutable
       - run: yarn vitest run --coverage
