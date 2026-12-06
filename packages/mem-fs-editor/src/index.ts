@@ -16,7 +16,7 @@ import copyTplAsync from './actions/copy-tpl-async.ts';
 import move from './actions/move.ts';
 import commit from './actions/commit.ts';
 import dump from './actions/dump.ts';
-import { type JSONOptions } from './json.ts';
+import { DEFAULT_JSON, type JSONOptions } from './json.ts';
 
 export type { PipelineOptions, FileTransform } from 'mem-fs';
 export type { JSONOptions, JSONStringifyContext } from './json.ts';
@@ -49,11 +49,13 @@ export interface VinylMemFsEditorFile
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging
 export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFile> {
   store: Store<EditorFile>;
-  readonly json: JSONOptions | undefined;
+  readonly json: JSONOptions;
 
   constructor(store: Store<EditorFile>, options: MemFsEditorOptions = {}) {
     this.store = store;
-    if (options.json !== undefined) {
+    if (options.json === undefined) {
+      this.json = DEFAULT_JSON;
+    } else {
       if (
         typeof options.json.parse !== 'function' ||
         typeof options.json.stringify !== 'function'

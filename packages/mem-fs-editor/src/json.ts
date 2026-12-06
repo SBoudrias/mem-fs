@@ -1,6 +1,8 @@
 import type { Store } from 'mem-fs';
 import type { MemFsEditorFile } from './index.ts';
 
+const DEFAULT_INDENTATION = 2;
+
 export type JSONReplacer =
   | ((this: unknown, key: string, value: unknown) => unknown)
   | (number | string)[]
@@ -43,6 +45,23 @@ export type JSONOptions = {
    * Serialize `value` to document text. Output is written verbatim.
    */
   stringify: (value: unknown, context: JSONStringifyContext) => string;
+};
+
+/**
+ * Default JSON handling: `JSON.parse` and `JSON.stringify` with 2-space
+ * indentation and a trailing newline.
+ */
+export const DEFAULT_JSON: JSONOptions = {
+  parse: JSON.parse,
+  stringify(value, { replacer, space }) {
+    const indentation = space ?? DEFAULT_INDENTATION;
+    const json =
+      typeof replacer === 'function'
+        ? JSON.stringify(value, replacer, indentation)
+        : JSON.stringify(value, replacer, indentation);
+
+    return `${json}\n`;
+  },
 };
 
 /**

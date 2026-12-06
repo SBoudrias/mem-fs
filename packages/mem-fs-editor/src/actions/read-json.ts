@@ -17,9 +17,8 @@ export default function readJSON(
 ): unknown {
   if (this.exists(filepath)) {
     const content = this.read(filepath);
-    const parse: (text: string) => unknown = this.json?.parse ?? JSON.parse;
     try {
-      return parse(content);
+      return this.json.parse(content);
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
       throw new Error(`Could not parse JSON in file: ${filepath}. Detail: ${detail}`, {

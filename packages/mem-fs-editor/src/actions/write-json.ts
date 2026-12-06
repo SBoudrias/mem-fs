@@ -2,50 +2,9 @@ import type { MemFsEditor } from '../index.ts';
 import { getFileText, tryParseOriginal, type JSONReplacer } from '../json.ts';
 import type { WriteOptions } from './write.ts';
 
-const DEFAULT_INDENTATION = 2;
-
-export function writeJSONInternal(
-  editor: MemFsEditor,
-  filepath: string,
-  contents: unknown,
-  replacer?: JSONReplacer,
-  space?: string | number,
-  options?: WriteOptions,
-  parsedOriginal?: { value: unknown },
-): string {
-  if (editor.json !== undefined) {
-    // A custom serializer owns the full document text (including trailing newline).
-    const originalText = getFileText(editor.store, filepath);
-    const original =
-      parsedOriginal === undefined
-        ? tryParseOriginal(editor.json.parse, originalText)
-        : parsedOriginal.value;
-
-    return editor.write(
-      filepath,
-      editor.json.stringify(contents, {
-        filepath,
-        originalText,
-        original,
-        replacer,
-        space,
-      }),
-      options,
-    );
-  }
-
-  const indentation = space ?? DEFAULT_INDENTATION;
-  const json =
-    typeof replacer === 'function'
-      ? JSON.stringify(contents, replacer, indentation)
-      : JSON.stringify(contents, replacer, indentation);
-
-  return editor.write(filepath, `${json}\n`, options);
-}
-
 export default function writeJSON(
   this: MemFsEditor,
-  ...args: [
+  ...[filepath, contents, replacer, space, options]: [
     filepath: string,
     contents: unknown,
     replacer?: JSONReplacer,
@@ -53,5 +12,17 @@ export default function writeJSON(
     options?: WriteOptions,
   ]
 ): string {
-  return writeJSONInternal(this, ...args);
+  const originalText = getFileText(this.store, filepath);
+
+  return this.write(
+    filepath,
+    this.json.stringify(contents, {
+      filepath,
+      originalText,
+      original: tryParseOriginal(this.json.parse, originalText),
+      replacer,
+      space,
+    }),
+    options,
+  );
 }

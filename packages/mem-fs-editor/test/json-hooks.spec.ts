@@ -155,17 +155,15 @@ describe('custom json hooks', () => {
     expect(editor.read(filePath).startsWith('\uFEFF')).toBe(true);
   });
 
-  it('extendJSON() parses an existing file only once', () => {
-    const parse = vi.fn<JSONOptions['parse']>(fakeParse);
+  it('extendJSON() delegates to writeJSON() and forwards originalText and original', () => {
     const stringify = vi.fn<JSONOptions['stringify']>(fakeStringify);
-    const editor = create(createMemFs<MemFsEditorFile>(), {
-      json: { parse, stringify },
-    });
+    const editor = createCustomEditor({ stringify });
+    const writeJSONSpy = vi.spyOn(editor, 'writeJSON');
     editor.write(filePath, '{"a": 1}\n');
 
     editor.extendJSON(filePath, { b: 2 });
 
-    expect(parse).toHaveBeenCalledOnce();
+    expect(writeJSONSpy).toHaveBeenCalledOnce();
     expect(stringify).toHaveBeenCalledWith(
       { a: 1, b: 2 },
       expect.objectContaining({ originalText: '{"a": 1}\n', original: { a: 1 } }),
