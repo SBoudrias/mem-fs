@@ -1,5 +1,4 @@
-import ejs from 'ejs';
-import { isBinary } from './util.ts';
+import { ejs as defaultEjsTemplate } from '@mem-fs/ejs';
 
 /**
  * The template context: the variable names available inside the template.
@@ -11,7 +10,7 @@ export type TemplateData = Record<string, any>;
 /**
  * A file to render, given to the `template` renderers.
  */
-export type TemplateFile = {
+export type TemplateFile<TOptions = unknown> = {
   /**
    * The template file path, or `undefined` when rendering inline contents from
    * `appendTpl()`.
@@ -26,7 +25,7 @@ export type TemplateFile = {
   /** The template context, the `data` argument. */
   data?: TemplateData;
   /** The options of the renderer, from `options.transformOptions`. */
-  options?: object;
+  options?: TOptions;
 };
 
 /**
@@ -37,109 +36,63 @@ export type TemplateResult = { path: string; contents: string | Buffer };
 /**
  * Renders the templates of `copyTpl()` and `appendTpl()`.
  */
-export type Template = (file: TemplateFile) => TemplateResult;
+export type Template<TOptions = unknown> = (
+  file: TemplateFile<TOptions>,
+) => TemplateResult;
 
 /**
  * Renders the templates of `copyTplAsync()`.
  */
-export type AsyncTemplate = (
-  file: TemplateFile,
+export type AsyncTemplate<TOptions = unknown> = (
+  file: TemplateFile<TOptions>,
 ) => TemplateResult | Promise<TemplateResult>;
 
 /**
  * Template renderers configured via `create(store, { template })`.
  */
-export type TemplateOptions = {
+export type TemplateOptions<TOptions = unknown> = {
   /**
    * The template renderer of `copyTpl()` and `appendTpl()`, and of
    * `copyTplAsync()` without `renderAsync`.
    */
-  render?: Template;
+  render?: Template<TOptions>;
   /**
    * The template renderer of `copyTplAsync()`, which may return a promise.
    */
-  renderAsync?: AsyncTemplate;
+  renderAsync?: AsyncTemplate<TOptions>;
 };
 
-export type ResolvedTemplate = {
-  render: Template | undefined;
-  renderAsync: AsyncTemplate | undefined;
-};
-
-const stripEjsExtension = (renderedPath: string, to: string): string =>
-  to.endsWith('.ejs') ? renderedPath : renderedPath.replace(/\.ejs$/v, '');
-
-const isBinarySource = (sourcePath: string | undefined, contents: Buffer): boolean =>
-  sourcePath !== undefined && isBinary(sourcePath, contents);
-
-const buildEjsContentOptions = (file: TemplateFile): ejs.Options => ({
-  filename: file.sourcePath ?? file.destinationPath,
-  ...file.options,
-});
-
-const defaultRender: Template = (file) => {
-  const ejsOptions: ejs.Options = { ...file.options };
-  if (ejsOptions.async === true) {
-    throw new Error('Async EJS rendering is not supported');
-  }
-
-  const renderedPath =
-    file.sourcePath === undefined
-      ? file.destinationPath
-      : stripEjsExtension(
-          ejs.render(file.destinationPath, file.data, {
-            ...ejsOptions,
-            cache: false, // Cache uses filename as key, which is not provided in this case.
-            async: false,
-          }),
-          file.to,
-        );
-
-  const renderedContents = isBinarySource(file.sourcePath, file.contents)
-    ? file.contents
-    : ejs.render(file.contents.toString(), file.data, {
-        ...buildEjsContentOptions(file),
-        async: false,
-      });
-
-  return { path: renderedPath, contents: renderedContents };
-};
-
-const defaultRenderAsync: AsyncTemplate = async (file) => {
-  const ejsOptions: ejs.Options = { ...file.options };
-  const renderedPath = stripEjsExtension(
-    await ejs.render(file.destinationPath, file.data, {
-      ...ejsOptions,
-      cache: false, // Cache uses filename as key, which is not provided in this case.
-    }),
-    file.to,
-  );
-
-  const renderedContents = isBinarySource(file.sourcePath, file.contents)
-    ? file.contents
-    : await ejs.render(file.contents.toString(), file.data, buildEjsContentOptions(file));
-
-  return { path: renderedPath, contents: renderedContents };
+export type ResolvedTemplate<TOptions = unknown> = {
+  render: Template<TOptions> | undefined;
+  renderAsync: AsyncTemplate<TOptions> | undefined;
 };
 
 /**
- * Default EJS template renderers used when `create(store, { template })` is
- * omitted.
+ * Options type accepted by the default `@mem-fs/ejs` template adapter.
  */
-export const DEFAULT_TEMPLATE: ResolvedTemplate = {
-  render: defaultRender,
-  renderAsync: defaultRenderAsync,
-};
+export type DefaultTemplateOptions = NonNullable<
+  Parameters<typeof defaultEjsTemplate.render>[0]['options']
+>;
+
+/**
+ * Default EJS template adapter (`@mem-fs/ejs`), used when
+ * `create(store, { template })` is omitted.
+ */
+export const DEFAULT_TEMPLATE: ResolvedTemplate<DefaultTemplateOptions> =
+  defaultEjsTemplate;
 
 /**
  * Normalize the `template` option (omitted, a single sync renderer, or
  * `{ render, renderAsync }`) into `{ render, renderAsync }`.
  */
-export function resolveTemplate(
-  option: Template | TemplateOptions | undefined,
-): ResolvedTemplate {
+export function resolveTemplate<TOptions = DefaultTemplateOptions>(
+  option: Template<TOptions> | TemplateOptions<TOptions> | undefined,
+): ResolvedTemplate<TOptions> {
   if (option === undefined) {
-    return DEFAULT_TEMPLATE;
+    // Public constructor/create() overloads bind TOptions to DefaultTemplateOptions
+    // whenever `template` is omitted, matching DEFAULT_TEMPLATE.
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    return DEFAULT_TEMPLATE as unknown as ResolvedTemplate<TOptions>;
   }
 
   if (typeof option === 'function') {
@@ -155,10 +108,7 @@ export function resolveTemplate(
 /**
  * The renderer a method needs, or an error telling how to configure it.
  */
-export function requireTemplate<T extends Template | AsyncTemplate>(
-  template: T | undefined,
-  method: string,
-): T {
+export function requireTemplate<T>(template: T | undefined, method: string): T {
   if (template === undefined) {
     throw new Error(
       `${method}() needs a template renderer: configure template.render on create(store, { template })`,

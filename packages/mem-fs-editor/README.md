@@ -20,7 +20,7 @@ await fs.commit();
 
 ### Custom template rendering
 
-`copyTpl()`, `copyTplAsync()`, and `appendTpl()` render [ejs](https://ejs.co/) templates out of the box. To use another template engine (Handlebars, Eta, Mustache, multi-engine dispatch by extension) or your own EJS version, pass `template` to `create(store, options)`:
+`copyTpl()`, `copyTplAsync()`, and `appendTpl()` render [ejs](https://ejs.co/) templates out of the box using [`@mem-fs/ejs`](../ejs/README.md). To use another template engine (Handlebars, Eta, Mustache, multi-engine dispatch by extension) or your own EJS version, pass `template` to `create(store, options)` — the `options.transformOptions` type on `copyTpl()`, `copyTplAsync()`, and `appendTpl()` is inferred automatically from your adapter:
 
 - a single sync renderer function (`create(store, { template: render })`), used by `copyTpl()`, `appendTpl()`, and `copyTplAsync()`; or
 - `{ render, renderAsync }`, where `render` handles `copyTpl()` and `appendTpl()` (and serves as a fallback for `copyTplAsync()`), and `renderAsync` handles `copyTplAsync()` and may return a promise.

@@ -1,19 +1,23 @@
 import path from 'node:path';
-import type ejs from 'ejs';
-import type { MemFsEditor } from '../index.ts';
-import { requireTemplate, type TemplateData } from '../template.ts';
+import type { MemFsEditor, VinylMemFsEditorFile } from '../index.ts';
+import {
+  requireTemplate,
+  type DefaultTemplateOptions,
+  type TemplateData,
+} from '../template.ts';
 
-type AppendTplOptions = NonNullable<Parameters<MemFsEditor['append']>[2]> & {
-  transformOptions?: ejs.Options | Record<string, unknown>;
-};
+export type AppendTplOptions<TemplateTransformOptions = DefaultTemplateOptions> =
+  NonNullable<Parameters<MemFsEditor['append']>[2]> & {
+    transformOptions?: TemplateTransformOptions;
+  };
 
-export default function appendTpl(
-  this: MemFsEditor,
+export default function appendTpl<TemplateTransformOptions = DefaultTemplateOptions>(
+  this: MemFsEditor<VinylMemFsEditorFile, TemplateTransformOptions>,
   ...[to, contents, data, options]: [
     to: string,
     contents: string | Buffer,
     data?: TemplateData,
-    options?: AppendTplOptions,
+    options?: AppendTplOptions<TemplateTransformOptions>,
   ]
 ): void {
   const template = requireTemplate(this.template.render, 'appendTpl');

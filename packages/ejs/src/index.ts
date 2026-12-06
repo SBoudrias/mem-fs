@@ -12,7 +12,7 @@ type TemplateFile = {
   to: string;
   contents: Buffer;
   data?: TemplateData;
-  options?: object;
+  options?: ejsEngine.Options;
 };
 
 type TemplateResult = {

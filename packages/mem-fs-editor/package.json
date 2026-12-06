@@ -42,14 +42,10 @@
     "tsc": "tsc"
   },
   "dependencies": {
-    "@types/ejs": "^3.1.5",
-    "binaryextensions": "^6.11.0",
+    "@mem-fs/ejs": "workspace:*",
     "debug": "^4.4.3",
     "deep-extend": "^0.6.0",
-    "ejs": "^7.0.2",
-    "isbinaryfile": "5.0.7",
     "picomatch": "^4.0.4",
-    "textextensions": "^6.11.0",
     "tinyglobby": "^0.2.15",
     "vinyl": "^3.0.1"
   },

@@ -1,28 +1,37 @@
-import type ejs from 'ejs';
-import type { MemFsEditor } from '../index.ts';
-import { requireTemplate, type TemplateData } from '../template.ts';
+import type { MemFsEditor, VinylMemFsEditorFile } from '../index.ts';
+import {
+  requireTemplate,
+  type DefaultTemplateOptions,
+  type TemplateData,
+} from '../template.ts';
 
-type CopyTplOptions = Omit<
+export type CopyTplCompatOptions = Omit<
   NonNullable<Parameters<MemFsEditor['copy']>[2]>,
-  'fileTransform' | 'transformData'
-> & {
-  transformOptions?: ejs.Options | Record<string, unknown>;
-};
+  'fileTransform' | 'transformData' | 'transformOptions'
+>;
 
-type CopyTplParameters = [
+export type CopyTplOptions<TemplateTransformOptions = DefaultTemplateOptions> =
+  CopyTplCompatOptions & {
+    transformOptions?: TemplateTransformOptions;
+  };
+
+type CopyTplParameters<TemplateTransformOptions = DefaultTemplateOptions> = [
   from: string | string[],
   to: string,
   data?: TemplateData,
-  options?: CopyTplOptions,
-  compatOptions?: Omit<
-    NonNullable<Parameters<MemFsEditor['copy']>[2]>,
-    'fileTransform' | 'transformData' | 'transformOptions'
-  >,
+  options?: CopyTplOptions<TemplateTransformOptions>,
+  compatOptions?: CopyTplCompatOptions,
 ];
 
-export function copyTpl(
-  this: MemFsEditor,
-  ...[from, to, data = {}, options, compatOptions]: CopyTplParameters
+export function copyTpl<TemplateTransformOptions = DefaultTemplateOptions>(
+  this: MemFsEditor<VinylMemFsEditorFile, TemplateTransformOptions>,
+  ...[
+    from,
+    to,
+    data = {},
+    options,
+    compatOptions,
+  ]: CopyTplParameters<TemplateTransformOptions>
 ): void {
   const template = requireTemplate(this.template.render, 'copyTpl');
   let resolvedOptions = options;
@@ -33,12 +42,13 @@ export function copyTpl(
     resolvedOptions = {
       ...compatOptions,
       ...(options !== undefined && {
-        transformOptions: options as NonNullable<CopyTplOptions['transformOptions']>,
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+        transformOptions: options as unknown as TemplateTransformOptions,
       }),
     };
   }
 
-  this.copy(from, to, {
+  this.copy<TemplateData, TemplateTransformOptions>(from, to, {
     ...resolvedOptions,
     transformData: data,
     fileTransform: (file) => template({ ...file, to }),

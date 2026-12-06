@@ -1,10 +1,10 @@
 import extend from 'deep-extend';
-import type { MemFsEditor } from '../index.ts';
+import type { MemFsEditor, VinylMemFsEditorFile } from '../index.ts';
 import type { JSONReplacer } from '../json.ts';
 import type { WriteOptions } from './write.ts';
 
 export default function extendJSON(
-  this: MemFsEditor,
+  this: MemFsEditor<VinylMemFsEditorFile, never>,
   ...[filepath, contents, replacer, space, options]: [
     filepath: string,
     contents: Record<string, unknown>,

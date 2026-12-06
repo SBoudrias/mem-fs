@@ -1,8 +1,8 @@
 import { EOL } from 'node:os';
-import type { MemFsEditor } from '../index.ts';
+import type { MemFsEditor, VinylMemFsEditorFile } from '../index.ts';
 
 export default function append(
-  this: MemFsEditor,
+  this: MemFsEditor<VinylMemFsEditorFile, never>,
   to: string,
   contents: string | Buffer,
   options?: {

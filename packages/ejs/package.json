@@ -33,17 +33,12 @@
     "tsc": "tsc"
   },
   "dependencies": {
+    "@types/ejs": "^3.1.5",
     "ejs": "^7.0.2",
     "isbinaryfile": "5.0.7"
   },
-  "devDependencies": {
-    "@types/ejs": "^3.1.5",
-    "mem-fs": "workspace:*",
-    "mem-fs-editor": "workspace:*"
-  },
   "peerDependencies": {
-    "@types/node": ">=20",
-    "mem-fs-editor": ">=12.2.0"
+    "@types/node": ">=20"
   },
   "peerDependenciesMeta": {
     "@types/node": {

@@ -1,28 +1,39 @@
-import type ejs from 'ejs';
-import type { MemFsEditor } from '../index.ts';
-import { requireTemplate, type TemplateData } from '../template.ts';
+import type { MemFsEditor, VinylMemFsEditorFile } from '../index.ts';
+import {
+  requireTemplate,
+  type DefaultTemplateOptions,
+  type TemplateData,
+} from '../template.ts';
 
-type CopyTplAsyncOptions = Omit<
+export type CopyTplAsyncCompatOptions = Omit<
   NonNullable<Parameters<MemFsEditor['copyAsync']>[2]>,
-  'fileTransform' | 'transformData'
-> & {
-  transformOptions?: ejs.Options | Record<string, unknown>;
-};
+  'fileTransform' | 'transformData' | 'transformOptions'
+>;
 
-type CopyTplAsyncParameters = [
+export type CopyTplAsyncOptions<TemplateTransformOptions = DefaultTemplateOptions> =
+  CopyTplAsyncCompatOptions & {
+    transformOptions?: TemplateTransformOptions;
+  };
+
+type CopyTplAsyncParameters<TemplateTransformOptions = DefaultTemplateOptions> = [
   from: string | string[],
   to: string,
   data?: TemplateData,
-  options?: CopyTplAsyncOptions,
-  compatOptions?: Omit<
-    NonNullable<Parameters<MemFsEditor['copyAsync']>[2]>,
-    'fileTransform' | 'transformData' | 'transformOptions'
-  >,
+  options?: CopyTplAsyncOptions<TemplateTransformOptions>,
+  compatOptions?: CopyTplAsyncCompatOptions,
 ];
 
-export default async function copyTplAsync(
-  this: MemFsEditor,
-  ...[from, to, data = {}, options, compatOptions]: CopyTplAsyncParameters
+export default async function copyTplAsync<
+  TemplateTransformOptions = DefaultTemplateOptions,
+>(
+  this: MemFsEditor<VinylMemFsEditorFile, TemplateTransformOptions>,
+  ...[
+    from,
+    to,
+    data = {},
+    options,
+    compatOptions,
+  ]: CopyTplAsyncParameters<TemplateTransformOptions>
 ): Promise<void> {
   // The async renderer, else the sync one.
   const template = requireTemplate(
@@ -37,12 +48,13 @@ export default async function copyTplAsync(
     resolvedOptions = {
       ...compatOptions,
       ...(options !== undefined && {
-        transformOptions: options as NonNullable<CopyTplAsyncOptions['transformOptions']>,
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+        transformOptions: options as unknown as TemplateTransformOptions,
       }),
     };
   }
 
-  await this.copyAsync(from, to, {
+  await this.copyAsync<TemplateData, TemplateTransformOptions>(from, to, {
     ...resolvedOptions,
     transformData: data,
     fileTransform: (file) => template({ ...file, to }),

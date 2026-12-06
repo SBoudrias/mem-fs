@@ -1,6 +1,9 @@
-import type { MemFsEditor } from '../index.ts';
+import type { MemFsEditor, VinylMemFsEditorFile } from '../index.ts';
 
-export default function exist(this: MemFsEditor, filepath: string): boolean {
+export default function exist(
+  this: MemFsEditor<VinylMemFsEditorFile, never>,
+  filepath: string,
+): boolean {
   const file = this.store.get(filepath);
 
   return file.contents !== null;

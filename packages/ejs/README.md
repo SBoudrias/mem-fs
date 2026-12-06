@@ -2,7 +2,7 @@
 
 EJS template adapter for [mem-fs-editor](../mem-fs-editor/README.md) — and a reference implementation showing how to build your own template adapter.
 
-> **Note:** `mem-fs-editor` already uses EJS by default, so you don't need `@mem-fs/ejs` for standard EJS usage. Use it to pin your own EJS version, or copy its structure when writing an adapter for another engine (Handlebars, Eta, Mustache, Nunjucks, etc.).
+> **Note:** `mem-fs-editor` uses `@mem-fs/ejs` as its default template engine out of the box, so you don't need to install it separately for standard EJS usage. Use it directly when you want to pin your own EJS version, or copy its structure when writing an adapter for another engine (Handlebars, Eta, Mustache, Nunjucks, etc.).
 
 ## Install
 

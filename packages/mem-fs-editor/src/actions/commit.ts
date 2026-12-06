@@ -5,7 +5,7 @@ import { createCommitTransform } from '../transform.ts';
 import { isFilePending } from '../state.ts';
 
 async function commit<EditorFile extends MemFsEditorFile>(
-  this: MemFsEditor<EditorFile>,
+  this: MemFsEditor<EditorFile, never>,
   options?: PipelineOptions<EditorFile> | FileTransform<EditorFile>,
   ...transforms: FileTransform<EditorFile>[]
 ): Promise<void> {

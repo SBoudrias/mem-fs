@@ -1,11 +1,36 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, expectTypeOf, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { create as createMemFs } from 'mem-fs';
-import { type MemFsEditorFile, create } from '../src/index.ts';
-import type { AsyncTemplate, Template, TemplateFile } from '../src/template.ts';
+import { ejs as ejsAdapter } from '@mem-fs/ejs';
+import { type MemFsEditor, type MemFsEditorFile, create } from '../src/index.ts';
+import type {
+  AsyncTemplate,
+  DefaultTemplateOptions,
+  Template,
+  TemplateFile,
+} from '../src/template.ts';
 import { getFixture } from './fixtures.ts';
+
+type CustomOptions = { noEscape?: boolean; strictMode?: boolean };
+
+const customRender: Template<CustomOptions> = ({
+  destinationPath,
+  contents,
+  options,
+}) => ({
+  path: destinationPath,
+  contents:
+    options?.strictMode === true
+      ? contents.toString().toUpperCase()
+      : contents.toString(),
+});
+
+const customRenderAsync: AsyncTemplate<CustomOptions> = async (file) => {
+  await Promise.resolve();
+  return customRender(file);
+};
 
 const upperCaseTemplate: Template = ({ destinationPath, contents }) => ({
   path: destinationPath,
@@ -220,5 +245,96 @@ describe('template renderers', () => {
     const filepath = getFixture('file-a.txt');
     memFs.copyTpl(filepath, '/out/file.txt');
     expect(memFs.read('/out/file.txt')).toBe(memFs.read(filepath).toUpperCase());
+  });
+
+  it('infers transformOptions from the configured template engine', () => {
+    const store = createMemFs<MemFsEditorFile>();
+
+    // Default engine (no template option or json-only): keeps @mem-fs/ejs options type
+    const defaultEditor = create(store);
+    const jsonOnlyEditor = create(store, {
+      json: {
+        parse: (text) => JSON.parse(text) as unknown,
+        stringify: (value) => JSON.stringify(value),
+      },
+    });
+    const explicitEjsEditor = create(store, { template: ejsAdapter });
+    const legacyTyped: MemFsEditor = defaultEditor;
+
+    expectTypeOf<
+      NonNullable<Parameters<typeof defaultEditor.copyTpl>[3]>['transformOptions']
+    >().toEqualTypeOf<DefaultTemplateOptions | undefined>();
+    expectTypeOf<
+      NonNullable<Parameters<typeof defaultEditor.copyTplAsync>[3]>['transformOptions']
+    >().toEqualTypeOf<DefaultTemplateOptions | undefined>();
+    expectTypeOf<
+      NonNullable<Parameters<typeof defaultEditor.appendTpl>[3]>['transformOptions']
+    >().toEqualTypeOf<DefaultTemplateOptions | undefined>();
+    expectTypeOf<
+      NonNullable<Parameters<typeof jsonOnlyEditor.copyTpl>[3]>['transformOptions']
+    >().toEqualTypeOf<DefaultTemplateOptions | undefined>();
+    expectTypeOf<
+      NonNullable<Parameters<typeof explicitEjsEditor.copyTpl>[3]>['transformOptions']
+    >().toEqualTypeOf<DefaultTemplateOptions | undefined>();
+    expectTypeOf<
+      NonNullable<Parameters<typeof legacyTyped.copyTpl>[3]>['transformOptions']
+    >().toEqualTypeOf<DefaultTemplateOptions | undefined>();
+
+    // Custom engine (sync function, { render, renderAsync }, or { renderAsync }):
+    // infers CustomOptions on copyTpl, copyTplAsync, and appendTpl
+    const customSyncEditor = create(store, { template: customRender });
+    const customBothEditor = create(store, {
+      template: { render: customRender, renderAsync: customRenderAsync },
+    });
+    const customAsyncOnlyEditor = create(store, {
+      template: { renderAsync: customRenderAsync },
+    });
+
+    expectTypeOf<
+      NonNullable<Parameters<typeof customSyncEditor.copyTpl>[3]>['transformOptions']
+    >().toEqualTypeOf<CustomOptions | undefined>();
+    expectTypeOf<
+      NonNullable<Parameters<typeof customSyncEditor.copyTplAsync>[3]>['transformOptions']
+    >().toEqualTypeOf<CustomOptions | undefined>();
+    expectTypeOf<
+      NonNullable<Parameters<typeof customSyncEditor.appendTpl>[3]>['transformOptions']
+    >().toEqualTypeOf<CustomOptions | undefined>();
+    expectTypeOf<
+      NonNullable<Parameters<typeof customBothEditor.copyTpl>[3]>['transformOptions']
+    >().toEqualTypeOf<CustomOptions | undefined>();
+    expectTypeOf<
+      NonNullable<
+        Parameters<typeof customAsyncOnlyEditor.copyTplAsync>[3]
+      >['transformOptions']
+    >().toEqualTypeOf<CustomOptions | undefined>();
+
+    // No engine ({ template: {} }) or untyped inline renderer: infers unknown (not EJS)
+    const noEngineEditor = create(store, { template: {} });
+    const untypedEditor = create(store, {
+      template: ({ destinationPath, contents }) => ({ path: destinationPath, contents }),
+    });
+
+    expectTypeOf<
+      NonNullable<Parameters<typeof noEngineEditor.copyTpl>[3]>['transformOptions']
+    >().toEqualTypeOf<unknown>();
+    expectTypeOf<
+      NonNullable<Parameters<typeof untypedEditor.copyTpl>[3]>['transformOptions']
+    >().toEqualTypeOf<unknown>();
+
+    // Non-template methods remain callable on a custom-template editor
+    const filepath = getFixture('file-a.txt');
+    customSyncEditor.copyTpl(
+      filepath,
+      '/out/custom.txt',
+      {},
+      { transformOptions: { strictMode: true } },
+    );
+    expect(customSyncEditor.read('/out/custom.txt')).toBe(
+      customSyncEditor.read(filepath).toUpperCase(),
+    );
+    expect(customSyncEditor.exists('/out/custom.txt')).toBe(true);
+    expect(customSyncEditor.glob('/out/*.txt')).toContain(
+      path.resolve('/out/custom.txt'),
+    );
   });
 });
