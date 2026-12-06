@@ -2933,7 +2933,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"mem-fs-editor@workspace:packages/mem-fs-editor":
+"mem-fs-editor@workspace:*, mem-fs-editor@workspace:packages/mem-fs-editor":
   version: 0.0.0-use.local
   resolution: "mem-fs-editor@workspace:packages/mem-fs-editor"
   dependencies:
@@ -2962,6 +2962,23 @@ __metadata:
   peerDependencies:
     "@types/node": ">=20"
     mem-fs: ">=4.0.0"
+  peerDependenciesMeta:
+    "@types/node":
+      optional: true
+  languageName: unknown
+  linkType: soft
+
+"mem-fs-jsonc@workspace:packages/mem-fs-jsonc":
+  version: 0.0.0-use.local
+  resolution: "mem-fs-jsonc@workspace:packages/mem-fs-jsonc"
+  dependencies:
+    jsonc-parser: "npm:^3.3.1"
+    mem-fs: "npm:^5.0.0"
+    mem-fs-editor: "workspace:*"
+  peerDependencies:
+    "@types/node": ">=20"
+    mem-fs: ">=4.0.0"
+    mem-fs-editor: ">=12.2.0"
   peerDependenciesMeta:
     "@types/node":
       optional: true

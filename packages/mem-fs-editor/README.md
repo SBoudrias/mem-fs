@@ -227,57 +227,20 @@ Provide a `filter` function or a pattern to focus on specific files.
 
 ## Custom JSON handling (JSONC)
 
-Files like `tsconfig.json` allow comments and trailing commas, which `JSON.parse` cannot read and `JSON.stringify` strips. Pass custom `parse` and `stringify` hooks to `create(store, { json })` so `readJSON()`, `writeJSON()`, and `extendJSON()` support JSONC without adding a parser dependency to `mem-fs-editor`.
+Files like `tsconfig.json` allow comments and trailing commas, which `JSON.parse` cannot read and `JSON.stringify` strips. For JSONC support out of the box, use [`mem-fs-jsonc`](../mem-fs-jsonc/README.md):
 
 ```js
-import { create as createMemFs } from 'mem-fs';
+import { create as createStore } from 'mem-fs';
 import { create as createEditor } from 'mem-fs-editor';
-import { applyEdits, modify, parse as parseJSONC } from 'jsonc-parser';
+import { jsonc } from 'mem-fs-jsonc';
 
-function parse(text) {
-  const errors = [];
-  const value = parseJSONC(text.replace(/^\uFEFF/u, ''), errors);
-  if (errors.length > 0) {
-    throw new Error(`Invalid JSONC (${errors.length} errors)`);
-  }
-  return value;
-}
-
-function diff(path, next, prev) {
-  const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-  if (!isObj(next) || !isObj(prev)) {
-    return JSON.stringify(next) === JSON.stringify(prev) ? [] : [[path, next]];
-  }
-  const edits = Object.entries(next).flatMap(([k, v]) => diff([...path, k], v, prev[k]));
-  for (const k of Object.keys(prev)) {
-    if (!(k in next)) edits.push([[...path, k], undefined]);
-  }
-  return edits;
-}
-
-const fs = createEditor(createMemFs(), {
-  json: {
-    parse,
-    stringify(value, { originalText, original, replacer, space }) {
-      if (!originalText?.trim() || original === undefined) {
-        return `${JSON.stringify(value, replacer, space ?? 2)}\n`;
-      }
-      const formattingOptions = {
-        insertSpaces: true,
-        tabSize: typeof space === 'number' ? space : 2,
-      };
-      return diff([], value, original).reduce(
-        (text, [path, val]) =>
-          applyEdits(text, modify(text, path, val, { formattingOptions })),
-        originalText,
-      );
-    },
-  },
-});
+const fs = createEditor(createStore(), { json: jsonc });
 
 const config = fs.readJSON('tsconfig.json');
 fs.extendJSON('tsconfig.json', { compilerOptions: { strict: true } });
 ```
+
+`mem-fs-editor` ships no JSON parser of its own. To plug in another parser, pass `{ json: { parse, stringify } }` to `create(store, options)` or `new MemFsEditor(store, options)`.
 
 ### Reference
 
@@ -295,7 +258,7 @@ fs.extendJSON('tsconfig.json', { compilerOptions: { strict: true } });
 
 ### Contract
 
-- `parse` must throw on invalid input so `readJSON()` fails with the file path instead of returning a partial value (wrap `parse` from `jsonc-parser`, which collects errors without throwing).
+- `parse` must throw on invalid input so `readJSON()` fails with the file path instead of returning a partial value.
 - `originalText` is passed verbatim, including any leading BOM.
 - Missing and pending-deleted files pass `originalText: undefined`; an existing empty file passes `originalText: ''`.
 - On `writeJSON()`, if the existing file cannot be parsed, `original` is `undefined` and the write proceeds so `stringify` can rewrite from scratch.

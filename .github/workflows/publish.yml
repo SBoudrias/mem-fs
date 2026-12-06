@@ -37,7 +37,7 @@ jobs:
       - name: Check for release tags at HEAD
         id: check
         run: |
-          if git tag --list 'mem-fs@*' 'mem-fs-editor@*' --points-at HEAD | grep -q .; then
+          if git tag --list 'mem-fs@*' 'mem-fs-editor@*' 'mem-fs-jsonc@*' --points-at HEAD | grep -q .; then
             echo "has-release=true" >> "$GITHUB_OUTPUT"
           else
             echo "has-release=false" >> "$GITHUB_OUTPUT"
