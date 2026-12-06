@@ -1,0 +1,23 @@
+{
+  "//": "Copy-paste gate: `yarn jscpd` fails when duplicated lines exceed the threshold. Baseline on packages + tools is 5.91% (110 lines across 7 clones in mem-fs-editor's sync/async copy pairs). Ignored groups: generated/vendored output, manifests, snapshots, fixtures, and test files.",
+  "minTokens": 40,
+  "format": ["typescript", "javascript"],
+  "path": ["packages", "tools"],
+  "threshold": 6,
+  "failOnEmpty": true,
+  "silent": true,
+  "ignore": [
+    "**/node_modules/**",
+    "**/dist/**",
+    ".yarn/**",
+    "**/coverage/**",
+    "**/*.md",
+    "**/package.json",
+    "**/tsconfig.json",
+    "**/*.snap",
+    "**/__snapshots__/**",
+    "**/fixtures/**",
+    "**/*.test.ts",
+    "**/*.spec.ts"
+  ]
+}
