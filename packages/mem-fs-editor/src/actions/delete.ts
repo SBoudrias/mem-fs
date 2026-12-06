@@ -3,7 +3,7 @@ import path from 'node:path';
 import type { MemFsEditor } from '../index.ts';
 import { setDeletedFileState } from '../state.ts';
 import { globify } from '../util.ts';
-import type { GlobOptions } from './glob.ts';
+import type { GlobOptions } from '../glob.ts';
 
 export default function deleteAction(
   this: MemFsEditor,

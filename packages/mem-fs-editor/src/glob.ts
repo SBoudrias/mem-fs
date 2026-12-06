@@ -8,8 +8,8 @@ import {
   type GlobOptions as TinyGlobOptions,
 } from 'tinyglobby';
 
-import type { MemFsEditor } from '../index.ts';
-import { matchPatterns } from '../util.ts';
+import type { MemFsEditor, MemFsEditorFile } from './index.ts';
+import { matchPatterns } from './util.ts';
 
 export type GlobOptions = {
   /** Folder the relative patterns are resolved from, like in `copy`, defaults to `process.cwd()`. */
@@ -94,8 +94,8 @@ const resolveGlob = (patterns: string | string[], options: GlobOptions): Resolve
   return { fromBasePath, patternList, diskGlobOptions };
 };
 
-function matchFiles(
-  this: MemFsEditor,
+function matchFiles<EditorFile extends MemFsEditorFile>(
+  editor: MemFsEditor<EditorFile>,
   diskFiles: string[],
   { fromBasePath, patternList }: { fromBasePath: string; patternList: string[] },
   options: GlobOptions,
@@ -109,7 +109,7 @@ function matchFiles(
     return negated ? `!${absolute}` : absolute;
   });
   const storeFiles = matchPatterns(
-    this.store
+    editor.store
       .all()
       .filter((file) => file.contents !== null)
       .map((file) => normalize(file.path))
@@ -125,43 +125,37 @@ function matchFiles(
       ...diskFiles
         .map((filePath) => path.resolve(filePath))
         .filter(
-          (filePath) => !this.store.existsInMemory(filePath) || this.exists(filePath),
+          (filePath) =>
+            !editor.store.existsInMemory(filePath) ||
+            editor.store.get(filePath).contents !== null,
         ),
       ...storeFiles.map((filePath) => path.resolve(filePath)),
     ]),
   ].toSorted();
 }
 
-/**
- * Find the files matching the patterns, on disk and in the store, as absolute paths.
- * Files deleted in the store are left out.
- */
-export function glob(
-  this: MemFsEditor,
+export function globFiles<EditorFile extends MemFsEditorFile>(
+  editor: MemFsEditor<EditorFile>,
   patterns: string | string[],
-  options: GlobOptions = {},
+  options: GlobOptions,
 ): string[] {
   const resolved = resolveGlob(patterns, options);
-  return matchFiles.call(
-    this,
+  return matchFiles(
+    editor,
     globDiskSync(resolved.patternList, resolved.diskGlobOptions),
     resolved,
     options,
   );
 }
 
-/**
- * Find the files matching the patterns, on disk and in the store, as absolute paths.
- * Files deleted in the store are left out.
- */
-export async function globAsync(
-  this: MemFsEditor,
+export async function globFilesAsync<EditorFile extends MemFsEditorFile>(
+  editor: MemFsEditor<EditorFile>,
   patterns: string | string[],
-  options: GlobOptions = {},
+  options: GlobOptions,
 ): Promise<string[]> {
   const resolved = resolveGlob(patterns, options);
-  return matchFiles.call(
-    this,
+  return matchFiles(
+    editor,
     await globDisk(resolved.patternList, resolved.diskGlobOptions),
     resolved,
     options,

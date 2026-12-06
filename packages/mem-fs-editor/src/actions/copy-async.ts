@@ -8,7 +8,7 @@ import { isDynamicPattern } from 'tinyglobby';
 import normalize from 'normalize-path';
 import File from 'vinyl';
 
-import { assertValidGlobOptions, type GlobOptions } from './glob.ts';
+import { assertValidGlobOptions, type GlobOptions } from '../glob.ts';
 
 import type { MemFsEditor } from '../index.ts';
 import {
