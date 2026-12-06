@@ -115,6 +115,11 @@ export default defineConfig({
 
     // --- Configured to match the established style ---
 
+    // Disallow leftover marker comments in committed code
+    'eslint/no-warning-comments': [
+      'error',
+      { terms: ['todo', 'fixme', 'xxx', '@nocommit'] },
+    ],
     // One declaration per statement (XO-compatible direction)
     'eslint/one-var': ['error', 'never'],
     'eslint/no-plusplus': ['error', { allowForLoopAfterthoughts: true }],
@@ -122,8 +127,7 @@ export default defineConfig({
     // `null` and `undefined` without distinguishing them.
     'eslint/eqeqeq': ['error', 'always', { null: 'ignore' }],
     'eslint/no-eq-null': 'off',
-    // Mixed imports use inline `type` specifiers; all-type imports use
-    // top-level `import type` (enforced by no-import-type-side-effects)
+    // Prefer `type` annotations on type-only imports using inline `type` specifiers
     'typescript/consistent-type-imports': [
       'error',
       { prefer: 'type-imports', fixStyle: 'inline-type-imports' },
@@ -148,21 +152,4 @@ export default defineConfig({
       { pattern: String.raw`.*\.(test|spec)\.ts` },
     ],
   },
-  overrides: [
-    {
-      // Plain Node scripts: legitimate console output, no type information
-      files: ['scripts/**/*.mjs'],
-      rules: {
-        'eslint/no-console': 'off',
-        // Not a test file; the vitest plugin matches too broadly here
-        'vitest/require-hook': 'off',
-        'typescript/no-unsafe-argument': 'off',
-        'typescript/no-unsafe-assignment': 'off',
-        'typescript/no-unsafe-call': 'off',
-        'typescript/no-unsafe-member-access': 'off',
-        'typescript/no-unsafe-return': 'off',
-        'typescript/strict-boolean-expressions': 'off',
-      },
-    },
-  ],
 });

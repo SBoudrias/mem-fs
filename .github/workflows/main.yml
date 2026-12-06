@@ -17,10 +17,7 @@ jobs:
       - uses: SBoudrias/fast-setup-node@4d209a1da790e72079015f71c547eff79331b630 # v1
         with:
           node-version: latest
-      - run: yarn package lint --check
-      - run: yarn oxfmt --check
-      - run: yarn tsc
-      - run: yarn oxlint
+      - run: yarn tsc && yarn lint
 
   Unit-Tests:
     runs-on: ubuntu-latest
