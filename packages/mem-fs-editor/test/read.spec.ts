@@ -75,4 +75,10 @@ describe('#read()', () => {
     expectTypeOf(content).toEqualTypeOf<string | null>();
     expect(content).toBeNull();
   });
+
+  it('returns undefined when defaults is explicitly undefined', () => {
+    const content = memFs.read('not-existing.file', { defaults: undefined });
+    expectTypeOf(content).toEqualTypeOf<string | undefined>();
+    expect(content).toBeUndefined();
+  });
 });

@@ -53,7 +53,7 @@ type CopyOptions<TransformData = unknown, TransformOptions = unknown> = CopySing
   /**
    * Glob options, see `glob`.
    */
-  globOptions?: GlobOptions['globOptions'];
+  globOptions?: NonNullable<GlobOptions['globOptions']>;
   ignoreNoMatch?: boolean;
   fromBasePath?: string;
 };
@@ -97,8 +97,8 @@ export function copySingle<
     destinationPath: path.resolve(to),
     sourcePath: from,
     contents: file.contents,
-    options: transformOptions,
-    data: transformData,
+    ...(transformOptions !== undefined && { options: transformOptions }),
+    ...(transformData !== undefined && { data: transformData }),
   });
 
   if ((options.append ?? false) && editor.store.existsInMemory(destinationPath)) {
@@ -168,7 +168,7 @@ export function copy<const TransformData = unknown, const TransformOptions = unk
     const patterns = globResolved.flatMap((file) => globify(file.from));
     const globbedFiles = this.glob(patterns, {
       fromBasePath,
-      globOptions: options.globOptions,
+      ...(options.globOptions !== undefined && { globOptions: options.globOptions }),
     });
 
     const foundResolvedFrom = new Set(foundFiles.map((file) => file.resolvedFrom));

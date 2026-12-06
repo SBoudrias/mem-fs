@@ -20,7 +20,7 @@ export default function deleteAction(
 
   for (const file of this.glob(resolvedPaths, {
     fromBasePath,
-    globOptions: options.globOptions,
+    ...(options.globOptions !== undefined && { globOptions: options.globOptions }),
   })) {
     const storeFile = this.store.get(file);
     setDeletedFileState(storeFile);

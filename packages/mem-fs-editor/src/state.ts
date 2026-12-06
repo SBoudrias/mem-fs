@@ -10,7 +10,11 @@ export const setFileState = (
   file: MemFsEditorFile,
   state: MemFsEditorFile['state'],
 ): void => {
-  file.state = state;
+  if (state === undefined) {
+    delete file.state;
+  } else {
+    file.state = state;
+  }
 };
 
 export const isFileNew = (file: MemFsEditorFile): boolean => {

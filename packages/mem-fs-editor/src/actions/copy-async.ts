@@ -71,7 +71,7 @@ type CopyAsyncOptions<
   /**
    * Glob options, see `glob`.
    */
-  globOptions?: GlobOptions['globOptions'];
+  globOptions?: NonNullable<GlobOptions['globOptions']>;
   ignoreNoMatch?: boolean;
   fromBasePath?: string;
 };
@@ -109,8 +109,8 @@ async function copySingleAsync<
     destinationPath: path.resolve(to),
     sourcePath: resolvedFrom,
     contents: file.contents,
-    options: transformOptions,
-    data: transformData,
+    ...(transformOptions !== undefined && { options: transformOptions }),
+    ...(transformData !== undefined && { data: transformData }),
   });
 
   if ((options.append ?? false) && editor.store.existsInMemory(destinationPath)) {
@@ -191,7 +191,7 @@ export async function copyAsync<
     files.push(
       ...(await this.globAsync(patterns, {
         fromBasePath,
-        globOptions: options.globOptions,
+        ...(options.globOptions !== undefined && { globOptions: options.globOptions }),
       })),
     );
   }
