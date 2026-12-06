@@ -6,6 +6,7 @@ import {
   getCommonPath,
   globify,
   isBinary,
+  matchPatterns,
   normalizePath,
 } from '../src/util.ts';
 import { getFixture } from './fixtures.ts';
@@ -169,5 +170,37 @@ describe('isBinary()', () => {
 
   it('returns true for ico file', () => {
     expect(isBinary('../foo.ico')).toBe(true);
+  });
+});
+
+describe('matchPatterns()', () => {
+  const paths = ['/a/b.txt', '/a/c.txt', '/a/d.js', '/a/.e.txt'];
+
+  it('keeps the paths matching a pattern', () => {
+    expect(matchPatterns(paths, '/a/*.txt')).toEqual(['/a/b.txt', '/a/c.txt']);
+  });
+
+  it('keeps the paths matching any of the patterns', () => {
+    expect(matchPatterns(paths, ['/a/b.*', '/a/*.js'])).toEqual(['/a/b.txt', '/a/d.js']);
+  });
+
+  it('removes the paths matching a later negated pattern', () => {
+    expect(matchPatterns(paths, ['/a/*', '!/a/c.txt'])).toEqual(['/a/b.txt', '/a/d.js']);
+  });
+
+  it('removes the paths matching a negated pattern, whatever its order', () => {
+    expect(matchPatterns(paths, ['/a/*', '!/a/*.txt', '/a/c.txt'])).toEqual(['/a/d.js']);
+  });
+
+  it('keeps nothing with only negated patterns', () => {
+    expect(matchPatterns(paths, ['!/a/c.txt'])).toEqual([]);
+  });
+
+  it('passes the options to picomatch', () => {
+    expect(matchPatterns(paths, '/a/*.txt', { dot: true })).toEqual([
+      '/a/b.txt',
+      '/a/c.txt',
+      '/a/.e.txt',
+    ]);
   });
 });

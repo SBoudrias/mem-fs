@@ -16,9 +16,11 @@ import copyTplAsync from './actions/copy-tpl-async.ts';
 import move from './actions/move.ts';
 import commit from './actions/commit.ts';
 import dump from './actions/dump.ts';
+import { globFiles, globFilesAsync, type GlobOptions } from './glob.ts';
 import { DEFAULT_JSON, type JSONOptions } from './json.ts';
 
 export type { PipelineOptions, FileTransform } from 'mem-fs';
+export type { GlobOptions } from './glob.ts';
 
 export interface MemFsEditorFile {
   path: string;
@@ -59,6 +61,22 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
 
       this.json = options.json;
     }
+  }
+
+  /**
+   * Find the files matching the patterns, on disk and in the store, as absolute paths.
+   * Files deleted in the store are left out.
+   */
+  glob(patterns: string | string[], options: GlobOptions = {}): string[] {
+    return globFiles(this, patterns, options);
+  }
+
+  /**
+   * Find the files matching the patterns, on disk and in the store, as absolute paths.
+   * Files deleted in the store are left out.
+   */
+  globAsync(patterns: string | string[], options: GlobOptions = {}): Promise<string[]> {
+    return globFilesAsync(this, patterns, options);
   }
 }
 
