@@ -16,8 +16,17 @@ import copyTplAsync from './actions/copy-tpl-async.ts';
 import move from './actions/move.ts';
 import commit from './actions/commit.ts';
 import dump from './actions/dump.ts';
+import { type JSONOptions } from './json.ts';
 
 export type { PipelineOptions, FileTransform } from 'mem-fs';
+export type { JSONOptions, JSONStringifyContext } from './json.ts';
+
+export type MemFsEditorOptions = {
+  /**
+   * Custom JSON handling used by `readJSON`, `writeJSON` and `extendJSON`.
+   */
+  json?: JSONOptions;
+};
 
 export interface MemFsEditorFile {
   path: string;
@@ -40,9 +49,11 @@ export interface VinylMemFsEditorFile
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging
 export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFile> {
   store: Store<EditorFile>;
+  readonly json: JSONOptions;
 
-  constructor(store: Store<EditorFile>) {
+  constructor(store: Store<EditorFile>, options: MemFsEditorOptions = {}) {
     this.store = store;
+    this.json = { ...options.json };
   }
 }
 
@@ -86,6 +97,9 @@ MemFsEditor.prototype.move = move;
 MemFsEditor.prototype.commit = commit;
 MemFsEditor.prototype.dump = dump;
 
-export function create<T extends MemFsEditorFile>(store: Store<T>): MemFsEditor<T> {
-  return new MemFsEditor<T>(store);
+export function create<T extends MemFsEditorFile>(
+  store: Store<T>,
+  options?: MemFsEditorOptions,
+): MemFsEditor<T> {
+  return new MemFsEditor<T>(store, options);
 }

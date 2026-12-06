@@ -224,3 +224,42 @@ Dump files to compare expected result.
 Provide a `cwd` for relative path. Allows to omit temporary path.
 Provide a `filter` function or a pattern to focus on specific files.
 `dump` returns only modified (committed or not) files when no filter or a pattern is provided.
+
+## Custom JSON handling (JSONC)
+
+Files like `tsconfig.json` allow comments and trailing commas, which `JSON.parse` cannot read and `JSON.stringify` strips. For JSONC support out of the box, use [`@mem-fs/jsonc`](../jsonc/README.md):
+
+```js
+import { create as createStore } from 'mem-fs';
+import { create as createEditor } from 'mem-fs-editor';
+import { jsonc } from '@mem-fs/jsonc';
+
+const fs = createEditor(createStore(), { json: jsonc });
+
+const config = fs.readJSON('tsconfig.json');
+fs.extendJSON('tsconfig.json', { compilerOptions: { strict: true } });
+```
+
+`mem-fs-editor` ships no JSON parser of its own. To plug in another parser, pass `{ json: { parse, stringify } }` to `create(store, options)` or `new MemFsEditor(store, options)`.
+
+### Reference
+
+`create(store, { json })` (and `new MemFsEditor(store, { json })`) accepts:
+
+- `json.parse(text)`: parses document text into a value. Defaults to `JSON.parse`.
+- `json.stringify(value, context)`: returns the full text to write verbatim. When omitted, `writeJSON()` and `extendJSON()` fall back to `JSON.stringify` with a trailing newline.
+
+`context` passed to `stringify`:
+
+- `filepath`: path of the file being written.
+- `originalText`: current file text (pending in-memory changes included), `''` if empty, `undefined` if missing or deleted.
+- `original`: `originalText` parsed with `json.parse`, or `undefined` if missing, empty, or unparseable.
+- `replacer`, `space`: forwarded from `writeJSON()` / `extendJSON()`.
+
+### Contract
+
+- `parse` must throw on invalid input so `readJSON()` fails with the file path instead of returning a partial value.
+- `originalText` is passed verbatim, including any leading BOM.
+- Missing and pending-deleted files pass `originalText: undefined`; an existing empty file passes `originalText: ''`.
+- On `writeJSON()`, if the existing file cannot be parsed, `original` is `undefined` and the write proceeds so `stringify` can rewrite from scratch.
+- Configuring `parse` without `stringify` falls back to `JSON.stringify` and drops comments on write (`extendJSON()` logs a debug warning under `DEBUG=mem-fs-editor:extend-json`).

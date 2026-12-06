@@ -2,10 +2,11 @@
 
 In-memory file storage and editing utilities for code generators and project scaffolding tools.
 
-This repository publishes two packages:
+This repository publishes three packages:
 
 - [`mem-fs`](./packages/mem-fs/README.md): a vinyl-backed in-memory file store.
 - [`mem-fs-editor`](./packages/mem-fs-editor/README.md): high-level read, write, copy, template, and commit helpers built on top of `mem-fs`.
+- [`@mem-fs/jsonc`](./packages/jsonc/README.md): comment-preserving JSONC adapter for `mem-fs-editor`.
 
 ## Install
 
