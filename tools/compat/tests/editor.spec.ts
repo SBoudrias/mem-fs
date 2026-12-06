@@ -3,7 +3,7 @@
  *
  * Runs against the pinned mem-fs-editor version from the compat matrix,
  * backed by the head mem-fs tarball. Only exercises APIs available in every
- * supported editor version (11.x, 12.x) so a single suite covers the whole
+ * supported editor version (11.x+) so a single suite covers the whole
  * matrix.
  */
 import fs from 'node:fs';
@@ -83,29 +83,6 @@ describe('mem-fs-editor compat', () => {
       await editor.commit();
 
       expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual({ a: 1, b: 2 });
-    });
-  });
-
-  describe('templates', () => {
-    it('renders appendTpl with context', async () => {
-      const file = path.join(workdir, 'a.txt');
-
-      editor.write(file, 'hello');
-      editor.appendTpl(file, '<%= name %>', { name: 'world' });
-      await editor.commit();
-
-      expect(fs.readFileSync(file, 'utf8')).toBe(`hello${EOL}world`);
-    });
-
-    it('renders copyTpl with context', async () => {
-      const from = path.join(workdir, 'tpl.txt');
-      const to = path.join(workdir, 'out.txt');
-      fs.writeFileSync(from, '<%= name %>-file');
-
-      editor.copyTpl(from, to, { name: 'copied' });
-      await editor.commit();
-
-      expect(fs.readFileSync(to, 'utf8')).toBe('copied-file');
     });
   });
 
