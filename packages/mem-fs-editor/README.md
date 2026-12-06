@@ -227,7 +227,7 @@ Provide a `filter` function or a pattern to focus on specific files.
 
 ## Custom JSON handling (JSONC)
 
-Files like `tsconfig.json` allow comments and trailing commas, which `JSON.parse` cannot read and `JSON.stringify` strips. For JSONC support out of the box, use [`@mem-fs/jsonc`](../jsonc/README.md):
+Files like `tsconfig.json` allow comments and trailing commas, which `JSON.parse` cannot read and `JSON.stringify` strips. Use [`@mem-fs/jsonc`](../jsonc/README.md) to read and patch JSONC files while keeping comments and formatting intact:
 
 ```js
 import { create as createStore } from 'mem-fs';
@@ -240,23 +240,7 @@ const config = fs.readJSON('tsconfig.json');
 fs.extendJSON('tsconfig.json', { compilerOptions: { strict: true } });
 ```
 
-`mem-fs-editor` ships no JSON parser of its own. To plug in another parser, pass `{ json: { parse, stringify } }` to `create(store, options)` or `new MemFsEditor(store, options)`.
+To plug in a different parser, pass `{ json: { parse, stringify } }` to `create(store, options)` (both functions are required):
 
-### Reference
-
-`create(store, { json })` (and `new MemFsEditor(store, { json })`) accepts a `json` object with both hooks required:
-
-- `json.parse(text)`: parses document text into a value.
-- `json.stringify(value, context)`: returns the full text to write verbatim.
-
-`context` passed to `stringify`:
-
-- `originalText`: current file text (pending in-memory changes included), `''` if empty, `undefined` if missing or deleted.
-- `replacer`, `space`: forwarded from `writeJSON()` / `extendJSON()` for the serializer to honor.
-
-### Contract
-
-- Both `json.parse` and `json.stringify` are required when `json` is provided (omitting either throws a `TypeError`). For a read-only editor, pass a `stringify` that throws.
-- `parse` must throw on invalid input so `readJSON()` fails with the file path instead of returning a partial value.
-- `originalText` is passed verbatim, including any leading BOM.
-- Missing and pending-deleted files pass `originalText: undefined`; an existing empty file passes `originalText: ''`.
+- `parse(text)`: returns the parsed value and throws on invalid input.
+- `stringify(value, { originalText, replacer, space })`: returns the text to write as-is. `originalText` is the current file text (or `undefined` for a new file), and `replacer` / `space` come from `writeJSON()` and `extendJSON()`.

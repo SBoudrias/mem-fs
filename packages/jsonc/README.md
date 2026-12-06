@@ -2,8 +2,6 @@
 
 Comment-preserving JSONC adapter for [mem-fs-editor](../mem-fs-editor/README.md), powered by [jsonc-parser](https://github.com/microsoft/node-jsonc-parser).
 
-Reads files with comments and trailing commas (such as `tsconfig.json`) and patches writes in place so comments, key order, indentation, line endings, and leading BOM are preserved.
-
 ## Install
 
 ```sh
@@ -23,8 +21,4 @@ const config = fs.readJSON('tsconfig.json');
 fs.extendJSON('tsconfig.json', { compilerOptions: { strict: true } });
 ```
 
-## API
-
-- `jsonc`: `{ parse, stringify }` adapter object for `create(store, { json: jsonc })`.
-- `parse(text)`: parses JSONC (comments and trailing commas allowed; strips a leading BOM) and throws on syntax errors.
-- `stringify(value, context)`: parses `context.originalText`, diffs `value` against it, and patches in place. Falls back to `JSON.stringify` for new, empty, or unparseable files.
+Reads comments and trailing commas, and patches existing files in place so comments and formatting stay intact. Also exports `parse` and `stringify` individually.
