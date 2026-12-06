@@ -4,7 +4,52 @@
     "tsc": {
       "dependsOn": ["^tsc"],
       "outputs": ["dist/**"],
-      "inputs": ["../../package.json", "package.json", "src/*", "!**/*.test.ts"]
+      "inputs": [
+        "../../package.json",
+        "package.json",
+        "src/**",
+        "!**/*.test.ts",
+        "!**/*.spec.ts"
+      ]
+    },
+    "//#lint:oxlint": {
+      "inputs": [
+        "oxlint.config.ts",
+        "tsconfig.json",
+        "*.{js,mjs,cjs,ts,mts,cts}",
+        "packages/**/*.{js,mjs,cjs,ts,mts,cts,json}",
+        "tools/**/*.{js,mjs,cjs,ts,mts,cts,json}",
+        "!**/dist/**",
+        "!**/node_modules/**",
+        "!**/.turbo/**"
+      ],
+      "outputs": []
+    },
+    "//#lint:oxfmt": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "packages/**",
+        "tools/**",
+        "!**/dist/**",
+        "!**/node_modules/**",
+        "!**/.turbo/**"
+      ],
+      "outputs": []
+    },
+    "//#lint:package": {
+      "inputs": ["package.json", "packages/*/package.json", "tools/*/package.json"],
+      "outputs": []
+    },
+    "//#lint:jscpd": {
+      "inputs": [
+        ".jscpd.json",
+        "packages/**/*.{js,mjs,cjs,ts,mts,cts}",
+        "tools/**/*.{js,mjs,cjs,ts,mts,cts}",
+        "!**/dist/**",
+        "!**/node_modules/**",
+        "!**/.turbo/**"
+      ],
+      "outputs": []
     }
   }
 }

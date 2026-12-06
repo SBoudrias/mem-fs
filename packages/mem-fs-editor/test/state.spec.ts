@@ -15,6 +15,7 @@ import {
   resetFileState,
   setCommittedFile,
   setDeletedFileState,
+  setFileState,
   setModifiedFileState,
 } from '../src/state.ts';
 
@@ -22,6 +23,15 @@ describe('state', () => {
   let file: MemFsEditorFile;
   beforeEach(() => {
     file = { path: '', contents: null };
+  });
+
+  it('setFileState()', () => {
+    setFileState(file, 'modified');
+    expect(file.state).toBe('modified');
+
+    setFileState(file, undefined);
+    expect(file.state).toBeUndefined();
+    expect('state' in file).toBe(false);
   });
 
   it('setModifiedFileState()/isFileStateModified()', () => {

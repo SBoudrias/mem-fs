@@ -3,7 +3,7 @@ updates:
   - package-ecosystem: 'npm'
     directory: '/'
     schedule:
-      interval: monthly
+      interval: 'weekly'
     cooldown:
       default-days: 7
     open-pull-requests-limit: 5
@@ -11,22 +11,34 @@ updates:
       - dependency-name: '@types/node'
         versions: ['>=18']
     groups:
-      vitest:
+      testing:
         patterns:
-          - '@vitest/*'
           - 'vitest'
+          - '@vitest/*'
       linting:
         patterns:
           - 'oxlint'
-          - 'oxlint-tsgolint'
+          - 'oxlint-*'
+          - '@commitlint/*'
+          - 'jscpd'
+      formatting:
+        patterns:
           - 'oxfmt'
-          - 'prettier'
+          - 'nano-staged'
+      build:
+        patterns:
+          - 'turbo'
+          - '@lerna-lite/*'
+          - '@sboudrias/package'
+      types:
+        patterns:
+          - '@types/*'
           - 'typescript'
 
   - package-ecosystem: 'github-actions'
     directory: '/'
     schedule:
-      interval: monthly
+      interval: 'weekly'
     cooldown:
       default-days: 7
     open-pull-requests-limit: 5

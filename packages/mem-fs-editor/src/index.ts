@@ -17,6 +17,7 @@ import move from './actions/move.ts';
 import commit from './actions/commit.ts';
 import dump from './actions/dump.ts';
 import stream from './actions/stream.ts';
+import { DEFAULT_JSON, type JSONOptions } from './json.ts';
 
 export type { PipelineOptions, FileTransform } from 'mem-fs';
 export { getChange, type FileChange } from './change.ts';
@@ -77,9 +78,24 @@ export interface VinylMemFsEditorFile
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging
 export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFile> {
   store: Store<EditorFile>;
+  readonly json: JSONOptions;
 
-  constructor(store: Store<EditorFile>) {
+  constructor(store: Store<EditorFile>, options: { json?: JSONOptions } = {}) {
     this.store = store;
+    if (options.json === undefined) {
+      this.json = DEFAULT_JSON;
+    } else {
+      if (
+        typeof options.json.parse !== 'function' ||
+        typeof options.json.stringify !== 'function'
+      ) {
+        throw new TypeError(
+          'mem-fs-editor: json.parse and json.stringify are both required',
+        );
+      }
+
+      this.json = options.json;
+    }
   }
 }
 
@@ -125,6 +141,9 @@ MemFsEditor.prototype.commit = commit;
 MemFsEditor.prototype.dump = dump;
 MemFsEditor.prototype.stream = stream;
 
-export function create<T extends MemFsEditorFile>(store: Store<T>): MemFsEditor<T> {
-  return new MemFsEditor<T>(store);
+export function create<T extends MemFsEditorFile>(
+  store: Store<T>,
+  options?: { json?: JSONOptions },
+): MemFsEditor<T> {
+  return new MemFsEditor<T>(store, options);
 }

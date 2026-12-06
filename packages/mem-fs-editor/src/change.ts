@@ -129,7 +129,7 @@ type FileChangeBase<EditorFile extends MemFsEditorFile> = {
    * The pending stat of the file (carrying e.g. `mode`), `null` or `undefined`
    * when the write staged no stat.
    */
-  stat: EditorFile['stat'];
+  stat: EditorFile['stat'] | undefined;
 
   /**
    * The store's file object, carrying the pending state and the resolved

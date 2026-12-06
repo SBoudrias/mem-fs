@@ -20,6 +20,7 @@ name: Release
 on:
   push:
     branches: ['main']
+  workflow_dispatch: # manual trigger for maintainers (e.g. to re-run after a fix)
 
 jobs:
   guard:
@@ -37,7 +38,7 @@ jobs:
       - name: Check for release tags at HEAD
         id: check
         run: |
-          if git tag --list 'mem-fs@*' 'mem-fs-editor@*' --points-at HEAD | grep -q .; then
+          if git tag --list 'mem-fs@*' 'mem-fs-editor@*' '@mem-fs/jsonc@*' --points-at HEAD | grep -q .; then
             echo "has-release=true" >> "$GITHUB_OUTPUT"
           else
             echo "has-release=false" >> "$GITHUB_OUTPUT"
@@ -113,4 +114,9 @@ jobs:
       - name: Install dependencies
         run: yarn install --immutable
       - name: Stage npm release
-        run: yarn lerna publish from-git --stage --yes --no-git-reset
+        uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4.0.0
+        with:
+          timeout_minutes: 30
+          max_attempts: 5
+          retry_wait_seconds: 60
+          command: yarn lerna publish from-git --stage --concurrency 1 --yes --no-git-reset
