@@ -123,8 +123,8 @@ async function copySingleAsync<
     destinationPath: path.resolve(to),
     sourcePath: resolvedFrom,
     contents: file.contents,
-    options: transformOptions,
-    data: transformData,
+    ...(transformOptions !== undefined && { options: transformOptions }),
+    ...(transformData !== undefined && { data: transformData }),
   });
 
   if ((options.append ?? false) && editor.store.existsInMemory(destinationPath)) {

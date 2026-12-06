@@ -32,5 +32,5 @@ export default function append(
     ? currentContent + opts.separator + contents.toString()
     : contents;
 
-  this.write(to, newContent, { metadata: opts.metadata });
+  this.write(to, newContent, opts.metadata ? { metadata: opts.metadata } : undefined);
 }
