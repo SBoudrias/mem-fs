@@ -244,10 +244,10 @@ fs.extendJSON('tsconfig.json', { compilerOptions: { strict: true } });
 
 ### Reference
 
-`create(store, { json })` (and `new MemFsEditor(store, { json })`) accepts:
+`create(store, { json })` (and `new MemFsEditor(store, { json })`) accepts a `json` object with both hooks required:
 
-- `json.parse(text)`: parses document text into a value. Defaults to `JSON.parse`.
-- `json.stringify(value, context)`: returns the full text to write verbatim. When omitted, `writeJSON()` and `extendJSON()` fall back to `JSON.stringify` with a trailing newline.
+- `json.parse(text)`: parses document text into a value.
+- `json.stringify(value, context)`: returns the full text to write verbatim.
 
 `context` passed to `stringify`:
 
@@ -258,8 +258,8 @@ fs.extendJSON('tsconfig.json', { compilerOptions: { strict: true } });
 
 ### Contract
 
+- Both `json.parse` and `json.stringify` are required when `json` is provided (omitting either throws a `TypeError`). For a read-only editor, pass a `stringify` that throws.
 - `parse` must throw on invalid input so `readJSON()` fails with the file path instead of returning a partial value.
 - `originalText` is passed verbatim, including any leading BOM.
 - Missing and pending-deleted files pass `originalText: undefined`; an existing empty file passes `originalText: ''`.
 - On `writeJSON()`, if the existing file cannot be parsed, `original` is `undefined` and the write proceeds so `stringify` can rewrite from scratch.
-- Configuring `parse` without `stringify` falls back to `JSON.stringify` and drops comments on write (`extendJSON()` logs a debug warning under `DEBUG=mem-fs-editor:extend-json`).

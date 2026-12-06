@@ -31,18 +31,18 @@ export type JSONStringifyContext = {
 
 /**
  * Custom JSON handling configured on `create(store, { json })`.
+ * Both `parse` and `stringify` are required when `json` is provided.
  */
 export type JSONOptions = {
   /**
    * Parse a JSON (or JSON-like, e.g. JSONC) document into a value.
-   * Must throw on invalid input. Defaults to `JSON.parse`.
+   * Must throw on invalid input.
    */
-  parse?: (text: string) => unknown;
+  parse: (text: string) => unknown;
   /**
    * Serialize `value` to document text. Output is written verbatim.
-   * When omitted, `JSON.stringify` with a trailing newline is used.
    */
-  stringify?: (value: unknown, context: JSONStringifyContext) => string;
+  stringify: (value: unknown, context: JSONStringifyContext) => string;
 };
 
 /**

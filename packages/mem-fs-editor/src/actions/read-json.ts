@@ -17,7 +17,7 @@ export default function readJSON(
 ): unknown {
   if (this.exists(filepath)) {
     const content = this.read(filepath);
-    const parse: (text: string) => unknown = this.json.parse ?? JSON.parse;
+    const parse: (text: string) => unknown = this.json?.parse ?? JSON.parse;
     try {
       return parse(content);
     } catch (error) {

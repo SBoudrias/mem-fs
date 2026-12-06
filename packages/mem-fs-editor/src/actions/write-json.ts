@@ -13,19 +13,17 @@ export function writeJSONInternal(
   options?: WriteOptions,
   parsedOriginal?: { value: unknown },
 ): string {
-  const { parse = JSON.parse, stringify } = editor.json;
-
-  if (stringify !== undefined) {
+  if (editor.json !== undefined) {
     // A custom serializer owns the full document text (including trailing newline).
     const originalText = getFileText(editor.store, filepath);
     const original =
       parsedOriginal === undefined
-        ? tryParseOriginal(parse, originalText)
+        ? tryParseOriginal(editor.json.parse, originalText)
         : parsedOriginal.value;
 
     return editor.write(
       filepath,
-      stringify(contents, {
+      editor.json.stringify(contents, {
         filepath,
         originalText,
         original,

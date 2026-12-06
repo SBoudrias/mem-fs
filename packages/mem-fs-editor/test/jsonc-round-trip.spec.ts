@@ -1,6 +1,5 @@
 import path from 'node:path';
 import os from 'node:os';
-import createDebug from 'debug';
 import { describe, beforeEach, it, expect, vi } from 'vitest';
 import {
   applyEdits,
@@ -116,7 +115,7 @@ function patchStringify(value: unknown, context: JSONStringifyContext): string {
   return text;
 }
 
-const createJSONCEditor = (json: JSONOptions = {}): MemFsEditor =>
+const createJSONCEditor = (json: Partial<JSONOptions> = {}): MemFsEditor =>
   create(createMemFs<MemFsEditorFile>(), {
     json: { parse: safeParseJSONC, stringify: patchStringify, ...json },
   });
@@ -379,56 +378,42 @@ describe('jsonc round-trip with a consumer-provided parser', () => {
     );
   });
 
-  it('a stringify-only config uses JSON.parse for context.original', () => {
-    const stringify = vi.fn<typeof patchStringify>(patchStringify);
-    const editor = create(createMemFs<MemFsEditorFile>(), {
-      json: { stringify },
-    });
-    editor.write(tsconfigPath, '{"a": 1}\n');
+  it('create() throws a TypeError when json omits parse or stringify', () => {
+    expect(() =>
+      create(createMemFs<MemFsEditorFile>(), {
+        // @ts-expect-error - testing runtime validation when stringify is omitted
+        json: { parse: safeParseJSONC },
+      }),
+    ).toThrow(new TypeError('json.parse and json.stringify are both required'));
 
-    editor.writeJSON(tsconfigPath, { a: 2 });
-
-    expect(stringify).toHaveBeenCalledWith(
-      { a: 2 },
-      expect.objectContaining({ originalText: '{"a": 1}\n', original: { a: 1 } }),
-    );
+    expect(() =>
+      create(createMemFs<MemFsEditorFile>(), {
+        // @ts-expect-error - testing runtime validation when parse is omitted
+        json: { stringify: patchStringify },
+      }),
+    ).toThrow(new TypeError('json.parse and json.stringify are both required'));
   });
 
-  it('a parse-only config falls back to JSON.stringify, drops comments, and logs a debug warning', () => {
-    const previousNamespaces = createDebug.disable();
-    const logged: string[] = [];
-    const logSpy = vi.spyOn(createDebug, 'log').mockImplementation((message: string) => {
-      logged.push(message);
+  it('a read-only consumer can pass a stringify hook that throws', () => {
+    const readOnly = create(createMemFs<MemFsEditorFile>(), {
+      json: {
+        parse: safeParseJSONC,
+        stringify() {
+          throw new Error('JSON writes are disabled');
+        },
+      },
     });
-    createDebug.enable('mem-fs-editor:extend-json');
+    readOnly.write(tsconfigPath, tsconfigJSONC);
 
-    try {
-      const parseOnly = create(createMemFs<MemFsEditorFile>(), {
-        json: { parse: safeParseJSONC },
-      });
-      parseOnly.write(tsconfigPath, tsconfigJSONC);
-      parseOnly.extendJSON(tsconfigPath, { compilerOptions: { strict: true } });
-
-      expect(logged).toHaveLength(1);
-      expect(logged[0]).toContain('JSON.stringify');
-      expect(parseOnly.read(tsconfigPath)).toBe(
-        `${JSON.stringify(
-          { compilerOptions: { target: 'ES2022', module: 'commonjs', strict: true } },
-          null,
-          2,
-        )}\n`,
-      );
-
-      logged.length = 0;
-
-      // With both parse and stringify configured, no warning is logged.
-      memFs.write(tsconfigPath, tsconfigJSONC);
-      memFs.extendJSON(tsconfigPath, { compilerOptions: { strict: true } });
-      expect(logged).toHaveLength(0);
-    } finally {
-      logSpy.mockRestore();
-      createDebug.enable(previousNamespaces);
-    }
+    expect(readOnly.readJSON(tsconfigPath)).toEqual({
+      compilerOptions: { target: 'ES2022', module: 'commonjs' },
+    });
+    expect(() => readOnly.writeJSON(tsconfigPath, { a: 1 })).toThrow(
+      'JSON writes are disabled',
+    );
+    expect(() => {
+      readOnly.extendJSON(tsconfigPath, { compilerOptions: { strict: true } });
+    }).toThrow('JSON writes are disabled');
   });
 
   it('new MemFsEditor(store, options) accepts the same json options', () => {

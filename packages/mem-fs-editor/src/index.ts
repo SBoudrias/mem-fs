@@ -49,11 +49,23 @@ export interface VinylMemFsEditorFile
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging
 export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFile> {
   store: Store<EditorFile>;
-  readonly json: JSONOptions;
+  readonly json: JSONOptions | undefined;
 
   constructor(store: Store<EditorFile>, options: MemFsEditorOptions = {}) {
     this.store = store;
-    this.json = { ...options.json };
+    if (options.json !== undefined) {
+      if (
+        typeof options.json.parse !== 'function' ||
+        typeof options.json.stringify !== 'function'
+      ) {
+        throw new TypeError('json.parse and json.stringify are both required');
+      }
+
+      this.json = {
+        parse: options.json.parse,
+        stringify: options.json.stringify,
+      };
+    }
   }
 }
 
