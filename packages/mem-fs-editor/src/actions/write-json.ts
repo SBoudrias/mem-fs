@@ -15,7 +15,7 @@ export default function writeJSON(
   return this.write(
     filepath,
     this.json.stringify(contents, {
-      originalText: this.read(filepath, { defaults: null }) ?? undefined,
+      originalText: this.read(filepath, { defaults: undefined }),
       replacer,
       space,
     }),
