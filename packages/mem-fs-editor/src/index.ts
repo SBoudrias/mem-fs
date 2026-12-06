@@ -19,14 +19,6 @@ import dump from './actions/dump.ts';
 import { DEFAULT_JSON, type JSONOptions } from './json.ts';
 
 export type { PipelineOptions, FileTransform } from 'mem-fs';
-export type { JSONOptions, JSONStringifyContext } from './json.ts';
-
-export type MemFsEditorOptions = {
-  /**
-   * Custom JSON handling used by `readJSON`, `writeJSON` and `extendJSON`.
-   */
-  json?: JSONOptions;
-};
 
 export interface MemFsEditorFile {
   path: string;
@@ -51,7 +43,7 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
   store: Store<EditorFile>;
   readonly json: JSONOptions;
 
-  constructor(store: Store<EditorFile>, options: MemFsEditorOptions = {}) {
+  constructor(store: Store<EditorFile>, options: { json?: JSONOptions } = {}) {
     this.store = store;
     if (options.json === undefined) {
       this.json = DEFAULT_JSON;
@@ -112,7 +104,7 @@ MemFsEditor.prototype.dump = dump;
 
 export function create<T extends MemFsEditorFile>(
   store: Store<T>,
-  options?: MemFsEditorOptions,
+  options?: { json?: JSONOptions },
 ): MemFsEditor<T> {
   return new MemFsEditor<T>(store, options);
 }

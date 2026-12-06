@@ -7,7 +7,17 @@ import {
   type JSONPath,
   type ParseError,
 } from 'jsonc-parser';
-import type { JSONOptions, JSONStringifyContext } from 'mem-fs-editor';
+
+type JSONReplacer =
+  | ((this: unknown, key: string, value: unknown) => unknown)
+  | (number | string)[]
+  | null;
+
+type JSONStringifyContext = {
+  originalText?: string | undefined;
+  replacer?: JSONReplacer | undefined;
+  space?: string | number | undefined;
+};
 
 const DEFAULT_INDENTATION = 2;
 
@@ -122,7 +132,7 @@ export function stringify(value: unknown, context: JSONStringifyContext): string
 /**
  * Ready-to-use `json` option for `create(store, { json: jsonc })`.
  */
-export const jsonc: JSONOptions = {
+export const jsonc = {
   parse,
   stringify,
 };

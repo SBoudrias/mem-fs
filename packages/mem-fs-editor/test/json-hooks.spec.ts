@@ -2,13 +2,8 @@ import path from 'node:path';
 import os from 'node:os';
 import { describe, beforeEach, it, expect, vi } from 'vitest';
 import { create as createMemFs } from 'mem-fs';
-import {
-  MemFsEditor,
-  type JSONOptions,
-  type JSONStringifyContext,
-  type MemFsEditorFile,
-  create,
-} from '../src/index.ts';
+import { MemFsEditor, type MemFsEditorFile, create } from '../src/index.ts';
+import type { JSONOptions, JSONStringifyContext } from '../src/json.ts';
 
 const filePath = path.join(os.tmpdir(), 'mem-fs-editor-json-hooks', 'config.json');
 
