@@ -66,4 +66,4 @@ Then configure the Trusted Publisher on npmjs.com. Later releases use the push â
 
 ## Published packages
 
-Only `mem-fs` and `mem-fs-editor` are published. `@repo/tsconfig` and the root package are `private: true`.
+`mem-fs`, `mem-fs-editor`, and `@mem-fs/jsonc` are published. `@repo/tsconfig` and the root package are `private: true`.
