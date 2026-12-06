@@ -1,6 +1,3 @@
-import type { Store } from 'mem-fs';
-import type { MemFsEditorFile } from './index.ts';
-
 const DEFAULT_INDENTATION = 2;
 
 export type JSONReplacer =
@@ -56,16 +53,3 @@ export const DEFAULT_JSON: JSONOptions = {
     return `${json}\n`;
   },
 };
-
-/**
- * Current text of a file (pending in-memory changes included), or `undefined`
- * when the file does not exist or is deleted.
- */
-export function getFileText<EditorFile extends MemFsEditorFile>(
-  store: Store<EditorFile>,
-  filepath: string,
-): string | undefined {
-  const file = store.get(filepath);
-
-  return file.contents === null ? undefined : file.contents.toString();
-}
