@@ -5,7 +5,7 @@ import { type MemFsEditor, type MemFsEditorFile, create } from '../src/index.ts'
 import { create as createMemFs } from 'mem-fs';
 import { getFixture } from './fixtures.ts';
 import { type GlobOptions } from 'tinyglobby';
-import normalizePath from 'normalize-path';
+import { normalizePath } from '../src/util.ts';
 
 // tinyglobby's `glob`/`globSync` each have a deprecated options-only overload,
 // so the mocks are typed and referenced through these non-deprecated signatures.

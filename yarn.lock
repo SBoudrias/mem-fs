@@ -1753,13 +1753,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/commondir@npm:^1.0.2":
-  version: 1.0.2
-  resolution: "@types/commondir@npm:1.0.2"
-  checksum: 10/700a508dfc6c76d15817f0c95bceb861b4e04c0beebbd86b1c2ee0b800be2dd5a1cc07bd854b04e5e1e0dfdbb90b30c6906744dce0609dfb3ca8a5199f24e57f
-  languageName: node
-  linkType: hard
-
 "@types/debug@npm:^4.1.12":
   version: 4.1.13
   resolution: "@types/debug@npm:4.1.13"
@@ -1833,13 +1826,6 @@ __metadata:
   dependencies:
     undici-types: "npm:>=7.24.0 <7.24.7"
   checksum: 10/8a1ccf60f0c0ca856d3324a690ee35776f26dfc1d51c3763aecdf246a3246a7971a0156bf6eb3239aa22dfa940eb361d048212f5c3204264d31ef4c41d17416a
-  languageName: node
-  linkType: hard
-
-"@types/normalize-path@npm:^3.0.2":
-  version: 3.0.2
-  resolution: "@types/normalize-path@npm:3.0.2"
-  checksum: 10/0fafa7d0c19eca1501cc4f9ce8a8c6ca7739d0fcd58f5851c56ad2babafc07c6113d593b4d8cc045678e0828af134f2339901f8dfe200801ee7b2d3e1496c316
   languageName: node
   linkType: hard
 
@@ -2329,13 +2315,6 @@ __metadata:
   version: 2.0.0
   resolution: "common-ancestor-path@npm:2.0.0"
   checksum: 10/d15b61e109f993840bed09b893e2f533902f77c873004f0be7400b9147e6dc99c54f6eacec8c222bfe3d438697f757065c7747d4d9b2ae2c4f25ae523a85d828
-  languageName: node
-  linkType: hard
-
-"commondir@npm:^1.0.0":
-  version: 1.0.1
-  resolution: "commondir@npm:1.0.1"
-  checksum: 10/4620bc4936a4ef12ce7dfcd272bb23a99f2ad68889a4e4ad766c9f8ad21af982511934d6f7050d4a8bde90011b1c15d56e61a1b4576d9913efbf697a20172d6c
   languageName: node
   linkType: hard
 
@@ -3519,22 +3498,18 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "mem-fs-editor@workspace:packages/mem-fs-editor"
   dependencies:
-    "@types/commondir": "npm:^1.0.2"
     "@types/debug": "npm:^4.1.12"
     "@types/deep-extend": "npm:^0.6.2"
     "@types/ejs": "npm:^3.1.5"
     "@types/escape-regexp": "npm:^0.0.3"
-    "@types/normalize-path": "npm:^3.0.2"
     "@types/picomatch": "npm:^4.0.2"
     binaryextensions: "npm:^6.11.0"
-    commondir: "npm:^1.0.0"
     debug: "npm:^4.4.3"
     deep-extend: "npm:^0.6.0"
     ejs: "npm:^7.0.2"
     escape-regexp: "npm:0.0.1"
     isbinaryfile: "npm:5.0.7"
     mem-fs: "workspace:*"
-    normalize-path: "npm:^3.0.0"
     picomatch: "npm:^4.0.4"
     textextensions: "npm:^6.11.0"
     tinyglobby: "npm:^0.2.15"
@@ -3786,13 +3761,6 @@ __metadata:
   bin:
     nopt: bin/nopt.js
   checksum: 10/56a1ccd2ad711fb5115918e2c96828703cddbe12ba2c3bd00591758f6fa30e6f47dd905c59dbfcf9b773f3a293b45996609fb6789ae29d6bfcc3cf3a6f7d9fda
-  languageName: node
-  linkType: hard
-
-"normalize-path@npm:^3.0.0":
-  version: 3.0.0
-  resolution: "normalize-path@npm:3.0.0"
-  checksum: 10/88eeb4da891e10b1318c4b2476b6e2ecbeb5ff97d946815ffea7794c31a89017c70d7f34b3c2ebf23ef4e9fc9fb99f7dffe36da22011b5b5c6ffa34f4873ec20
   languageName: node
   linkType: hard
 

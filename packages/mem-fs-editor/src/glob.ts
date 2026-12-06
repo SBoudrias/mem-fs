@@ -1,6 +1,5 @@
 import assert from 'node:assert';
 import path from 'node:path';
-import normalize from 'normalize-path';
 import {
   glob as globDisk,
   globSync as globDiskSync,
@@ -9,7 +8,7 @@ import {
 } from 'tinyglobby';
 
 import type { MemFsEditor, MemFsEditorFile } from './index.ts';
-import { matchPatterns } from './util.ts';
+import { matchPatterns, normalizePath } from './util.ts';
 
 export type GlobOptions = {
   /** Folder the relative patterns are resolved from, like in `copy`, defaults to `process.cwd()`. */
@@ -104,15 +103,15 @@ function matchFiles<EditorFile extends MemFsEditorFile>(
     const negated = pattern.startsWith('!');
     const positive = negated ? pattern.slice(1) : pattern;
     const absolute = path.isAbsolute(positive)
-      ? normalize(positive)
-      : path.posix.join(normalize(fromBasePath), positive);
+      ? normalizePath(positive)
+      : path.posix.join(normalizePath(fromBasePath), positive);
     return negated ? `!${absolute}` : absolute;
   });
   const storeFiles = matchPatterns(
     editor.store
       .all()
       .filter((file) => file.contents !== null)
-      .map((file) => normalize(file.path))
+      .map((file) => normalizePath(file.path))
       // The store may have a glob path, which is not a real file
       .filter((filePath) => !isDynamicPattern(filePath)),
     storePatterns,

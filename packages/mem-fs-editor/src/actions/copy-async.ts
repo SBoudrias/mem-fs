@@ -5,7 +5,6 @@ import path from 'node:path';
 import createDebug from 'debug';
 
 import { isDynamicPattern } from 'tinyglobby';
-import normalize from 'normalize-path';
 import File from 'vinyl';
 
 import { assertValidGlobOptions, type GlobOptions } from '../glob.ts';
@@ -15,6 +14,7 @@ import {
   resolveFromPaths,
   getCommonPath,
   globify,
+  normalizePath,
   resolveGlobOptions,
   type ResolvedFrom,
 } from '../util.ts';
@@ -167,7 +167,7 @@ export async function copyAsync<
   const { fromBasePath = getCommonPath(from) } = options;
   const resolvedFromPaths = resolveFromPaths({ from, fromBasePath });
   const hasDynamicPattern = resolvedFromPaths.some((f) =>
-    isDynamicPattern(normalize(f.from)),
+    isDynamicPattern(normalizePath(f.from)),
   );
   const { preferFiles } = resolveGlobOptions({
     noGlob,
