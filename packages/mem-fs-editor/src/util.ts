@@ -6,7 +6,7 @@ import normalize from 'normalize-path';
 import { isBinaryFileSync } from 'isbinaryfile';
 import textextensions from 'textextensions';
 import binaryextensions from 'binaryextensions';
-import picomatch, { type PicomatchOptions } from 'picomatch';
+import picomatch from 'picomatch';
 
 function notNullOrExclusion(file?: string): boolean {
   return file != null && !file.startsWith('!');
@@ -132,7 +132,13 @@ export function resolveGlobOptions({
 export function matchPatterns(
   paths: string[],
   patterns: string | string[],
-  options?: PicomatchOptions,
+  options?: {
+    dot?: boolean;
+    nobrace?: boolean;
+    nocase?: boolean;
+    noextglob?: boolean;
+    noglobstar?: boolean;
+  },
 ): string[] {
   const patternList = [patterns].flat();
   const positive = patternList.filter((pattern) => !pattern.startsWith('!'));

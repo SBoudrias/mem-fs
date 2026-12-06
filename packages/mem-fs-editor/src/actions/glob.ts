@@ -7,7 +7,6 @@ import {
   isDynamicPattern,
   type GlobOptions as TinyGlobOptions,
 } from 'tinyglobby';
-import type { PicomatchOptions } from 'picomatch';
 
 import type { MemFsEditor } from '../index.ts';
 import { matchPatterns } from '../util.ts';
@@ -19,29 +18,39 @@ export type GlobOptions = {
    * Glob options. `braceExpansion`, `caseSensitiveMatch`, `dot`, `extglob` and `globstar` apply to the disk and the
    * store files, the others to the disk only.
    */
-  globOptions?: Pick<
-    TinyGlobOptions,
-    | 'braceExpansion'
-    | 'caseSensitiveMatch'
-    | 'debug'
-    | 'deep'
-    | 'dot'
-    | 'expandDirectories'
-    | 'extglob'
-    | 'followSymbolicLinks'
-    | 'globstar'
-  >;
+  globOptions?: {
+    /** Enables support for brace expansion syntax, like `{a,b}` or `{1..9}`. Defaults to `true`. */
+    braceExpansion?: boolean;
+    /** Whether to match in case-sensitive mode. Defaults to `true`. */
+    caseSensitiveMatch?: boolean;
+    /** Logs debug information from disk globbing. Defaults to `false`. */
+    debug?: boolean;
+    /** Maximum directory depth to crawl on disk. Defaults to `Infinity`. */
+    deep?: number;
+    /** Whether to match entries that start with a dot, like `.gitignore`. Defaults to `false`. */
+    dot?: boolean;
+    /** Whether to automatically expand directory patterns on disk. Defaults to `true`. */
+    expandDirectories?: boolean;
+    /** Enables support for extglobs, like `+(pattern)`. Defaults to `true`. */
+    extglob?: boolean;
+    /** Whether to traverse and include symbolic links on disk. Defaults to `true`. */
+    followSymbolicLinks?: boolean;
+    /** Enables support for matching nested directories with globstars (`**`). Defaults to `true`. */
+    globstar?: boolean;
+  };
 };
 
-/** The picomatch options for the store files, as tinyglobby derives them for the disk. */
+/** The match options for the store files, as tinyglobby derives them for the disk. */
 const toStoreMatchOptions = ({
   braceExpansion,
   caseSensitiveMatch,
   dot,
   extglob,
   globstar,
-}: NonNullable<GlobOptions['globOptions']> = {}): PicomatchOptions => ({
-  dot,
+}: NonNullable<GlobOptions['globOptions']> = {}): NonNullable<
+  Parameters<typeof matchPatterns>[2]
+> => ({
+  ...(dot !== undefined && { dot }),
   nobrace: braceExpansion === false,
   nocase: caseSensitiveMatch === false,
   noextglob: extglob === false,
