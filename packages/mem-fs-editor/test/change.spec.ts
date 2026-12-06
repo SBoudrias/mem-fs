@@ -4,8 +4,9 @@ import path from 'node:path';
 import { Duplex } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { create as createMemFs } from 'mem-fs';
-import { create, getChange, type MemFsEditorFile } from '../src/index.ts';
+import { create, getChange, markCommitted, type MemFsEditorFile } from '../src/index.ts';
 import {
+  clearFileState,
   isFilePending,
   setDeletedFileState,
   setModifiedFileState,
@@ -208,13 +209,22 @@ describe('getChange()', () => {
     await expect(getChange(file)).rejects.toThrow(/cannot write an empty file/v);
   });
 
-  it('throws for a modified file pointing to a directory on the disk', async () => {
+  it('throws an EISDIR error for a modified file pointing to a directory', async () => {
     const memFs = create(createMemFs<MemFsEditorFile>());
 
-    const file = memFs.store.get(output);
-    setModifiedFileState(file);
+    const storeFile = memFs.store.get(output);
+    setModifiedFileState(storeFile);
 
-    await expect(getChange(file)).rejects.toThrow(/is not a file/v);
+    const error: unknown = await getChange(storeFile).catch((error_: unknown) => error_);
+
+    expect(error).toMatchObject({
+      message: `${output} is not a file`,
+      code: 'EISDIR',
+      path: output,
+    });
+    // The resolved original is kept on the file, so callers can inspect what
+    // was on the disk.
+    expect(storeFile.originalStat != null).toBe(true);
   });
 
   it('propagates disk errors that are not missing-path errors', async () => {
@@ -509,5 +519,474 @@ describe('getChange()', () => {
     // left behind.
     expect([storeFast.state, storeFast.originalContents]).toEqual([undefined, undefined]);
     expect([isFilePending(storeFast), isFilePending(storeSlow)]).toEqual([false, false]);
+  });
+
+  describe('snapshot guard', () => {
+    it('change.markCommitted() applies once and reports the second call as a no-op', async () => {
+      const memFs = create(createMemFs<MemFsEditorFile>());
+
+      const file = path.join(output, 'guard-commit.txt');
+      fs.writeFileSync(file, 'on disk');
+      memFs.write(file, 'pending');
+      const storeFile = memFs.store.get(file);
+
+      const change = await getChange(storeFile);
+      const first = change?.markCommitted();
+      // The second call finds a file with no pending state left.
+      const second = change?.markCommitted();
+
+      expect([first, second]).toEqual([true, false]);
+      expect([storeFile.committed, storeFile.stateCleared]).toEqual([true, 'modified']);
+    });
+
+    it('change.discard() applies once and reports the second call as a no-op', async () => {
+      const memFs = create(createMemFs<MemFsEditorFile>());
+
+      const file = path.join(output, 'guard-discard.txt');
+      fs.writeFileSync(file, 'on disk');
+      memFs.write(file, 'pending');
+      const storeFile = memFs.store.get(file);
+
+      const change = await getChange(storeFile);
+      const first = change?.discard();
+      const second = change?.discard();
+
+      expect([first, second]).toEqual([true, false]);
+      expect([storeFile.committed, storeFile.contents?.toString()]).toEqual([
+        undefined,
+        'on disk',
+      ]);
+    });
+
+    it('change.markCommitted() refuses a file written again after getChange()', async () => {
+      const memFs = create(createMemFs<MemFsEditorFile>());
+
+      const file = path.join(output, 'stale-commit.txt');
+      fs.writeFileSync(file, 'on disk');
+      memFs.write(file, 'first');
+      const storeFile = memFs.store.get(file);
+
+      const change = await getChange(storeFile);
+      memFs.write(file, 'second');
+
+      const applied = change?.markCommitted();
+
+      // The newer write stays pending and intact in memory.
+      expect([applied, storeFile.state, storeFile.contents?.toString()]).toEqual([
+        false,
+        'modified',
+        'second',
+      ]);
+      expect([storeFile.committed, storeFile.stateCleared]).toEqual([
+        undefined,
+        undefined,
+      ]);
+    });
+
+    it('change.discard() refuses a file written again after getChange()', async () => {
+      const memFs = create(createMemFs<MemFsEditorFile>());
+
+      const file = path.join(output, 'stale-discard.txt');
+      fs.writeFileSync(file, 'on disk');
+      memFs.write(file, 'first');
+      const storeFile = memFs.store.get(file);
+
+      const change = await getChange(storeFile);
+      memFs.write(file, 'second');
+
+      const applied = change?.discard();
+
+      expect([applied, storeFile.state, storeFile.contents?.toString()]).toEqual([
+        false,
+        'modified',
+        'second',
+      ]);
+    });
+
+    it('change.discard() refuses a file whose contents were replaced directly', async () => {
+      const memFs = create(createMemFs<MemFsEditorFile>());
+
+      const file = path.join(output, 'edited-directly.txt');
+      fs.writeFileSync(file, 'on disk');
+      memFs.write(file, 'first');
+      const storeFile = memFs.store.get(file);
+
+      const change = await getChange(storeFile);
+      // A transform replacing file.contents directly (e.g. a conflicter edit).
+      storeFile.contents = Buffer.from('edited directly');
+
+      const applied = change?.discard();
+
+      expect([applied, storeFile.contents.toString()]).toEqual([
+        false,
+        'edited directly',
+      ]);
+    });
+
+    it('markCommitted() sets stateCleared, discard() does not, and neither emits a store change', async () => {
+      const memFs = create(createMemFs<MemFsEditorFile>());
+
+      const committedPath = path.join(output, 'event-commit.txt');
+      const discardedPath = path.join(output, 'event-discard.txt');
+      fs.writeFileSync(committedPath, 'on disk');
+      fs.writeFileSync(discardedPath, 'on disk');
+      memFs.write(committedPath, 'pending');
+      memFs.write(discardedPath, 'pending');
+
+      const events: string[] = [];
+      memFs.store.on('change', (changedPath: string) => {
+        events.push(changedPath);
+      });
+
+      const committed = await getChange(memFs.store.get(committedPath));
+      const discarded = await getChange(memFs.store.get(discardedPath));
+      const committedApplied = committed?.markCommitted();
+      const discardedApplied = discarded?.discard();
+
+      const committedFile = memFs.store.get(committedPath);
+      const discardedFile = memFs.store.get(discardedPath);
+      expect([
+        committedApplied,
+        committedFile.committed,
+        committedFile.stateCleared,
+      ]).toEqual([true, true, 'modified']);
+      expect([
+        discardedApplied,
+        discardedFile.committed,
+        discardedFile.stateCleared,
+        discardedFile.contents?.toString(),
+      ]).toEqual([true, undefined, undefined, 'on disk']);
+      expect(events).toEqual([]);
+    });
+
+    it('returns undefined when the pending state is cleared while the disk read is in flight', async () => {
+      const memFs = create(createMemFs<MemFsEditorFile>());
+
+      const file = path.join(output, 'cleared-mid-flight.txt');
+      fs.writeFileSync(file, 'on disk');
+      memFs.write(file, 'pending');
+      const storeFile = memFs.store.get(file);
+
+      // Another consumer clears the pending state while the disk read is in
+      // flight: the snapshot would be stale, so nothing is returned.
+      const { readFile } = fs.promises;
+      vi.spyOn(fs.promises, 'readFile').mockImplementation((...args) => {
+        if (args[0] === file) {
+          clearFileState(storeFile);
+        }
+
+        return readFile(...args);
+      });
+
+      await expect(getChange(storeFile)).resolves.toBeUndefined();
+      // Cleared files are not left with stale original fields attached.
+      expect([
+        storeFile.originalContents,
+        storeFile.originalStat,
+        storeFile.originalPath,
+      ]).toEqual([undefined, undefined, undefined]);
+    });
+
+    it('deduplicates concurrent getChange() calls for the same file', async () => {
+      const memFs = create(createMemFs<MemFsEditorFile>());
+
+      const file = path.join(output, 'concurrent.txt');
+      fs.writeFileSync(file, 'on disk');
+      memFs.write(file, 'in editor');
+      const storeFile = memFs.store.get(file);
+
+      let asyncStats = 0;
+      let asyncReads = 0;
+      const { readFile, stat } = fs.promises;
+      vi.spyOn(fs.promises, 'stat').mockImplementation((...args) => {
+        asyncStats += 1;
+        return stat(...args);
+      });
+      vi.spyOn(fs.promises, 'readFile').mockImplementation((...args) => {
+        asyncReads += 1;
+        return readFile(...args);
+      });
+
+      const [first, second] = await Promise.all([
+        getChange(storeFile),
+        getChange(storeFile),
+      ]);
+
+      // Both calls share the one in-flight load.
+      expect([asyncStats, asyncReads]).toEqual([1, 1]);
+      expect(second).toMatchObject({
+        originalContents: Buffer.from('on disk'),
+        changed: true,
+      });
+      expect(second?.originalContents).toEqual(first?.originalContents);
+    });
+  });
+
+  describe('clearFileState() without a commit', () => {
+    it('re-resolves the original from the disk on the next write', async () => {
+      const memFs = create(createMemFs<MemFsEditorFile>());
+
+      const file = path.join(output, 'skipped.txt');
+      fs.writeFileSync(file, 'disk');
+      memFs.write(file, 'generated');
+      const storeFile = memFs.store.get(file);
+
+      // A consumer skips the staged change without persisting it.
+      clearFileState(storeFile);
+      memFs.write(file, 'generated2');
+
+      // The unwritten in-memory contents are not captured as the original.
+      const change = await getChange(storeFile);
+      expect(change).toMatchObject({
+        state: 'modified',
+        changed: true,
+        originalContents: Buffer.from('disk'),
+      });
+
+      // Writing the disk contents back is a no-op.
+      memFs.write(file, 'disk');
+      const next = await getChange(storeFile);
+      expect(next).toMatchObject({ state: 'modified', changed: false });
+    });
+
+    it('re-resolves from the committed baseline on the next cycle', async () => {
+      const memFs = create(createMemFs<MemFsEditorFile>());
+
+      const file = path.join(output, 'cycle.txt');
+      fs.writeFileSync(file, 'base');
+      memFs.write(file, 'v1');
+      await memFs.commit();
+      // The disk now holds `v1`.
+      memFs.write(file, 'v2');
+      const storeFile = memFs.store.get(file);
+
+      clearFileState(storeFile);
+      memFs.write(file, 'v3');
+
+      const change = await getChange(storeFile);
+      expect(change).toMatchObject({
+        state: 'modified',
+        changed: true,
+        originalContents: Buffer.from('v1'),
+      });
+    });
+
+    it('re-resolves from the disk when another copy cleared the state', async () => {
+      const memFs = create(createMemFs<MemFsEditorFile>());
+
+      const file = path.join(output, 'external-clear.txt');
+      fs.writeFileSync(file, 'disk');
+      memFs.write(file, 'pending');
+      const storeFile = memFs.store.get(file);
+
+      // The write is cleared without our tracking seeing it, as another
+      // mem-fs-editor copy (or a raw consumer) would.
+      storeFile.stateCleared = 'modified';
+      delete storeFile.state;
+      memFs.write(file, 'later');
+
+      const change = await getChange(storeFile);
+      expect(change).toMatchObject({
+        state: 'modified',
+        changed: true,
+        originalContents: Buffer.from('disk'),
+      });
+    });
+  });
+
+  describe('originalPath staleness', () => {
+    it('re-resolves the original when a transform renamed the file', async () => {
+      const memFs = create(createMemFs<MemFsEditorFile>());
+
+      // A fragment path that does not exist on the disk.
+      const fragment = path.join(output, 'fragment');
+      memFs.write(fragment, 'contents');
+      const storeFile = memFs.store.get(fragment);
+
+      const first = await getChange(storeFile);
+      expect(first).toMatchObject({ state: 'added', originalContents: null });
+      expect(storeFile.originalPath).toBe(fragment);
+
+      // A transform renames the file onto an existing path: the original
+      // recorded for the fragment is stale.
+      const existing = path.join(output, 'existing.txt');
+      fs.writeFileSync(existing, 'existing disk');
+      storeFile.path = existing;
+
+      const second = await getChange(storeFile);
+      expect(second).toMatchObject({ state: 'modified', changed: true });
+      expect([second?.originalContents?.toString(), storeFile.originalPath]).toEqual([
+        'existing disk',
+        existing,
+      ]);
+    });
+
+    it('re-resolves when the file is renamed while the disk read is in flight', async () => {
+      const memFs = create(createMemFs<MemFsEditorFile>());
+
+      const oldPath = path.join(output, 'old-name.txt');
+      const newPath = path.join(output, 'new-name.txt');
+      fs.writeFileSync(oldPath, 'old disk');
+      fs.writeFileSync(newPath, 'new disk');
+      memFs.write(oldPath, 'pending');
+      const storeFile = memFs.store.get(oldPath);
+
+      // Hold the old path's read open until the rename has happened.
+      let releaseOldRead!: () => void;
+      const oldReadGate = new Promise<void>((resolve) => {
+        releaseOldRead = resolve;
+      });
+      let oldReadStarted!: () => void;
+      const oldReadStartedPromise = new Promise<void>((resolve) => {
+        oldReadStarted = resolve;
+      });
+      const { readFile } = fs.promises;
+      vi.spyOn(fs.promises, 'readFile').mockImplementation((...args) => {
+        if (args[0] === oldPath) {
+          oldReadStarted();
+          return oldReadGate.then(() => readFile(...args));
+        }
+
+        return readFile(...args);
+      });
+
+      const firstPending = getChange(storeFile);
+      // The old path's read is now in flight.
+      await oldReadStartedPromise;
+      storeFile.path = newPath;
+      const secondPending = getChange(storeFile);
+      releaseOldRead();
+
+      const [first, second] = await Promise.all([firstPending, secondPending]);
+
+      // Both calls resolve for the new path: the old path's data is never
+      // memoized onto the renamed file.
+      expect([
+        first?.originalContents?.toString(),
+        second?.originalContents?.toString(),
+      ]).toEqual(['new disk', 'new disk']);
+      expect(storeFile.originalPath).toBe(newPath);
+    });
+  });
+
+  describe('standalone markCommitted()', () => {
+    it('adopts a file created directly on disk outside the store', async () => {
+      const memFs = create(createMemFs<MemFsEditorFile>());
+
+      const file = path.join(output, 'adopted.txt');
+      // Created directly on disk: nothing was ever staged for it.
+      fs.writeFileSync(file, 'external');
+      const storeFile = memFs.store.get(file);
+
+      markCommitted(storeFile);
+
+      expect([storeFile.committed, storeFile.stateCleared, storeFile.state]).toEqual([
+        true,
+        'modified',
+        undefined,
+      ]);
+      await expect(getChange(storeFile)).resolves.toBeUndefined();
+      expect(memFs.dump(output)).toMatchObject({
+        'adopted.txt': { contents: 'external', stateCleared: 'modified' },
+      });
+    });
+
+    it('captures the adopted disk contents from memory on the next write', async () => {
+      const memFs = create(createMemFs<MemFsEditorFile>());
+
+      const file = path.join(output, 'adopted-write.txt');
+      fs.writeFileSync(file, 'external');
+      const storeFile = memFs.store.get(file);
+      markCommitted(storeFile);
+
+      let asyncReads = 0;
+      const { readFile } = fs.promises;
+      vi.spyOn(fs.promises, 'readFile').mockImplementation((...args) => {
+        asyncReads += 1;
+        return readFile(...args);
+      });
+
+      memFs.write(file, 'updated');
+      const change = await getChange(storeFile);
+
+      // The committed in-memory contents match the disk, so the original is
+      // captured without touching the disk.
+      expect(change).toMatchObject({
+        state: 'modified',
+        changed: true,
+        originalContents: Buffer.from('external'),
+      });
+      expect(asyncReads).toBe(0);
+    });
+  });
+
+  describe('pipeline edge cases', () => {
+    it('sees the contents a transform mutated before calling getChange()', async () => {
+      const memFs = create(createMemFs<MemFsEditorFile>());
+
+      const file = path.join(output, 'mutated-in-transform.txt');
+      fs.writeFileSync(file, 'on disk');
+      memFs.write(file, 'original pending');
+
+      let observed: string | undefined;
+      await memFs.commit(
+        Duplex.from(async function* mutate(source: AsyncIterable<MemFsEditorFile>) {
+          for await (const streamed of source) {
+            if (streamed.path === file) {
+              streamed.contents = Buffer.from('mutated in transform');
+              const change = await getChange(streamed);
+              observed = `${change?.contents?.toString() ?? ''}:${String(change?.changed)}`;
+            }
+
+            yield streamed;
+          }
+        }),
+      );
+
+      expect(observed).toBe('mutated in transform:true');
+      // The mutated contents are what commit() persisted.
+      expect(fs.readFileSync(file, 'utf8')).toBe('mutated in transform');
+    });
+
+    it('reports a loaded file deleted after it disappeared from the disk with its in-memory original', async () => {
+      const memFs = create(createMemFs<MemFsEditorFile>());
+
+      const file = path.join(output, 'deleted-after-load.txt');
+      fs.writeFileSync(file, 'in memory original');
+      memFs.read(file);
+      // Gone from the disk before the delete is staged.
+      fs.rmSync(file);
+      memFs.delete(file);
+
+      const change = await getChange(memFs.store.get(file));
+
+      expect(change).toMatchObject({
+        state: 'deleted',
+        contents: null,
+        changed: true,
+        originalContents: Buffer.from('in memory original'),
+      });
+    });
+
+    it('resolves undefined for a glob deletion of an in-memory-only directory', async () => {
+      const memFs = create(createMemFs<MemFsEditorFile>());
+
+      // A directory that never existed on the disk.
+      const directory = path.join(output, 'virtual');
+      const first = path.join(directory, 'a.txt');
+      const second = path.join(directory, 'b.txt');
+      memFs.write(first, 'a');
+      memFs.write(second, 'b');
+      memFs.delete(directory);
+
+      // Both files are gone from the disk: nothing to delete.
+      await expect(getChange(memFs.store.get(first))).resolves.toBeUndefined();
+      await expect(getChange(memFs.store.get(second))).resolves.toBeUndefined();
+      expect([
+        memFs.store.get(first).state,
+        memFs.store.get(second).state,
+        memFs.store.get(first).contents,
+      ]).toEqual(['deleted', 'deleted', null]);
+    });
   });
 });

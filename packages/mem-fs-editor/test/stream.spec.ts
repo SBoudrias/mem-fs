@@ -707,6 +707,47 @@ describe('#stream()', () => {
         expect(change.contents?.toString()).toBe('pending again');
       }
     });
+
+    it('refuses to act on a change whose file was written again during the loop', async () => {
+      const memFs = create(createMemFs<MemFsEditorFile>());
+
+      const file = path.join(output, 'written-during-loop.txt');
+      fs.writeFileSync(file, 'on disk');
+      memFs.write(file, 'first');
+
+      let committed: boolean | undefined;
+      let discarded: boolean | undefined;
+      for await (const change of memFs.stream()) {
+        // A consumer stages a new value for the same path mid-loop (e.g. an
+        // interactive edit): the yielded change is stale from here on.
+        memFs.write(file, 'second');
+        committed = change.markCommitted();
+        discarded = change.discard();
+        // The snapshot still holds the first write; the store holds the
+        // second, so both calls above are no-ops.
+        expect([
+          String(change.contents),
+          memFs.store.get(file).contents?.toString(),
+        ]).toEqual(['first', 'second']);
+      }
+
+      // Both stale calls are no-ops, so the newer write is neither lost nor
+      // half-applied.
+      const storeFile = memFs.store.get(file);
+      expect([committed, discarded]).toEqual([false, false]);
+      expect([storeFile.state, storeFile.contents?.toString()]).toEqual([
+        'modified',
+        'second',
+      ]);
+      expect([storeFile.committed, storeFile.stateCleared]).toEqual([
+        undefined,
+        undefined,
+      ]);
+
+      // The newer write is still pending, and committing it persists 'second'.
+      await memFs.commit();
+      expect(fs.readFileSync(file, 'utf8')).toBe('second');
+    });
   });
 
   describe('skip-unchanged-files usage', () => {

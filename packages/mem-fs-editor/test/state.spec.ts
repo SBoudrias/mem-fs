@@ -9,6 +9,7 @@ import {
   isFilePending,
   isFileStateDeleted,
   isFileStateModified,
+  markCommitted,
   resetFile,
   resetFileCommitStates,
   resetFileState,
@@ -84,6 +85,7 @@ describe('state', () => {
     file.committed = true;
     file.originalContents = Buffer.from('orig');
     file.originalStat = { mode: 0o644 };
+    file.originalPath = '/orig';
 
     resetFile(file);
 
@@ -94,7 +96,16 @@ describe('state', () => {
       file.committed,
       file.originalContents,
       file.originalStat,
-    ]).toEqual([undefined, undefined, undefined, undefined, undefined, undefined]);
+      file.originalPath,
+    ]).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ]);
   });
 
   it('clearFileState()', () => {
@@ -102,6 +113,7 @@ describe('state', () => {
     file.isNew = true;
     file.originalContents = Buffer.from('orig');
     file.originalStat = { mode: 0o644 };
+    file.originalPath = '/orig';
 
     clearFileState(file);
 
@@ -111,7 +123,67 @@ describe('state', () => {
       undefined,
     ]);
     expect(hasClearedState(file)).toBe(true);
-    expect([file.originalContents, file.originalStat]).toEqual([undefined, undefined]);
+    expect([file.originalContents, file.originalStat, file.originalPath]).toEqual([
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
+
+  describe('markCommitted()', () => {
+    it('marks a modified file as committed and clears its pending state', () => {
+      file.state = 'modified';
+      file.isNew = true;
+      file.originalContents = Buffer.from('orig');
+      file.originalStat = { mode: 0o644 };
+      file.originalPath = '/orig';
+
+      markCommitted(file);
+
+      expect([
+        file.committed,
+        file.stateCleared,
+        file.state,
+        file.isNew,
+        file.originalContents,
+        file.originalStat,
+        file.originalPath,
+      ]).toEqual([
+        true,
+        'modified',
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+      ]);
+    });
+
+    it('marks a deleted file as committed, preserving the deleted state', () => {
+      file.state = 'deleted';
+
+      markCommitted(file);
+
+      expect([file.committed, file.stateCleared, file.state]).toEqual([
+        true,
+        'deleted',
+        undefined,
+      ]);
+    });
+
+    it('marks a file with no pending state as committed, defaulting to modified', () => {
+      expect(file.state).toBeUndefined();
+
+      markCommitted(file);
+
+      // No pending state to clear: the state is staged and cleared as
+      // 'modified' so `dump()` and friends still report a committed change.
+      expect([file.committed, file.stateCleared, file.state]).toEqual([
+        true,
+        'modified',
+        undefined,
+      ]);
+    });
   });
 
   describe('isFileNew()', () => {
