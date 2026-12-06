@@ -27,4 +27,4 @@ fs.extendJSON('tsconfig.json', { compilerOptions: { strict: true } });
 
 - `jsonc`: `{ parse, stringify }` adapter object for `create(store, { json: jsonc })`.
 - `parse(text)`: parses JSONC (comments and trailing commas allowed; strips a leading BOM) and throws on syntax errors.
-- `stringify(value, context)`: diffs `value` against `context.original` and patches `context.originalText` in place. Falls back to `JSON.stringify` for new, empty, or unparseable files.
+- `stringify(value, context)`: parses `context.originalText`, diffs `value` against it, and patches in place. Falls back to `JSON.stringify` for new, empty, or unparseable files.

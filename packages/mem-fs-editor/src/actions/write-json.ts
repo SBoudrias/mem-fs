@@ -1,5 +1,5 @@
 import type { MemFsEditor } from '../index.ts';
-import { getFileText, tryParseOriginal, type JSONReplacer } from '../json.ts';
+import { getFileText, type JSONReplacer } from '../json.ts';
 import type { WriteOptions } from './write.ts';
 
 export default function writeJSON(
@@ -12,14 +12,10 @@ export default function writeJSON(
     options?: WriteOptions,
   ]
 ): string {
-  const originalText = getFileText(this.store, filepath);
-
   return this.write(
     filepath,
     this.json.stringify(contents, {
-      filepath,
-      originalText,
-      original: tryParseOriginal(this.json.parse, originalText),
+      originalText: getFileText(this.store, filepath),
       replacer,
       space,
     }),

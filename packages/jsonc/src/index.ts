@@ -90,19 +90,22 @@ export function parse(text: string): unknown {
 
 /**
  * Patch-aware JSONC serializer for `mem-fs-editor`.
- * When `context.originalText` and `context.original` are available, patches
- * only changed keys in place so comments, key order, formatting, and any
- * leading BOM are preserved. Falls back to `JSON.stringify` for new, empty,
- * or unparseable files.
+ * When `context.originalText` is parseable JSONC, patches only changed keys
+ * in place so comments, key order, formatting, and any leading BOM are
+ * preserved. Falls back to `JSON.stringify` for new, empty, or unparseable
+ * files.
  */
 export function stringify(value: unknown, context: JSONStringifyContext): string {
-  const { originalText, original, replacer, space } = context;
+  const { originalText, replacer, space } = context;
 
-  if (
-    originalText === undefined ||
-    originalText.trim() === '' ||
-    original === undefined
-  ) {
+  if (originalText === undefined || originalText.trim() === '') {
+    return serialize(value, replacer, space);
+  }
+
+  let original: unknown;
+  try {
+    original = parse(originalText);
+  } catch {
     return serialize(value, replacer, space);
   }
 

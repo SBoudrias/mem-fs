@@ -251,10 +251,8 @@ fs.extendJSON('tsconfig.json', { compilerOptions: { strict: true } });
 
 `context` passed to `stringify`:
 
-- `filepath`: path of the file being written.
 - `originalText`: current file text (pending in-memory changes included), `''` if empty, `undefined` if missing or deleted.
-- `original`: `originalText` parsed with `json.parse`, or `undefined` if missing, empty, or unparseable.
-- `replacer`, `space`: forwarded from `writeJSON()` / `extendJSON()`.
+- `replacer`, `space`: forwarded from `writeJSON()` / `extendJSON()` for the serializer to honor.
 
 ### Contract
 
@@ -262,4 +260,3 @@ fs.extendJSON('tsconfig.json', { compilerOptions: { strict: true } });
 - `parse` must throw on invalid input so `readJSON()` fails with the file path instead of returning a partial value.
 - `originalText` is passed verbatim, including any leading BOM.
 - Missing and pending-deleted files pass `originalText: undefined`; an existing empty file passes `originalText: ''`.
-- On `writeJSON()`, if the existing file cannot be parsed, `original` is `undefined` and the write proceeds so `stringify` can rewrite from scratch.

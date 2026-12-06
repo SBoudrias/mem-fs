@@ -194,17 +194,8 @@ describe('@mem-fs/jsonc', () => {
 
   it('exports parse and stringify directly', () => {
     expect(parse('{ /* ok */ "a": 1, }')).toEqual({ a: 1 });
-    expect(
-      stringify(
-        { a: 2 },
-        {
-          filepath: tsconfigPath,
-          originalText: '{ /* ok */ "a": 1 }',
-          original: { a: 1 },
-          replacer: undefined,
-          space: undefined,
-        },
-      ),
-    ).toBe('{ /* ok */ "a": 2 }');
+    expect(stringify({ a: 2 }, { originalText: '{ /* ok */ "a": 1 }' })).toBe(
+      '{ /* ok */ "a": 2 }',
+    );
   });
 });

@@ -74,7 +74,7 @@ describe('custom json hooks', () => {
     );
   });
 
-  it('writeJSON() passes full context to stringify and writes its output verbatim', () => {
+  it('writeJSON() passes context to stringify and writes its output verbatim', () => {
     const stringify = vi.fn<JSONOptions['stringify']>(() => 'custom-output');
     const editor = createCustomEditor({ stringify });
     editor.write(filePath, '{"a": 1}\n');
@@ -84,9 +84,7 @@ describe('custom json hooks', () => {
     expect(stringify).toHaveBeenCalledWith(
       { a: 2 },
       {
-        filepath: filePath,
         originalText: '{"a": 1}\n',
-        original: { a: 1 },
         replacer: ['a'],
         space: 4,
       },
@@ -101,14 +99,14 @@ describe('custom json hooks', () => {
     editor.writeJSON(filePath, { fresh: true });
     expect(stringify).toHaveBeenLastCalledWith(
       { fresh: true },
-      expect.objectContaining({ originalText: undefined, original: undefined }),
+      expect.objectContaining({ originalText: undefined }),
     );
 
     editor.delete(filePath);
     editor.writeJSON(filePath, { recreated: true });
     expect(stringify).toHaveBeenLastCalledWith(
       { recreated: true },
-      expect.objectContaining({ originalText: undefined, original: undefined }),
+      expect.objectContaining({ originalText: undefined }),
     );
   });
 
@@ -121,22 +119,8 @@ describe('custom json hooks', () => {
 
     expect(stringify).toHaveBeenCalledWith(
       { a: 1 },
-      expect.objectContaining({ originalText: '', original: undefined }),
+      expect.objectContaining({ originalText: '' }),
     );
-  });
-
-  it('writeJSON() passes original: undefined when originalText fails to parse', () => {
-    const stringify = vi.fn<JSONOptions['stringify']>(fakeStringify);
-    const editor = createCustomEditor({ stringify });
-    editor.write(filePath, '{ invalid');
-
-    editor.writeJSON(filePath, { a: 2 });
-
-    expect(stringify).toHaveBeenCalledWith(
-      { a: 2 },
-      expect.objectContaining({ originalText: '{ invalid', original: undefined }),
-    );
-    expect(editor.read(filePath)).toBe(`${JSON.stringify({ a: 2 }, null, 2)}\n`);
   });
 
   it('passes originalText verbatim including a leading BOM', () => {
@@ -150,12 +134,12 @@ describe('custom json hooks', () => {
 
     expect(stringify).toHaveBeenCalledWith(
       { a: 1, b: 2 },
-      expect.objectContaining({ originalText: '\uFEFF{"a": 1}\n', original: { a: 1 } }),
+      expect.objectContaining({ originalText: '\uFEFF{"a": 1}\n' }),
     );
     expect(editor.read(filePath).startsWith('\uFEFF')).toBe(true);
   });
 
-  it('extendJSON() delegates to writeJSON() and forwards originalText and original', () => {
+  it('extendJSON() delegates to writeJSON() and forwards originalText', () => {
     const stringify = vi.fn<JSONOptions['stringify']>(fakeStringify);
     const editor = createCustomEditor({ stringify });
     const writeJSONSpy = vi.spyOn(editor, 'writeJSON');
@@ -166,11 +150,11 @@ describe('custom json hooks', () => {
     expect(writeJSONSpy).toHaveBeenCalledOnce();
     expect(stringify).toHaveBeenCalledWith(
       { a: 1, b: 2 },
-      expect.objectContaining({ originalText: '{"a": 1}\n', original: { a: 1 } }),
+      expect.objectContaining({ originalText: '{"a": 1}\n' }),
     );
   });
 
-  it('extendJSON() passes undefined original and originalText for a missing file', () => {
+  it('extendJSON() passes undefined originalText for a missing file without calling parse', () => {
     const parse = vi.fn<JSONOptions['parse']>(fakeParse);
     const stringify = vi.fn<JSONOptions['stringify']>(fakeStringify);
     const editor = create(createMemFs<MemFsEditorFile>(), {
@@ -182,7 +166,7 @@ describe('custom json hooks', () => {
     expect(parse).not.toHaveBeenCalled();
     expect(stringify).toHaveBeenCalledWith(
       { fresh: true },
-      expect.objectContaining({ originalText: undefined, original: undefined }),
+      expect.objectContaining({ originalText: undefined }),
     );
     expect(editor.read(filePath)).toBe(`${JSON.stringify({ fresh: true }, null, 2)}\n`);
   });
