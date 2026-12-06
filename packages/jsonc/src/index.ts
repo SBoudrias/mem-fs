@@ -7,14 +7,7 @@ import {
   type JSONPath,
   type ParseError,
 } from 'jsonc-parser';
-import type { Store } from 'mem-fs';
-import {
-  create,
-  type JSONOptions,
-  type JSONStringifyContext,
-  type MemFsEditor,
-  type MemFsEditorFile,
-} from 'mem-fs-editor';
+import type { JSONOptions, JSONStringifyContext } from 'mem-fs-editor';
 
 const DEFAULT_INDENTATION = 2;
 
@@ -130,12 +123,3 @@ export const jsonc: JSONOptions = {
   parse,
   stringify,
 };
-
-/**
- * Convenience wrapper around `mem-fs-editor` `create(store, { json: jsonc })`.
- */
-export function createJsoncEditor<T extends MemFsEditorFile>(
-  store: Store<T>,
-): MemFsEditor<T> {
-  return create(store, { json: jsonc });
-}

@@ -1,5 +1,5 @@
 {
-  "name": "mem-fs-jsonc",
+  "name": "@mem-fs/jsonc",
   "version": "0.1.0",
   "description": "Comment-preserving JSONC adapter for mem-fs-editor",
   "license": "MIT",
@@ -41,7 +41,6 @@
   },
   "peerDependencies": {
     "@types/node": ">=20",
-    "mem-fs": ">=4.0.0",
     "mem-fs-editor": ">=12.2.0"
   },
   "peerDependenciesMeta": {

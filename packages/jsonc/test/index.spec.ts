@@ -7,7 +7,7 @@ import {
   type MemFsEditor,
   type MemFsEditorFile,
 } from 'mem-fs-editor';
-import { createJsoncEditor, jsonc, parse, stringify } from '../src/index.ts';
+import { jsonc, parse, stringify } from '../src/index.ts';
 
 const tsconfigPath = path.join(os.tmpdir(), 'mem-fs-jsonc', 'tsconfig.json');
 
@@ -21,20 +21,11 @@ const tsconfigJSONC = `{
 }
 `;
 
-describe('mem-fs-jsonc', () => {
+describe('@mem-fs/jsonc', () => {
   let fs: MemFsEditor;
 
   beforeEach(() => {
-    fs = createJsoncEditor(createMemFs<MemFsEditorFile>());
-  });
-
-  it('works with create(store, { json: jsonc })', () => {
-    const editor = createEditor(createMemFs<MemFsEditorFile>(), { json: jsonc });
-    editor.write(tsconfigPath, tsconfigJSONC);
-    editor.extendJSON(tsconfigPath, { compilerOptions: { strict: true } });
-
-    expect(editor.read(tsconfigPath)).toContain('// compiler options');
-    expect(editor.read(tsconfigPath)).toContain('"strict": true');
+    fs = createEditor(createMemFs<MemFsEditorFile>(), { json: jsonc });
   });
 
   it('reads commented JSONC and trailing commas', () => {

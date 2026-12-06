@@ -227,12 +227,12 @@ Provide a `filter` function or a pattern to focus on specific files.
 
 ## Custom JSON handling (JSONC)
 
-Files like `tsconfig.json` allow comments and trailing commas, which `JSON.parse` cannot read and `JSON.stringify` strips. For JSONC support out of the box, use [`mem-fs-jsonc`](../mem-fs-jsonc/README.md):
+Files like `tsconfig.json` allow comments and trailing commas, which `JSON.parse` cannot read and `JSON.stringify` strips. For JSONC support out of the box, use [`@mem-fs/jsonc`](../jsonc/README.md):
 
 ```js
 import { create as createStore } from 'mem-fs';
 import { create as createEditor } from 'mem-fs-editor';
-import { jsonc } from 'mem-fs-jsonc';
+import { jsonc } from '@mem-fs/jsonc';
 
 const fs = createEditor(createStore(), { json: jsonc });
 
