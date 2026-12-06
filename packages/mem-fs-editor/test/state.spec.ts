@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-deprecated -- intentionally testing the deprecated mem-fs-editor/state re-export shim */
 import { describe, it, expect } from 'vitest';
 import {
   clearFileState as memFsClearFileState,

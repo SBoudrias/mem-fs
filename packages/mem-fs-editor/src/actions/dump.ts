@@ -1,7 +1,7 @@
 import path from 'node:path';
 import picomatch from 'picomatch';
 
-import { hasClearedState, hasState } from '../state.ts';
+import { hasClearedState, hasState } from 'mem-fs/state';
 import type { MemFsEditor, MemFsEditorFile } from '../index.ts';
 import { normalizePath } from '../util.ts';
 
