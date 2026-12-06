@@ -65,10 +65,7 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
         );
       }
 
-      this.json = {
-        parse: options.json.parse,
-        stringify: options.json.stringify,
-      };
+      this.json = options.json;
     }
   }
 }
