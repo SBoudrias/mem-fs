@@ -1,7 +1,7 @@
 import type { MemFsEditor } from '../index.ts';
 
 function read(this: MemFsEditor, filepath: string, options?: never): string;
-function read<const DefaultType extends string | null>(
+function read<const DefaultType extends string | null | undefined>(
   this: MemFsEditor,
   filepath: string,
   options: { raw?: false; defaults: DefaultType },
@@ -11,7 +11,7 @@ function read(
   filepath: string,
   options: { raw: true; defaults?: never },
 ): Buffer;
-function read<const DefaultType extends Buffer | null>(
+function read<const DefaultType extends Buffer | null | undefined>(
   this: MemFsEditor,
   filepath: string,
   options: { raw: true; defaults: DefaultType },
@@ -19,14 +19,14 @@ function read<const DefaultType extends Buffer | null>(
 function read(
   this: MemFsEditor,
   filepath: string,
-  options?: { raw?: boolean; defaults?: string | Buffer | null },
-): Buffer | string | null {
+  options?: { raw?: boolean; defaults?: string | Buffer | null | undefined },
+): Buffer | string | null | undefined {
   const resolvedOptions = options ?? { raw: false };
   const file = this.store.get(filepath);
 
   if (file.contents === null) {
     if ('defaults' in resolvedOptions) {
-      return resolvedOptions.defaults ?? null;
+      return resolvedOptions.defaults;
     }
 
     throw new Error(`${filepath} doesn't exist`);
