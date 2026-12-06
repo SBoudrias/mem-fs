@@ -15,6 +15,7 @@
   "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
+    "./state": "./src/state.ts",
     "./package.json": "./package.json"
   },
   "publishConfig": {
@@ -24,6 +25,10 @@
       ".": {
         "types": "./dist/index.d.ts",
         "default": "./dist/index.js"
+      },
+      "./state": {
+        "types": "./dist/state.d.ts",
+        "default": "./dist/state.js"
       },
       "./package.json": "./package.json"
     },

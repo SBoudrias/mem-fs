@@ -1,9 +1,26 @@
-import { describe, beforeEach, it, expect } from 'vitest';
-import { type MemFsEditorFile } from '../src/index.ts';
-import { getFixture } from './fixtures.ts';
+/* oxlint-disable typescript/no-deprecated -- intentionally testing the deprecated mem-fs-editor/state re-export shim */
+import { describe, it, expect } from 'vitest';
+import {
+  clearFileState as memFsClearFileState,
+  hasClearedState as memFsHasClearedState,
+  hasState as memFsHasState,
+  isFileCommitted as memFsIsFileCommitted,
+  isFileNew as memFsIsFileNew,
+  isFilePending as memFsIsFilePending,
+  isFileStateDeleted as memFsIsFileStateDeleted,
+  isFileStateModified as memFsIsFileStateModified,
+  resetFile as memFsResetFile,
+  resetFileCommitStates as memFsResetFileCommitStates,
+  resetFileState as memFsResetFileState,
+  setCommittedFile as memFsSetCommittedFile,
+  setDeletedFileState as memFsSetDeletedFileState,
+  setFileState as memFsSetFileState,
+  setModifiedFileState as memFsSetModifiedFileState,
+} from 'mem-fs/state';
 import {
   clearFileState,
   hasClearedState,
+  hasState,
   isFileCommitted,
   isFileNew,
   isFilePending,
@@ -17,140 +34,53 @@ import {
   setFileState,
   setModifiedFileState,
 } from '../src/state.ts';
+import type { MemFsEditorFile } from '../src/index.ts';
 
-describe('state', () => {
-  let file: MemFsEditorFile;
-  beforeEach(() => {
-    file = { path: '', contents: null };
+describe('state re-export shim', () => {
+  it('re-exports every state helper from mem-fs/state identically', () => {
+    expect({
+      clearFileState,
+      hasClearedState,
+      hasState,
+      isFileCommitted,
+      isFileNew,
+      isFilePending,
+      isFileStateDeleted,
+      isFileStateModified,
+      resetFile,
+      resetFileCommitStates,
+      resetFileState,
+      setCommittedFile,
+      setDeletedFileState,
+      setFileState,
+      setModifiedFileState,
+    }).toStrictEqual({
+      clearFileState: memFsClearFileState,
+      hasClearedState: memFsHasClearedState,
+      hasState: memFsHasState,
+      isFileCommitted: memFsIsFileCommitted,
+      isFileNew: memFsIsFileNew,
+      isFilePending: memFsIsFilePending,
+      isFileStateDeleted: memFsIsFileStateDeleted,
+      isFileStateModified: memFsIsFileStateModified,
+      resetFile: memFsResetFile,
+      resetFileCommitStates: memFsResetFileCommitStates,
+      resetFileState: memFsResetFileState,
+      setCommittedFile: memFsSetCommittedFile,
+      setDeletedFileState: memFsSetDeletedFileState,
+      setFileState: memFsSetFileState,
+      setModifiedFileState: memFsSetModifiedFileState,
+    });
   });
 
-  it('setFileState()', () => {
-    setFileState(file, 'modified');
-    expect(file.state).toBe('modified');
-
-    setFileState(file, undefined);
-    expect(file.state).toBeUndefined();
-    expect('state' in file).toBe(false);
-  });
-
-  it('setModifiedFileState()/isFileStateModified()', () => {
-    expect(file.state).toBeUndefined();
-    expect(isFileStateModified(file)).toBe(false);
+  it('works with MemFsEditorFile', () => {
+    const file: MemFsEditorFile = { path: 'foo', contents: null };
 
     setModifiedFileState(file);
-
-    expect(file.state).toBe('modified');
-    expect(isFileStateModified(file)).toBe(true);
-  });
-
-  it('setDeletedFileState()/isFileStateDeleted()', () => {
-    expect(file.state).toBeUndefined();
-    expect(isFileStateDeleted(file)).toBe(false);
-
-    setDeletedFileState(file);
-
-    expect(file.state).toBe('deleted');
-    expect(isFileStateDeleted(file)).toBe(true);
-  });
-
-  it('setCommittedFile()/fileStateIsCommitted()', () => {
-    expect(file.committed).toBeUndefined();
-    expect(isFileCommitted(file)).toBe(false);
-
-    setCommittedFile(file);
-
-    expect(file.committed).toBe(true);
-    expect(isFileCommitted(file)).toBe(true);
-  });
-
-  it('resetFileState()', () => {
-    file.state = 'modified';
-    file.isNew = true;
-
-    resetFileState(file);
-
-    expect(file.state).toBeUndefined();
-    expect(file.isNew).toBe(true);
-  });
-
-  it('resetFileCommitStates()', () => {
-    file.state = 'modified';
-    file.isNew = true;
-    file.stateCleared = 'deleted';
-    file.committed = true;
-
-    resetFileCommitStates(file);
-
-    expect(file.state).toBe('modified');
-    expect(file.isNew).toBe(true);
-    expect(file.stateCleared).toBeUndefined();
-    expect(file.committed).toBeUndefined();
-  });
-
-  it('resetFile()', () => {
-    file.state = 'modified';
-    file.isNew = true;
-    file.stateCleared = 'deleted';
-    file.committed = true;
-
-    resetFile(file);
-
-    expect(file.state).toBeUndefined();
-    expect(file.isNew).toBeUndefined();
-    expect(file.stateCleared).toBeUndefined();
-    expect(file.committed).toBeUndefined();
-  });
-
-  it('clearFileState()', () => {
-    file.state = 'modified';
-    file.isNew = true;
+    expect(isFilePending(file)).toBe(true);
 
     clearFileState(file);
-
-    expect(file.state).toBeUndefined();
-    expect(file.stateCleared).toBe('modified');
-    expect(file.isNew).toBeUndefined();
     expect(hasClearedState(file)).toBe(true);
-  });
-
-  describe('isFileNew()', () => {
-    it('with new file', () => {
-      expect(file.isNew).toBeUndefined();
-      file.path = 'foo';
-
-      expect(isFileNew(file)).toBe(true);
-      expect(file.isNew).toBe(true);
-    });
-
-    it('with existing file', () => {
-      expect(file.isNew).toBeUndefined();
-      file.path = getFixture('file-a.txt');
-
-      expect(isFileNew(file)).toBe(false);
-      expect(file.isNew).toBe(false);
-    });
-  });
-
-  describe('isFilePending()', () => {
-    it('unkown state', () => {
-      expect(isFilePending(file)).toBe(false);
-    });
-
-    it('modified state', () => {
-      setModifiedFileState(file);
-      expect(isFilePending(file)).toBe(true);
-    });
-
-    it('delete state and new file', () => {
-      file.path = 'foo';
-      setDeletedFileState(file);
-      expect(isFilePending(file)).toBe(false);
-    });
-
-    it('delete state and existing file', () => {
-      file.path = getFixture('file-a.txt');
-      setDeletedFileState(file);
-      expect(isFilePending(file)).toBe(true);
-    });
+    expect(isFilePending(file)).toBe(false);
   });
 });

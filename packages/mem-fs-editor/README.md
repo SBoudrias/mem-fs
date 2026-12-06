@@ -255,3 +255,7 @@ To plug in a different parser, pass `{ json: { parse, stringify } }` to `create(
 
 - `parse(text)`: returns the parsed value and throws on invalid input.
 - `stringify(value, { originalText, replacer, space })`: returns the text to write as-is. `originalText` is the current file text (or `undefined` for a new file), and `replacer` / `space` come from `writeJSON()` and `extendJSON()`.
+
+## File state
+
+File-state helpers (`isFilePending`, `setModifiedFileState`, `clearFileState`, etc.) live in [`mem-fs/state`](../mem-fs/README.md#file-state-mem-fsstate). The `mem-fs-editor/state` subpath is deprecated and re-exports them from `mem-fs/state` for backwards compatibility — import directly from `mem-fs/state` instead.

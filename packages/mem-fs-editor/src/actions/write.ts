@@ -1,7 +1,7 @@
 import assert from 'node:assert';
 import path from 'node:path';
 import type fs from 'node:fs';
-import { isFileStateModified, setModifiedFileState } from '../state.ts';
+import { isFileStateModified, setModifiedFileState } from 'mem-fs/state';
 import File from 'vinyl';
 import type { MemFsEditor, MemFsEditorFile } from '../index.ts';
 import type { Store } from 'mem-fs';
