@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import createDebug from 'debug';
 import { isDynamicPattern } from 'tinyglobby';
-import { assertNoStoreMatchOptions, type GlobOptions } from './glob.ts';
+import { assertValidGlobOptions, type GlobOptions } from './glob.ts';
 import normalize from 'normalize-path';
 import File from 'vinyl';
 import { writeInternal } from './write.ts';
@@ -133,7 +133,7 @@ export function copy<const TransformData = unknown, const TransformOptions = unk
   to: string,
   options: CopyOptions<TransformData, TransformOptions> = {},
 ): void {
-  assertNoStoreMatchOptions(options);
+  assertValidGlobOptions(options);
   const { fromBasePath = getCommonPath(from), noGlob = false } = options;
   const hasGlobOptions = Boolean(options.globOptions);
   assert.ok(

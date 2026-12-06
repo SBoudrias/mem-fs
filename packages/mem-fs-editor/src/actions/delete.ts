@@ -8,15 +8,20 @@ import type { GlobOptions } from './glob.ts';
 export default function deleteAction(
   this: MemFsEditor,
   paths: string | string[],
-  options?: {
-    /** Glob options, see `glob`. */
-    globOptions?: GlobOptions['globOptions'];
-  },
+  options: GlobOptions = {},
 ): void {
-  const pathsArray = Array.isArray(paths) ? paths : [paths];
-  const resolvedPaths = globify(pathsArray.map((filePath) => path.resolve(filePath)));
+  const fromBasePath = path.resolve(options.fromBasePath ?? process.cwd());
+  const resolvedPaths = [paths].flat().flatMap((filePath) => {
+    const negated = filePath.startsWith('!');
+    const positive = negated ? filePath.slice(1) : filePath;
+    const patterns = globify([path.resolve(fromBasePath, positive)]);
+    return negated ? patterns.map((pattern) => `!${pattern}`) : patterns;
+  });
 
-  for (const file of this.glob(resolvedPaths, { globOptions: options?.globOptions })) {
+  for (const file of this.glob(resolvedPaths, {
+    fromBasePath,
+    globOptions: options.globOptions,
+  })) {
     const storeFile = this.store.get(file);
     setDeletedFileState(storeFile);
     storeFile.contents = null;

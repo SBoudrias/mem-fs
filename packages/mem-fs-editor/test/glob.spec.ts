@@ -86,13 +86,11 @@ describe.each(['glob', 'globAsync'] as const)('#%s()', (method) => {
     ).resolves.toEqual([]);
   });
 
-  it('resolves the disk and the store patterns from fromBasePath, ignoring globOptions.cwd', async () => {
-    const storeOnly = path.resolve('/store-only');
-    memFs.write(path.join(storeOnly, 'file.txt'), 'file');
+  it('throws on the removed globOptions.cwd', async () => {
     // `cwd` is no longer typed, as JavaScript callers could still pass it.
     const globOptions = { cwd: fromBasePath, dot: false };
-    await expect(run('*.txt', { fromBasePath: storeOnly, globOptions })).resolves.toEqual(
-      [path.join(storeOnly, 'file.txt')],
+    await expect(run('*.txt', { fromBasePath, globOptions })).rejects.toThrow(
+      '`globOptions.cwd` was removed, pass `fromBasePath` instead',
     );
   });
 

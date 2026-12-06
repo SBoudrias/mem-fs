@@ -49,12 +49,19 @@ const toStoreMatchOptions = ({
 });
 
 /**
- * Throw on the removed `storeMatchOptions`, which JavaScript callers could still pass and see ignored.
+ * Throw on the removed `storeMatchOptions` and `globOptions.cwd`, which JavaScript callers could still pass and see
+ * ignored.
  */
-export const assertNoStoreMatchOptions = (options: object): void => {
+export const assertValidGlobOptions = (options: {
+  globOptions?: GlobOptions['globOptions'];
+}): void => {
   assert.ok(
     !('storeMatchOptions' in options),
     '`storeMatchOptions` was removed, pass the matching options in `globOptions`',
+  );
+  assert.ok(
+    options.globOptions == null || !('cwd' in options.globOptions),
+    '`globOptions.cwd` was removed, pass `fromBasePath` instead',
   );
 };
 
@@ -65,7 +72,7 @@ type ResolvedGlob = {
 };
 
 const resolveGlob = (patterns: string | string[], options: GlobOptions): ResolvedGlob => {
-  assertNoStoreMatchOptions(options);
+  assertValidGlobOptions(options);
   const fromBasePath = path.resolve(options.fromBasePath ?? process.cwd());
   const patternList = [patterns].flat();
   const diskGlobOptions = {

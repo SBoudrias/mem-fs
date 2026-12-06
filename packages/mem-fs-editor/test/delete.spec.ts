@@ -68,4 +68,42 @@ describe('#delete()', () => {
     expect(file.contents).toBeNull();
     expect(file.state).toBe('deleted');
   });
+
+  it('excludes files matching negated relative patterns', () => {
+    memFs.write('foo/a.txt', 'a');
+    memFs.write('foo/keep/b.txt', 'b');
+    memFs.delete(['foo/**', '!foo/keep/**']);
+
+    expect(memFs.exists('foo/a.txt')).toBe(false);
+    expect(memFs.exists('foo/keep/b.txt')).toBe(true);
+  });
+
+  it('excludes files and directories on disk matching negated patterns', () => {
+    const fileA = getFixture('file-a.txt');
+    const fileTpl = getFixture('file-tpl.txt');
+    const nestedFile = getFixture('nested/file.txt');
+    memFs.delete([getFixture('**'), `!${fileA}`, `!${getFixture('nested')}`]);
+
+    expect(memFs.exists(fileA)).toBe(true);
+    expect(memFs.exists(nestedFile)).toBe(true);
+    expect(memFs.exists(fileTpl)).toBe(false);
+  });
+
+  it('resolves patterns relative to fromBasePath', () => {
+    const fromBasePath = getFixture();
+    memFs.write(path.join(fromBasePath, 'file-tpl-new.txt'), 'new');
+    memFs.delete(['file-tpl*.txt', '!file-tpl.txt'], { fromBasePath });
+
+    expect(memFs.exists(getFixture('file-tpl.txt'))).toBe(true);
+    expect(memFs.exists(getFixture('file-tpl-include.txt'))).toBe(false);
+    expect(memFs.exists(getFixture('file-tpl-new.txt'))).toBe(false);
+  });
+
+  it('throws on the removed globOptions.cwd', () => {
+    // `cwd` is no longer typed, as JavaScript callers could still pass it.
+    const globOptions = { cwd: getFixture(), dot: false };
+    expect(() => {
+      memFs.delete('*.txt', { globOptions });
+    }).toThrow('`globOptions.cwd` was removed, pass `fromBasePath` instead');
+  });
 });

@@ -80,7 +80,7 @@ Optionally take the same JSON formatting arguments than `#writeJSON()`.
 
 Delete a file or a directory.
 
-`filePath` can also be a `glob`. If `filePath` is glob, you can optionally pass in an `options.globOptions` object to change its pattern matching behavior, as in [`#glob`](#globpatterns-options).
+`filePath` can also be a `glob` (or an array of globs, including negated `!` patterns). You can optionally pass `options.fromBasePath` and `options.globOptions`, as in [`#glob`](#globpatterns-options).
 
 ### `#copy(from, to, [options])`
 

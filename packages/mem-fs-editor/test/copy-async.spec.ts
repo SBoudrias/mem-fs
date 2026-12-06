@@ -114,6 +114,16 @@ describe.each(['copy', 'copyAsync'] as const)('#%s()', (method) => {
     );
   });
 
+  it('throws on the removed globOptions.cwd', async () => {
+    // `cwd` is no longer typed, as JavaScript callers could still pass it.
+    const globOptions = { cwd: getFixture(), dot: false };
+    await expect(
+      Promise.resolve().then(() =>
+        memFs[method](getFixture('file-a.txt'), '/new/path/', { globOptions }),
+      ),
+    ).rejects.toThrow('`globOptions.cwd` was removed, pass `fromBasePath` instead');
+  });
+
   describe('using append option', () => {
     it('should append file to file already loaded', async () => {
       const filepath = getFixture('file-a.txt');
