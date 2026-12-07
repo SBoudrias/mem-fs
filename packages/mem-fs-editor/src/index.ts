@@ -8,7 +8,6 @@ import writeJSON from './actions/write-json.ts';
 import extendJSON from './actions/extend-json.ts';
 import append from './actions/append.ts';
 import appendTpl from './actions/append-tpl.ts';
-import deleteAction from './actions/delete.ts';
 import { copy } from './actions/copy.ts';
 import { copyTpl } from './actions/copy-tpl.ts';
 import { copyAsync } from './actions/copy-async.ts';
@@ -17,6 +16,7 @@ import move from './actions/move.ts';
 import commit from './actions/commit.ts';
 import { globFiles, globFilesAsync, type GlobOptions } from './glob.ts';
 import { dumpFiles, type MemFsEditorFileDump } from './dump.ts';
+import { deleteFiles } from './delete.ts';
 import { DEFAULT_JSON, type JSONOptions } from './json.ts';
 
 export type { PipelineOptions, FileTransform } from 'mem-fs';
@@ -89,6 +89,13 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
   ): Record<string, MemFsEditorFileDump> {
     return dumpFiles(this, cwd, filter);
   }
+
+  /**
+   * Delete the files matching the paths or glob patterns, on disk and in the store.
+   */
+  delete(paths: string | string[], options: GlobOptions = {}): void {
+    deleteFiles(this, paths, options);
+  }
 }
 
 export interface MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFile> {
@@ -101,7 +108,6 @@ export interface MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEdit
   extendJSON: typeof extendJSON;
   append: typeof append;
   appendTpl: typeof appendTpl;
-  delete: typeof deleteAction;
   copy: typeof copy;
   copyTpl: typeof copyTpl;
   copyAsync: typeof copyAsync;
@@ -119,7 +125,6 @@ MemFsEditor.prototype.writeJSON = writeJSON;
 MemFsEditor.prototype.extendJSON = extendJSON;
 MemFsEditor.prototype.append = append;
 MemFsEditor.prototype.appendTpl = appendTpl;
-MemFsEditor.prototype.delete = deleteAction;
 MemFsEditor.prototype.copy = copy;
 MemFsEditor.prototype.copyTpl = copyTpl;
 MemFsEditor.prototype.copyAsync = copyAsync;
