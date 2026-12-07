@@ -1,9 +1,9 @@
 import type { Store } from 'mem-fs';
 import type { StatefulFile } from 'mem-fs/state';
 import type Vinyl from 'vinyl';
+import extend from 'deep-extend';
 import read from './actions/read.ts';
 import write, { type WriteOptions } from './actions/write.ts';
-import extendJSON from './actions/extend-json.ts';
 import append from './actions/append.ts';
 import appendTpl from './actions/append-tpl.ts';
 import deleteAction from './actions/delete.ts';
@@ -125,6 +125,21 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
       options,
     );
   }
+
+  extendJSON(
+    ...[filepath, contents, replacer, space, options]: [
+      filepath: string,
+      contents: Record<string, unknown>,
+      replacer?: JSONReplacer,
+      space?: string | number,
+      options?: WriteOptions,
+    ]
+  ): void {
+    const originalContent = this.readJSON(filepath, {});
+    const newContent = extend({}, originalContent, contents);
+
+    this.writeJSON(filepath, newContent, replacer, space, options);
+  }
 }
 
 export interface MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFile> {
@@ -132,7 +147,6 @@ export interface MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEdit
   // Referencing the function type, not the deprecated overload.
   // oxlint-disable-next-line typescript/no-deprecated
   write: typeof write;
-  extendJSON: typeof extendJSON;
   append: typeof append;
   appendTpl: typeof appendTpl;
   delete: typeof deleteAction;
@@ -149,7 +163,6 @@ MemFsEditor.prototype.read = read;
 // Referencing the function, not the deprecated overload.
 // oxlint-disable-next-line typescript/no-deprecated
 MemFsEditor.prototype.write = write;
-MemFsEditor.prototype.extendJSON = extendJSON;
 MemFsEditor.prototype.append = append;
 MemFsEditor.prototype.appendTpl = appendTpl;
 MemFsEditor.prototype.delete = deleteAction;
