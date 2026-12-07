@@ -2,7 +2,6 @@ import type { Store } from 'mem-fs';
 import type { StatefulFile } from 'mem-fs/state';
 import type Vinyl from 'vinyl';
 import read from './actions/read.ts';
-import readJSON from './actions/read-json.ts';
 import write from './actions/write.ts';
 import writeJSON from './actions/write-json.ts';
 import extendJSON from './actions/extend-json.ts';
@@ -79,11 +78,33 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
   globAsync(patterns: string | string[], options: GlobOptions = {}): Promise<string[]> {
     return globFilesAsync(this, patterns, options);
   }
+
+  readJSON(filepath: string, defaults?: undefined): object | undefined;
+  readJSON<T>(filepath: string, defaults: T): object | T;
+  readJSON(filepath: string, defaults?: unknown): unknown {
+    if (this.exists(filepath)) {
+      // `read` is a prototype action typed against the default `MemFsEditor`
+      // (`this: MemFsEditor`), which the generic class cannot satisfy, and TS2352 forces
+      // the assertion through `unknown`.
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+      const editor = this as unknown as MemFsEditor;
+      const content = editor.read(filepath);
+      try {
+        return this.json.parse(content);
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        throw new Error(`Could not parse JSON in file: ${filepath}. Detail: ${detail}`, {
+          cause: error,
+        });
+      }
+    } else {
+      return defaults;
+    }
+  }
 }
 
 export interface MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFile> {
   read: typeof read;
-  readJSON: typeof readJSON;
   // Referencing the function type, not the deprecated overload.
   // oxlint-disable-next-line typescript/no-deprecated
   write: typeof write;
@@ -102,7 +123,6 @@ export interface MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEdit
 }
 
 MemFsEditor.prototype.read = read;
-MemFsEditor.prototype.readJSON = readJSON;
 // Referencing the function, not the deprecated overload.
 // oxlint-disable-next-line typescript/no-deprecated
 MemFsEditor.prototype.write = write;
