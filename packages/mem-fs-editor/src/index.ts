@@ -1,11 +1,11 @@
 import type { Store } from 'mem-fs';
 import type { StatefulFile } from 'mem-fs/state';
+import { EOL } from 'node:os';
 import type Vinyl from 'vinyl';
 import readJSON from './actions/read-json.ts';
 import write from './actions/write.ts';
 import writeJSON from './actions/write-json.ts';
 import extendJSON from './actions/extend-json.ts';
-import append from './actions/append.ts';
 import appendTpl from './actions/append-tpl.ts';
 import deleteAction from './actions/delete.ts';
 import { copy } from './actions/copy.ts';
@@ -107,6 +107,44 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
     const raw = resolvedOptions.raw ?? false;
     return raw ? file.contents : file.contents.toString();
   }
+
+  append(
+    to: string,
+    contents: string | Buffer,
+    options?: {
+      create?: boolean;
+      trimEnd?: boolean;
+      separator?: string;
+      metadata?: Record<string, unknown>;
+    },
+  ): void {
+    const opts = {
+      create: false,
+      trimEnd: true,
+      separator: EOL,
+      ...options,
+    };
+
+    if (!this.exists(to) && !opts.create) {
+      throw new Error(`${to} doesn't exist`);
+    }
+
+    let currentContent = this.read(to, { defaults: '' });
+    if (currentContent && opts.trimEnd) {
+      currentContent = currentContent.trimEnd();
+    }
+
+    const newContent = currentContent
+      ? currentContent + opts.separator + contents.toString()
+      : contents;
+
+    // `write` is a prototype action typed against the default `MemFsEditor`
+    // (`this: MemFsEditor`), which the generic class cannot satisfy, and TS2352 forces
+    // the assertion through `unknown`.
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const editor = this as unknown as MemFsEditor;
+    editor.write(to, newContent, opts.metadata ? { metadata: opts.metadata } : undefined);
+  }
 }
 
 export interface MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFile> {
@@ -116,7 +154,6 @@ export interface MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEdit
   write: typeof write;
   writeJSON: typeof writeJSON;
   extendJSON: typeof extendJSON;
-  append: typeof append;
   appendTpl: typeof appendTpl;
   delete: typeof deleteAction;
   copy: typeof copy;
@@ -134,7 +171,6 @@ MemFsEditor.prototype.readJSON = readJSON;
 MemFsEditor.prototype.write = write;
 MemFsEditor.prototype.writeJSON = writeJSON;
 MemFsEditor.prototype.extendJSON = extendJSON;
-MemFsEditor.prototype.append = append;
 MemFsEditor.prototype.appendTpl = appendTpl;
 MemFsEditor.prototype.delete = deleteAction;
 MemFsEditor.prototype.copy = copy;
