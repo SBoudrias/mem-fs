@@ -1,17 +1,17 @@
-import type { MemFsEditor, VinylMemFsEditorFile } from '../index.ts';
+import type { MemFsEditor } from '../index.ts';
 
 export default function readJSON(
-  this: MemFsEditor<VinylMemFsEditorFile, never>,
+  this: MemFsEditor,
   filepath: string,
   defaults?: undefined,
 ): object | undefined;
 export default function readJSON<T>(
-  this: MemFsEditor<VinylMemFsEditorFile, never>,
+  this: MemFsEditor,
   filepath: string,
   defaults: T,
 ): object | T;
 export default function readJSON(
-  this: MemFsEditor<VinylMemFsEditorFile, never>,
+  this: MemFsEditor,
   filepath: string,
   defaults?: unknown,
 ): unknown {

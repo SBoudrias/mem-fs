@@ -1,6 +1,8 @@
-import type { MemFsEditor, VinylMemFsEditorFile } from '../index.ts';
+import type { MemFsEditor } from '../index.ts';
 import {
   requireTemplate,
+  toFileTransformResult,
+  toTemplateFile,
   type DefaultTemplateOptions,
   type TemplateData,
 } from '../template.ts';
@@ -15,25 +17,15 @@ export type CopyTplOptions<TemplateTransformOptions = DefaultTemplateOptions> =
     transformOptions?: TemplateTransformOptions;
   };
 
-type CopyTplParameters<TemplateTransformOptions = DefaultTemplateOptions> = [
+export function copyTpl<TemplateTransformOptions = DefaultTemplateOptions>(
+  editor: MemFsEditor,
   from: string | string[],
   to: string,
-  data?: TemplateData,
+  data: TemplateData = {},
   options?: CopyTplOptions<TemplateTransformOptions>,
   compatOptions?: CopyTplCompatOptions,
-];
-
-export function copyTpl<TemplateTransformOptions = DefaultTemplateOptions>(
-  this: MemFsEditor<VinylMemFsEditorFile, TemplateTransformOptions>,
-  ...[
-    from,
-    to,
-    data = {},
-    options,
-    compatOptions,
-  ]: CopyTplParameters<TemplateTransformOptions>
 ): void {
-  const template = requireTemplate(this.template.render, 'copyTpl');
+  const template = requireTemplate(editor.template.render, 'copyTpl');
   let resolvedOptions = options;
   /* v8 ignore next -- @preserve */
   if (compatOptions) {
@@ -48,9 +40,13 @@ export function copyTpl<TemplateTransformOptions = DefaultTemplateOptions>(
     };
   }
 
-  this.copy<TemplateData, TemplateTransformOptions>(from, to, {
+  editor.copy<TemplateData, TemplateTransformOptions>(from, to, {
     ...resolvedOptions,
     transformData: data,
-    fileTransform: (file) => template({ ...file, to }),
+    fileTransform: (file) =>
+      toFileTransformResult(
+        file.destinationPath,
+        template(toTemplateFile(file, to), file.data, file.options),
+      ),
   });
 }

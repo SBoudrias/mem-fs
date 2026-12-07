@@ -9,7 +9,7 @@ import File from 'vinyl';
 
 import { assertValidGlobOptions, type GlobOptions } from '../glob.ts';
 
-import type { MemFsEditor, VinylMemFsEditorFile } from '../index.ts';
+import type { MemFsEditor } from '../index.ts';
 import {
   resolveFromPaths,
   getCommonPath,
@@ -88,7 +88,7 @@ async function copySingleAsync<
   const TransformData = unknown,
   const TransformOptions = unknown,
 >(
-  editor: MemFsEditor<VinylMemFsEditorFile, never>,
+  editor: MemFsEditor,
   from: string,
   to: string,
   options: CopySingleAsyncOptions<TransformData, TransformOptions> = {},
@@ -143,7 +143,7 @@ export async function copyAsync<
   const TransformData = unknown,
   const TransformOptions = unknown,
 >(
-  this: MemFsEditor<VinylMemFsEditorFile, never>,
+  this: MemFsEditor,
   from: string | string[],
   to: string,
   options: CopyAsyncOptions<TransformData, TransformOptions> = {},

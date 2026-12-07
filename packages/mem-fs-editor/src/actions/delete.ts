@@ -1,12 +1,12 @@
 import path from 'node:path';
 
-import type { MemFsEditor, VinylMemFsEditorFile } from '../index.ts';
+import type { MemFsEditor } from '../index.ts';
 import { setDeletedFileState } from 'mem-fs/state';
 import { globify } from '../util.ts';
 import type { GlobOptions } from '../glob.ts';
 
 export default function deleteAction(
-  this: MemFsEditor<VinylMemFsEditorFile, never>,
+  this: MemFsEditor,
   paths: string | string[],
   options: GlobOptions = {},
 ): void {

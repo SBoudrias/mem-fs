@@ -28,7 +28,7 @@ import { globFiles, globFilesAsync, type GlobOptions } from './glob.ts';
 import { DEFAULT_JSON, type JSONOptions } from './json.ts';
 import {
   resolveTemplate,
-  type DefaultTemplateOptions,
+  type ExtractTemplateOptions,
   type ResolvedTemplate,
   type Template,
   type TemplateData,
@@ -51,26 +51,20 @@ export interface VinylMemFsEditorFile
 
 // Declaration merging: the interface below adds methods to the class.
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging
-export class MemFsEditor<
-  EditorFile extends MemFsEditorFile = VinylMemFsEditorFile,
-  TemplateTransformOptions = DefaultTemplateOptions,
-> {
+export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFile> {
   store: Store<EditorFile>;
   readonly json: JSONOptions;
   /**
    * Template renderer(s) used by `copyTpl()`, `copyTplAsync()` and
    * `appendTpl()`, set at construction time via `create(store, { template })`.
    */
-  readonly template: ResolvedTemplate<TemplateTransformOptions>;
+  readonly template: ResolvedTemplate<never>;
 
   constructor(
     store: Store<EditorFile>,
     options: {
       json?: JSONOptions;
-      template?:
-        | Template<TemplateTransformOptions>
-        | TemplateOptions<TemplateTransformOptions>
-        | undefined;
+      template?: Template<never> | TemplateOptions<never> | undefined;
     } = {},
   ) {
     this.store = store;
@@ -106,12 +100,41 @@ export class MemFsEditor<
   globAsync(patterns: string | string[], options: GlobOptions = {}): Promise<string[]> {
     return globFilesAsync(this, patterns, options);
   }
+
+  appendTpl(
+    this: MemFsEditor,
+    to: string,
+    contents: string | Buffer,
+    data?: TemplateData,
+    options?: AppendTplOptions<ExtractTemplateOptions<this['template']>>,
+  ): void {
+    appendTpl(this, to, contents, data, options);
+  }
+
+  copyTpl(
+    this: MemFsEditor,
+    from: string | string[],
+    to: string,
+    data?: TemplateData,
+    options?: CopyTplOptions<ExtractTemplateOptions<this['template']>>,
+    compatOptions?: CopyTplCompatOptions,
+  ): void {
+    copyTpl(this, from, to, data, options, compatOptions);
+  }
+
+  copyTplAsync(
+    this: MemFsEditor,
+    from: string | string[],
+    to: string,
+    data?: TemplateData,
+    options?: CopyTplAsyncOptions<ExtractTemplateOptions<this['template']>>,
+    compatOptions?: CopyTplAsyncCompatOptions,
+  ): Promise<void> {
+    return copyTplAsync(this, from, to, data, options, compatOptions);
+  }
 }
 
-export interface MemFsEditor<
-  EditorFile extends MemFsEditorFile = VinylMemFsEditorFile,
-  TemplateTransformOptions = DefaultTemplateOptions,
-> {
+export interface MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFile> {
   read: typeof read;
   readJSON: typeof readJSON;
   exists: typeof exists;
@@ -121,29 +144,9 @@ export interface MemFsEditor<
   writeJSON: typeof writeJSON;
   extendJSON: typeof extendJSON;
   append: typeof append;
-  appendTpl: (
-    to: string,
-    contents: string | Buffer,
-    data?: TemplateData,
-    options?: AppendTplOptions<TemplateTransformOptions>,
-  ) => void;
   delete: typeof deleteAction;
   copy: typeof copy;
-  copyTpl: (
-    from: string | string[],
-    to: string,
-    data?: TemplateData,
-    options?: CopyTplOptions<TemplateTransformOptions>,
-    compatOptions?: CopyTplCompatOptions,
-  ) => void;
   copyAsync: typeof copyAsync;
-  copyTplAsync: (
-    from: string | string[],
-    to: string,
-    data?: TemplateData,
-    options?: CopyTplAsyncOptions<TemplateTransformOptions>,
-    compatOptions?: CopyTplAsyncCompatOptions,
-  ) => Promise<void>;
   move: typeof move;
   commit: typeof commit<EditorFile>;
   dump: typeof dump<EditorFile>;
@@ -158,12 +161,9 @@ MemFsEditor.prototype.write = write;
 MemFsEditor.prototype.writeJSON = writeJSON;
 MemFsEditor.prototype.extendJSON = extendJSON;
 MemFsEditor.prototype.append = append;
-MemFsEditor.prototype.appendTpl = appendTpl;
 MemFsEditor.prototype.delete = deleteAction;
 MemFsEditor.prototype.copy = copy;
-MemFsEditor.prototype.copyTpl = copyTpl;
 MemFsEditor.prototype.copyAsync = copyAsync;
-MemFsEditor.prototype.copyTplAsync = copyTplAsync;
 MemFsEditor.prototype.move = move;
 MemFsEditor.prototype.commit = commit;
 MemFsEditor.prototype.dump = dump;
@@ -181,19 +181,13 @@ export function create<T extends MemFsEditorFile, TemplateTransformOptions = unk
       | TemplateOptions<TemplateTransformOptions>
       | undefined;
   },
-): MemFsEditor<T, TemplateTransformOptions>;
-export function create<
-  T extends MemFsEditorFile,
-  TemplateTransformOptions = DefaultTemplateOptions,
->(
+): MemFsEditor<T> & { readonly template: ResolvedTemplate<TemplateTransformOptions> };
+export function create<T extends MemFsEditorFile>(
   store: Store<T>,
   options?: {
     json?: JSONOptions;
-    template?:
-      | Template<TemplateTransformOptions>
-      | TemplateOptions<TemplateTransformOptions>
-      | undefined;
+    template?: Template<never> | TemplateOptions<never> | undefined;
   },
-): MemFsEditor<T, TemplateTransformOptions> {
-  return new MemFsEditor<T, TemplateTransformOptions>(store, options);
+): MemFsEditor<T> {
+  return new MemFsEditor<T>(store, options);
 }

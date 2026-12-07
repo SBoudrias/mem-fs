@@ -25,25 +25,25 @@ await fs.commit();
 - a single sync renderer function (`create(store, { template: render })`), used by `copyTpl()`, `appendTpl()`, and `copyTplAsync()`; or
 - `{ render, renderAsync }`, where `render` handles `copyTpl()` and `appendTpl()` (and serves as a fallback for `copyTplAsync()`), and `renderAsync` handles `copyTplAsync()` and may return a promise.
 
-Each renderer receives `{ sourcePath, destinationPath, to, contents, data, options }` and returns `{ path, contents }`:
+Each renderer has the signature `(file, data?, options?) => { contents, path? }` where `file` is `{ sourcePath, destinationPath, to, contents }`:
 
-- `sourcePath`: source template path for `copyTpl()` / `copyTplAsync()`, or `undefined` for inline templates from `appendTpl()`.
-- `destinationPath`: resolved destination path before rendering.
-- `to`: destination argument passed to the method (so a renderer can preserve an extension when `to` ends with it).
-- `contents`: template `Buffer`. Every copied file is passed, binary files included; the renderer decides which ones to skip.
+- `file.sourcePath`: source template path for `copyTpl()` / `copyTplAsync()`, or `undefined` for inline templates from `appendTpl()`.
+- `file.destinationPath`: resolved destination path before rendering.
+- `file.to`: destination argument passed to the method (so a renderer can preserve an extension when `to` ends with it).
+- `file.contents`: template `Buffer`. Every copied file is passed, binary files included; the renderer decides which ones to skip.
 - `data`: template context.
 - `options`: caller's `options.transformOptions`.
 
-`appendTpl()` uses only the returned `contents` and always appends to `to`.
+`path` is optional in the return value and defaults to `file.destinationPath`. `appendTpl()` uses only the returned `contents` and always appends to `to`.
 
-See [`@mem-fs/ejs`](../ejs/README.md) for a ready-to-use EJS adapter and a complete reference guide to writing your own adapter:
+See [`@mem-fs/ejs`](../ejs/README.md) for a ready-to-use EJS adapter factory (`ejs(options)`) and a complete reference guide to writing your own adapter:
 
 ```js
 import { create as createStore } from 'mem-fs';
 import { create as createEditor } from 'mem-fs-editor';
 import { ejs } from '@mem-fs/ejs';
 
-const fs = createEditor(createStore(), { template: ejs });
+const fs = createEditor(createStore(), { template: ejs({ delimiter: '?' }) });
 ```
 
 ### `#read(filepath, [options])`

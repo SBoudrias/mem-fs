@@ -1,97 +1,108 @@
 import ejsEngine from 'ejs';
 import { isBinaryFileSync } from 'isbinaryfile';
 
-// Structural types matching mem-fs-editor's template contract so @mem-fs/ejs
-// stays self-contained and has no runtime dependency on mem-fs-editor.
+// Structural types matching mem-fs-editor's template/render format contract so
+// @mem-fs/ejs stays self-contained with no runtime dependency on mem-fs-editor.
 // oxlint-disable-next-line typescript/no-explicit-any
 type TemplateData = Record<string, any>;
 
-type TemplateFile = {
+type RenderFile = {
   sourcePath?: string;
   destinationPath: string;
   to: string;
   contents: Buffer;
-  data?: TemplateData;
-  options?: ejsEngine.Options;
 };
 
-type TemplateResult = {
-  path: string;
+type RenderResult = {
+  path?: string;
   contents: string | Buffer;
+};
+
+type EjsAdapter = {
+  render: (
+    file: RenderFile,
+    data?: TemplateData,
+    options?: ejsEngine.Options,
+  ) => RenderResult;
+  renderAsync: (
+    file: RenderFile,
+    data?: TemplateData,
+    options?: ejsEngine.Options,
+  ) => Promise<RenderResult>;
 };
 
 function stripEjsSuffix(renderedPath: string, to: string): string {
   return to.endsWith('.ejs') ? renderedPath : renderedPath.replace(/\.ejs$/v, '');
 }
 
-function shouldSkipBinary(file: TemplateFile): boolean {
+function shouldSkipBinary(file: RenderFile): boolean {
   return file.sourcePath !== undefined && isBinaryFileSync(file.contents);
 }
 
-function contentOptions(file: TemplateFile): ejsEngine.Options {
-  return {
+/**
+ * Create an EJS template adapter for `create(store, { template: ejs() })`
+ * (and compatible with `RenderFormat`: `{ render, renderAsync }` taking
+ * `(file, data?, options?)` and returning `{ contents, path? }`).
+ *
+ * `defaultOptions` apply to every render and can be overridden per call.
+ */
+export function ejs(defaultOptions: ejsEngine.Options = {}): EjsAdapter {
+  const resolveOptions = (
+    file: RenderFile,
+    options?: ejsEngine.Options,
+  ): ejsEngine.Options => ({
     filename: file.sourcePath ?? file.destinationPath,
-    ...file.options,
+    ...defaultOptions,
+    ...options,
+  });
+
+  return {
+    render(file, data, options) {
+      const merged = resolveOptions(file, options);
+      if (merged.async === true) {
+        throw new Error('Async EJS rendering is not supported');
+      }
+
+      const outputPath =
+        file.sourcePath === undefined
+          ? file.destinationPath
+          : stripEjsSuffix(
+              ejsEngine.render(file.destinationPath, data, {
+                ...merged,
+                cache: false,
+                async: false,
+              }),
+              file.to,
+            );
+
+      const outputContents = shouldSkipBinary(file)
+        ? file.contents
+        : ejsEngine.render(file.contents.toString(), data, {
+            ...merged,
+            async: false,
+          });
+
+      return { path: outputPath, contents: outputContents };
+    },
+
+    async renderAsync(file, data, options) {
+      const merged = resolveOptions(file, options);
+      const outputPath =
+        file.sourcePath === undefined
+          ? file.destinationPath
+          : stripEjsSuffix(
+              await ejsEngine.render(file.destinationPath, data, {
+                ...merged,
+                cache: false,
+              }),
+              file.to,
+            );
+
+      const outputContents = shouldSkipBinary(file)
+        ? file.contents
+        : await ejsEngine.render(file.contents.toString(), data, merged);
+
+      return { path: outputPath, contents: outputContents };
+    },
   };
 }
-
-/**
- * Synchronously render a file path and contents with EJS.
- * Used by `copyTpl()`, `appendTpl()`, and as a fallback by `copyTplAsync()`.
- */
-export function render(file: TemplateFile): TemplateResult {
-  const pathOptions: ejsEngine.Options = { ...file.options };
-  if (pathOptions.async === true) {
-    throw new Error('Async EJS rendering is not supported');
-  }
-
-  const outputPath =
-    file.sourcePath === undefined
-      ? file.destinationPath
-      : stripEjsSuffix(
-          ejsEngine.render(file.destinationPath, file.data, {
-            ...pathOptions,
-            cache: false,
-            async: false,
-          }),
-          file.to,
-        );
-
-  const outputContents = shouldSkipBinary(file)
-    ? file.contents
-    : ejsEngine.render(file.contents.toString(), file.data, {
-        ...contentOptions(file),
-        async: false,
-      });
-
-  return { path: outputPath, contents: outputContents };
-}
-
-/**
- * Asynchronously render a file path and contents with EJS.
- * Supports `{ transformOptions: { async: true } }` in `copyTplAsync()`.
- */
-export async function renderAsync(file: TemplateFile): Promise<TemplateResult> {
-  const pathOptions: ejsEngine.Options = { ...file.options, cache: false };
-  const outputPath =
-    file.sourcePath === undefined
-      ? file.destinationPath
-      : stripEjsSuffix(
-          await ejsEngine.render(file.destinationPath, file.data, pathOptions),
-          file.to,
-        );
-
-  const outputContents = shouldSkipBinary(file)
-    ? file.contents
-    : await ejsEngine.render(file.contents.toString(), file.data, contentOptions(file));
-
-  return { path: outputPath, contents: outputContents };
-}
-
-/**
- * Ready-to-use `template` option for `create(store, { template: ejs })`.
- */
-export const ejs = {
-  render,
-  renderAsync,
-};

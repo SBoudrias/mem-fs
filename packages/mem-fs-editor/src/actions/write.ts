@@ -3,7 +3,7 @@ import path from 'node:path';
 import type fs from 'node:fs';
 import { isFileStateModified, setModifiedFileState } from 'mem-fs/state';
 import File from 'vinyl';
-import type { MemFsEditor, MemFsEditorFile, VinylMemFsEditorFile } from '../index.ts';
+import type { MemFsEditor, MemFsEditorFile } from '../index.ts';
 import type { Store } from 'mem-fs';
 
 type CompareFile = { contents: null | Buffer; stat?: { mode?: number } | null };
@@ -68,19 +68,19 @@ function resolveWriteOptions(options?: fs.Stats | WriteOptions): WriteOptions {
  * @deprecated Pass a `WriteOptions` object instead: `write(filepath, contents, { stat })`.
  */
 export default function write(
-  this: MemFsEditor<VinylMemFsEditorFile, never>,
+  this: MemFsEditor,
   filepath: string,
   contents: string | Buffer,
   stat: fs.Stats,
 ): string;
 export default function write(
-  this: MemFsEditor<VinylMemFsEditorFile, never>,
+  this: MemFsEditor,
   filepath: string,
   contents: string | Buffer,
   options?: WriteOptions,
 ): string;
 export default function write(
-  this: MemFsEditor<VinylMemFsEditorFile, never>,
+  this: MemFsEditor,
   filepath: string,
   contents: string | Buffer,
   options?: fs.Stats | WriteOptions,

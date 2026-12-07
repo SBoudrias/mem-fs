@@ -1,5 +1,5 @@
 import path from 'node:path';
-import type { MemFsEditor, VinylMemFsEditorFile } from '../index.ts';
+import type { MemFsEditor } from '../index.ts';
 import {
   requireTemplate,
   type DefaultTemplateOptions,
@@ -12,26 +12,24 @@ export type AppendTplOptions<TemplateTransformOptions = DefaultTemplateOptions> 
   };
 
 export default function appendTpl<TemplateTransformOptions = DefaultTemplateOptions>(
-  this: MemFsEditor<VinylMemFsEditorFile, TemplateTransformOptions>,
-  ...[to, contents, data, options]: [
-    to: string,
-    contents: string | Buffer,
-    data?: TemplateData,
-    options?: AppendTplOptions<TemplateTransformOptions>,
-  ]
+  editor: MemFsEditor,
+  to: string,
+  contents: string | Buffer,
+  data?: TemplateData,
+  options?: AppendTplOptions<TemplateTransformOptions>,
 ): void {
-  const template = requireTemplate(this.template.render, 'appendTpl');
+  const template = requireTemplate(editor.template.render, 'appendTpl');
   const filepath = path.resolve(to);
   // Inline template: no source file, and the file appended to is `to`.
-  const { contents: rendered } = template({
-    destinationPath: filepath,
-    to,
-    contents: Buffer.from(contents),
-    ...(data !== undefined && { data }),
-    ...(options?.transformOptions !== undefined && {
-      options: options.transformOptions,
-    }),
-  });
+  const { contents: rendered } = template(
+    {
+      destinationPath: filepath,
+      to,
+      contents: Buffer.from(contents),
+    },
+    data,
+    options?.transformOptions,
+  );
 
-  this.append(to, rendered, options);
+  editor.append(to, rendered, options);
 }

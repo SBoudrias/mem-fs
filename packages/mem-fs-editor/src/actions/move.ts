@@ -1,7 +1,7 @@
-import type { MemFsEditor, VinylMemFsEditorFile } from '../index.ts';
+import type { MemFsEditor } from '../index.ts';
 
 export default function move(
-  this: MemFsEditor<VinylMemFsEditorFile, never>,
+  this: MemFsEditor,
   from: string,
   to: string,
   options?: Parameters<MemFsEditor['copy']>[2],

@@ -15,29 +15,23 @@ import { getFixture } from './fixtures.ts';
 
 type CustomOptions = { noEscape?: boolean; strictMode?: boolean };
 
-const customRender: Template<CustomOptions> = ({
-  destinationPath,
-  contents,
-  options,
-}) => ({
-  path: destinationPath,
+const customRender: Template<CustomOptions> = ({ contents }, _data, options) => ({
   contents:
     options?.strictMode === true
       ? contents.toString().toUpperCase()
       : contents.toString(),
 });
 
-const customRenderAsync: AsyncTemplate<CustomOptions> = async (file) => {
+const customRenderAsync: AsyncTemplate<CustomOptions> = async (file, data, options) => {
   await Promise.resolve();
-  return customRender(file);
+  return customRender(file, data, options);
 };
 
-const upperCaseTemplate: Template = ({ destinationPath, contents }) => ({
-  path: destinationPath,
+const upperCaseTemplate: Template = ({ contents }) => ({
   contents: contents.toString().toUpperCase(),
 });
 
-const bracketTemplate: Template = ({ destinationPath, contents, data }) => ({
+const bracketTemplate: Template = ({ destinationPath, contents }, data) => ({
   path: destinationPath.replace(/\.tpl$/v, ''),
   contents: contents.toString().replaceAll('{{name}}', String(data?.['name'] ?? '')),
 });
@@ -68,7 +62,16 @@ describe('template renderers', () => {
     );
   });
 
-  it('copyTpl() renders with a custom template renderer', () => {
+  it('supports configuring @mem-fs/ejs factory with custom default options', () => {
+    const memFs = create(createMemFs<MemFsEditorFile>(), {
+      template: ejsAdapter({ delimiter: '?' }),
+    });
+    const filepath = getFixture('file-tpl-custom-delimiter.txt');
+    memFs.copyTpl(filepath, '/out/custom.txt', { name: 'factory' });
+    expect(memFs.read('/out/custom.txt')).toBe(`factory${os.EOL}`);
+  });
+
+  it('copyTpl() renders with a custom template renderer and defaults path to destinationPath', () => {
     const template = vi.fn<Template>(upperCaseTemplate);
     const memFs = create(createMemFs<MemFsEditorFile>(), { template });
     const filepath = getFixture('file-a.txt');
@@ -81,21 +84,23 @@ describe('template renderers', () => {
     );
 
     expect(memFs.read(to)).toBe(memFs.read(filepath).toUpperCase());
-    expect(template).toHaveBeenCalledWith<[TemplateFile]>({
-      sourcePath: path.resolve(filepath),
-      destinationPath: path.resolve(to),
-      to,
-      contents: fs.readFileSync(filepath),
-      data: { name: 'bar' },
-      options: { delimiter: '?' },
-    });
+    expect(template).toHaveBeenCalledWith(
+      {
+        sourcePath: path.resolve(filepath),
+        destinationPath: path.resolve(to),
+        to,
+        contents: fs.readFileSync(filepath),
+      } satisfies TemplateFile,
+      { name: 'bar' },
+      { delimiter: '?' },
+    );
   });
 
   it('copyTplAsync() renders with the custom async template renderer', async () => {
     const render = vi.fn<Template>(upperCaseTemplate);
-    const renderAsync = vi.fn<AsyncTemplate>(async (file) => {
+    const renderAsync = vi.fn<AsyncTemplate>(async () => {
       await Promise.resolve();
-      return { path: file.destinationPath, contents: 'async' };
+      return { contents: 'async' };
     });
     const memFs = create(createMemFs<MemFsEditorFile>(), {
       template: { render, renderAsync },
@@ -105,7 +110,9 @@ describe('template renderers', () => {
 
     expect(memFs.read(to)).toBe('async');
     expect(renderAsync).toHaveBeenCalledWith(
-      expect.objectContaining({ to, data: { name: 'bar' } }),
+      expect.objectContaining({ to }),
+      { name: 'bar' },
+      undefined,
     );
     expect(render).not.toHaveBeenCalled();
   });
@@ -185,13 +192,15 @@ describe('template renderers', () => {
     );
 
     expect(memFs.read(filepath)).toBe(`${originalContent.trimEnd()}${os.EOL}APPENDED`);
-    expect(template).toHaveBeenCalledWith<[TemplateFile]>({
-      destinationPath: filepath,
-      to: filepath,
-      contents: Buffer.from('appended'),
-      data: { name: 'bar' },
-      options: { strict: true },
-    });
+    expect(template).toHaveBeenCalledWith(
+      {
+        destinationPath: filepath,
+        to: filepath,
+        contents: Buffer.from('appended'),
+      } satisfies TemplateFile,
+      { name: 'bar' },
+      { strict: true },
+    );
     expect(template.mock.calls[0]?.[0].sourcePath).toBeUndefined();
   });
 
@@ -204,15 +213,13 @@ describe('template renderers', () => {
       }),
     };
     const memFs = create(createMemFs<MemFsEditorFile>(), {
-      template(file) {
+      template(file, data, options) {
         if (file.sourcePath === undefined) {
-          return bracketTemplate(file);
+          return bracketTemplate(file, data, options);
         }
 
         const engine = engines[path.extname(file.sourcePath)];
-        return engine
-          ? engine(file)
-          : { path: file.destinationPath, contents: file.contents };
+        return engine ? engine(file, data, options) : { contents: file.contents };
       },
     });
     memFs.write('/templates/a.txt.tpl', '{{name}}');
@@ -258,7 +265,7 @@ describe('template renderers', () => {
         stringify: (value) => JSON.stringify(value),
       },
     });
-    const explicitEjsEditor = create(store, { template: ejsAdapter });
+    const explicitEjsEditor = create(store, { template: ejsAdapter() });
     const legacyTyped: MemFsEditor = defaultEditor;
 
     expectTypeOf<
@@ -311,7 +318,7 @@ describe('template renderers', () => {
     // No engine ({ template: {} }) or untyped inline renderer: infers unknown (not EJS)
     const noEngineEditor = create(store, { template: {} });
     const untypedEditor = create(store, {
-      template: ({ destinationPath, contents }) => ({ path: destinationPath, contents }),
+      template: ({ contents }) => ({ contents }),
     });
 
     expectTypeOf<

@@ -17,7 +17,7 @@ import { create as createStore } from 'mem-fs';
 import { create as createEditor } from 'mem-fs-editor';
 import { ejs } from '@mem-fs/ejs';
 
-const fs = createEditor(createStore(), { template: ejs });
+const fs = createEditor(createStore(), { template: ejs() });
 
 fs.copyTpl('templates/**', 'out', { name: 'my-app' });
 await fs.copyTplAsync(
@@ -28,20 +28,28 @@ await fs.copyTplAsync(
 );
 ```
 
-Also exports `render` and `renderAsync` individually.
+`ejs(defaultOptions)` returns `{ render, renderAsync }` and applies `defaultOptions` to every render (overridable per call via `options.transformOptions`):
+
+```js
+const fs = createEditor(createStore(), {
+  template: ejs({ delimiter: '?' }),
+});
+```
 
 ## Writing your own adapter
 
 Pass `{ template: render }` (sync only, also used by `copyTplAsync()`) or `{ template: { render, renderAsync } }` to `create(store, options)`.
 
-Each function receives a file descriptor and returns `{ path, contents }`:
+Each function has the signature `(file, data?, options?) => { contents, path? }` (the same `RenderFormat` shape used for format adapters):
 
-- `sourcePath`: source template path for `copyTpl()` / `copyTplAsync()`, or `undefined` for inline templates from `appendTpl()`.
-- `destinationPath`: resolved destination path before rendering.
-- `to`: destination argument passed to the method (handy for keeping an extension when `to` explicitly ends with it).
-- `contents`: template `Buffer` (every copied file is passed, binary files included).
+- `file.sourcePath`: source template path for `copyTpl()` / `copyTplAsync()`, or `undefined` for inline templates from `appendTpl()`.
+- `file.destinationPath`: resolved destination path before rendering.
+- `file.to`: destination argument passed to the method (handy for keeping an extension when `to` explicitly ends with it).
+- `file.contents`: template `Buffer` (every copied file is passed, binary files included).
 - `data`: template context object.
-- `options`: caller's `options.transformOptions`.
+- `options`: caller's `options.transformOptions` (inferred automatically on `copyTpl()`, `copyTplAsync()`, and `appendTpl()`).
+
+`path` is optional in the return value and defaults to `file.destinationPath`.
 
 A minimal custom adapter (for example, Handlebars with `.hbs` templates):
 
@@ -49,25 +57,29 @@ A minimal custom adapter (for example, Handlebars with `.hbs` templates):
 import path from 'node:path';
 import Handlebars from 'handlebars';
 
-export function render(file) {
-  // Inline template from appendTpl(): no sourcePath, always render.
-  if (file.sourcePath === undefined) {
-    return {
-      path: file.destinationPath,
-      contents: Handlebars.compile(file.contents.toString(), file.options)(file.data),
-    };
-  }
-
-  // Only render .hbs files; copy everything else (including binaries) untouched.
-  if (path.extname(file.sourcePath) !== '.hbs') {
-    return { path: file.destinationPath, contents: file.contents };
-  }
-
+export function handlebars(defaultOptions = {}) {
   return {
-    path: file.to.endsWith('.hbs')
-      ? file.destinationPath
-      : file.destinationPath.replace(/\.hbs$/, ''),
-    contents: Handlebars.compile(file.contents.toString(), file.options)(file.data),
+    render(file, data, options) {
+      const merged = { ...defaultOptions, ...options };
+      // Inline template from appendTpl(): no sourcePath, always render.
+      if (file.sourcePath === undefined) {
+        return {
+          contents: Handlebars.compile(file.contents.toString(), merged)(data),
+        };
+      }
+
+      // Only render .hbs files; copy everything else (including binaries) untouched.
+      if (path.extname(file.sourcePath) !== '.hbs') {
+        return { contents: file.contents };
+      }
+
+      return {
+        path: file.to.endsWith('.hbs')
+          ? file.destinationPath
+          : file.destinationPath.replace(/\.hbs$/, ''),
+        contents: Handlebars.compile(file.contents.toString(), merged)(data),
+      };
+    },
   };
 }
 ```
