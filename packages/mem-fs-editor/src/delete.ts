@@ -1,12 +1,12 @@
 import path from 'node:path';
 
-import type { MemFsEditor } from '../index.ts';
 import { setDeletedFileState } from 'mem-fs/state';
-import { globify } from '../util.ts';
-import type { GlobOptions } from '../glob.ts';
+import type { MemFsEditor, MemFsEditorFile } from './index.ts';
+import { globify } from './util.ts';
+import type { GlobOptions } from './glob.ts';
 
-export default function deleteAction(
-  this: MemFsEditor,
+export function deleteFiles<EditorFile extends MemFsEditorFile>(
+  editor: MemFsEditor<EditorFile>,
   paths: string | string[],
   options: GlobOptions = {},
 ): void {
@@ -18,13 +18,13 @@ export default function deleteAction(
     return negated ? patterns.map((pattern) => `!${pattern}`) : patterns;
   });
 
-  for (const file of this.glob(resolvedPaths, {
+  for (const file of editor.glob(resolvedPaths, {
     fromBasePath,
     ...(options.globOptions !== undefined && { globOptions: options.globOptions }),
   })) {
-    const storeFile = this.store.get(file);
+    const storeFile = editor.store.get(file);
     setDeletedFileState(storeFile);
     storeFile.contents = null;
-    this.store.add(storeFile);
+    editor.store.add(storeFile);
   }
 }

@@ -16,12 +16,12 @@ describe('#readJSON()', () => {
   });
 
   it('calls read() with path', () => {
-    vi.spyOn(memFs, 'read');
+    const readSpy = vi.spyOn(memFs, 'read');
 
     const file = getFixture('file.json');
     memFs.readJSON(file);
-    expect(memFs.read).toHaveBeenCalledOnce();
-    expect(memFs.read).toHaveBeenCalledWith(file);
+    expect(readSpy).toHaveBeenCalledOnce();
+    expect(readSpy).toHaveBeenCalledWith(file);
   });
 
   it('return defaults if file does not exist and defaults is provided', () => {
