@@ -9,7 +9,7 @@ import extend from 'deep-extend';
 import appendTpl from './actions/append-tpl.ts';
 import { copyFiles, type CopyOptions } from './copy.ts';
 import { copyTpl } from './actions/copy-tpl.ts';
-import { copyAsync } from './actions/copy-async.ts';
+import { copyFilesAsync, type CopyAsyncOptions } from './copy-async.ts';
 import copyTplAsync from './actions/copy-tpl-async.ts';
 import commit from './actions/commit.ts';
 import { globFiles, globFilesAsync, type GlobOptions } from './glob.ts';
@@ -211,6 +211,14 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
     copyFiles(this, from, to, options);
   }
 
+  copyAsync<const TransformData = unknown, const TransformOptions = unknown>(
+    from: string | string[],
+    to: string,
+    options: CopyAsyncOptions<TransformData, TransformOptions> = {},
+  ): Promise<void> {
+    return copyFilesAsync(this, from, to, options);
+  }
+
   readJSON(filepath: string, defaults?: undefined): object | undefined;
   readJSON<T>(filepath: string, defaults: T): object | T;
   readJSON(filepath: string, defaults?: unknown): unknown {
@@ -268,14 +276,12 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
 export interface MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFile> {
   appendTpl: typeof appendTpl;
   copyTpl: typeof copyTpl;
-  copyAsync: typeof copyAsync;
   copyTplAsync: typeof copyTplAsync;
   commit: typeof commit<EditorFile>;
 }
 
 MemFsEditor.prototype.appendTpl = appendTpl;
 MemFsEditor.prototype.copyTpl = copyTpl;
-MemFsEditor.prototype.copyAsync = copyAsync;
 MemFsEditor.prototype.copyTplAsync = copyTplAsync;
 MemFsEditor.prototype.commit = commit;
 
