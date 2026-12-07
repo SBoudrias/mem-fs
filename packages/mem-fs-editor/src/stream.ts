@@ -1,6 +1,6 @@
-import type { MemFsEditor, MemFsEditorFile } from '../index.ts';
-import { getChange, type FileChange } from '../change.ts';
-import { hasState } from '../state.ts';
+import { hasState } from 'mem-fs/state';
+import type { MemFsEditor, MemFsEditorFile } from './index.ts';
+import { getChange, type FileChange } from './change.ts';
 
 export type StreamOptions<EditorFile extends MemFsEditorFile> = {
   /**
@@ -27,8 +27,8 @@ export type StreamOptions<EditorFile extends MemFsEditorFile> = {
  * @experimental This API is experimental and may change without a major
  * version bump, like `copy()`'s `fileTransform`.
  */
-async function* stream<EditorFile extends MemFsEditorFile>(
-  this: MemFsEditor<EditorFile>,
+export async function* streamFiles<EditorFile extends MemFsEditorFile>(
+  editor: MemFsEditor<EditorFile>,
   options: StreamOptions<EditorFile> = {},
 ): AsyncGenerator<FileChange<EditorFile>, void, undefined> {
   const { filter } = options;
@@ -36,7 +36,7 @@ async function* stream<EditorFile extends MemFsEditorFile>(
   // Snapshot the candidate files up front: writes staged while iterating are
   // not yielded, and the filter only narrows the pending set (unlike
   // Store#stream(), which reads the live store).
-  const files = this.store
+  const files = editor.store
     .all()
     .filter((file) => hasState(file) && (filter?.(file) ?? true));
 
@@ -50,5 +50,3 @@ async function* stream<EditorFile extends MemFsEditorFile>(
     }
   }
 }
-
-export default stream;

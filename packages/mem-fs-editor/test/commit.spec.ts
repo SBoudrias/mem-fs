@@ -6,7 +6,7 @@ import { describe, beforeEach, it, expect, afterEach, vi } from 'vitest';
 import { create as createMemFs } from 'mem-fs';
 import { type MemFsEditor, type MemFsEditorFile, create } from '../src/index.ts';
 import { getFixture } from './fixtures.ts';
-import { isFilePending } from '../src/state.ts';
+import { isFilePending } from 'mem-fs/state';
 
 describe('#commit()', () => {
   const fixtureDir = path.join(os.tmpdir(), '/mem-fs-editor-test-fixture');

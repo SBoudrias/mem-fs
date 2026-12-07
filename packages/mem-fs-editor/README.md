@@ -282,7 +282,7 @@ To skip a _changed_ file instead — a conflict you keep as-is — call `change.
 
 > **Experimental** This API is experimental and may change without a major version bump.
 
-Standalone helper (also exported from `mem-fs-editor/state`) that marks a store file as committed without writing to the disk: it sets `committed` and `stateCleared` (defaulting `stateCleared` to `'modified'` when the file has no pending state), clears the pending state, and drops any resolved originals so the next modification resolves a fresh baseline from disk.
+Standalone helper (also exported from `mem-fs/state`) that marks a store file as committed without writing to the disk: it sets `committed` and `stateCleared` (defaulting `stateCleared` to `'modified'` when the file has no pending state), clears the pending state, and drops any resolved originals so the next modification resolves a fresh baseline from disk.
 
 Use it for custom persistence when you do not need a `FileChange` first, and to adopt a file that was created directly on disk outside the store — `store.get(path)` loads it, and from then on the editor treats it as in sync with the disk:
 
@@ -428,3 +428,7 @@ To plug in a different parser, pass `{ json: { parse, stringify } }` to `create(
 
 - `parse(text)`: returns the parsed value and throws on invalid input.
 - `stringify(value, { originalText, replacer, space })`: returns the text to write as-is. `originalText` is the current file text (or `undefined` for a new file), and `replacer` / `space` come from `writeJSON()` and `extendJSON()`.
+
+## File state
+
+File-state helpers (`isFilePending`, `setModifiedFileState`, `clearFileState`, etc.) live in [`mem-fs/state`](../mem-fs/README.md#file-state-mem-fsstate). The `mem-fs-editor/state` subpath is deprecated and re-exports them from `mem-fs/state` for backwards compatibility — import directly from `mem-fs/state` instead.

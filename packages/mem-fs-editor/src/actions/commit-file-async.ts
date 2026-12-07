@@ -6,7 +6,7 @@ import {
   isFileStateDeleted,
   setCommittedFile,
   isFileNew,
-} from '../state.ts';
+} from 'mem-fs/state';
 import type { MemFsEditorFile } from '../index.ts';
 
 function hasErrorCode(error: unknown): error is { code: string } {

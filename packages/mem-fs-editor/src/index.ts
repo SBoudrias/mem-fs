@@ -1,8 +1,8 @@
 import type { Store } from 'mem-fs';
+import type { StatefulFile } from 'mem-fs/state';
 import type Vinyl from 'vinyl';
 import read from './actions/read.ts';
 import readJSON from './actions/read-json.ts';
-import exists from './actions/exists.ts';
 import write from './actions/write.ts';
 import writeJSON from './actions/write-json.ts';
 import extendJSON from './actions/extend-json.ts';
@@ -15,53 +15,21 @@ import { copyAsync } from './actions/copy-async.ts';
 import copyTplAsync from './actions/copy-tpl-async.ts';
 import move from './actions/move.ts';
 import commit from './actions/commit.ts';
-import dump from './actions/dump.ts';
-import stream from './actions/stream.ts';
 import { globFiles, globFilesAsync, type GlobOptions } from './glob.ts';
+import { dumpFiles, type MemFsEditorFileDump } from './dump.ts';
+import { streamFiles, type StreamOptions } from './stream.ts';
+import { type FileChange } from './change.ts';
 import { DEFAULT_JSON, type JSONOptions } from './json.ts';
 
 export type { PipelineOptions, FileTransform } from 'mem-fs';
+export { markCommitted } from 'mem-fs/state';
 export { getChange, type FileChange } from './change.ts';
-export { markCommitted } from './state.ts';
-export type { StreamOptions } from './actions/stream.ts';
+export type { StreamOptions } from './stream.ts';
 export type { GlobOptions } from './glob.ts';
 
-export interface MemFsEditorFile {
-  path: string;
+export interface MemFsEditorFile extends StatefulFile {
   stat?: { mode?: number } | null;
   contents: Buffer | null;
-
-  committed?: boolean;
-  isNew?: boolean;
-  state?: 'modified' | 'deleted';
-  stateCleared?: 'modified' | 'deleted';
-
-  /**
-   * The on-disk baseline contents for the current modification cycle,
-   * alongside `originalStat` and `originalPath`.
-   *
-   * Stays `undefined` during `write()`/`delete()` and is resolved lazily from
-   * disk once via `getChange()` (or `stream()`), then memoized on the file.
-   * `null` when the file doesn't exist on disk (or for a directory).
-   *
-   * Cleared when the file's state is reset (e.g. by `commit()`,
-   * `markCommitted()`, `clearFileState()`, `resetFile()`, or `discard()`), so
-   * each modification cycle resolves a fresh baseline from disk.
-   */
-  originalContents?: Buffer | null;
-
-  /**
-   * The on-disk baseline stat (`fs.stat`, not `lstat`) resolved lazily
-   * alongside `originalContents`. `null` for new files.
-   */
-  originalStat?: { mode?: number } | null;
-
-  /**
-   * The file path `originalContents` and `originalStat` were resolved for.
-   * When a transform renames `file.path`, `getChange()` treats any original
-   * recorded for a different path as stale and re-resolves from disk.
-   */
-  originalPath?: string;
 
   editorMetadata?: Record<string, unknown>;
 }
@@ -94,6 +62,13 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
     }
   }
 
+  /** Check if a file exists in the store or on disk. */
+  exists(filepath: string): boolean {
+    const file = this.store.get(filepath);
+
+    return file.contents !== null;
+  }
+
   /**
    * Find the files matching the patterns, on disk and in the store, as absolute paths.
    * Files deleted in the store are left out.
@@ -109,12 +84,34 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
   globAsync(patterns: string | string[], options: GlobOptions = {}): Promise<string[]> {
     return globFilesAsync(this, patterns, options);
   }
+
+  /**
+   * Dump the store files, modified or cleared, as relative paths to their contents and state.
+   */
+  dump(
+    cwd = process.cwd(),
+    filter?: string | ((file: EditorFile, cwd: string) => boolean),
+  ): Record<string, MemFsEditorFileDump> {
+    return dumpFiles(this, cwd, filter);
+  }
+
+  /**
+   * Stream each pending change staged in the editor as a sequential async
+   * generator over `getChange()`.
+   *
+   * @experimental This API is experimental and may change without a major
+   * version bump, like `copy()`'s `fileTransform`.
+   */
+  stream(
+    options: StreamOptions<EditorFile> = {},
+  ): AsyncGenerator<FileChange<EditorFile>, void, undefined> {
+    return streamFiles(this, options);
+  }
 }
 
 export interface MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFile> {
   read: typeof read;
   readJSON: typeof readJSON;
-  exists: typeof exists;
   // Referencing the function type, not the deprecated overload.
   // oxlint-disable-next-line typescript/no-deprecated
   write: typeof write;
@@ -129,13 +126,10 @@ export interface MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEdit
   copyTplAsync: typeof copyTplAsync;
   move: typeof move;
   commit: typeof commit<EditorFile>;
-  dump: typeof dump<EditorFile>;
-  stream: typeof stream<EditorFile>;
 }
 
 MemFsEditor.prototype.read = read;
 MemFsEditor.prototype.readJSON = readJSON;
-MemFsEditor.prototype.exists = exists;
 // Referencing the function, not the deprecated overload.
 // oxlint-disable-next-line typescript/no-deprecated
 MemFsEditor.prototype.write = write;
@@ -150,8 +144,6 @@ MemFsEditor.prototype.copyAsync = copyAsync;
 MemFsEditor.prototype.copyTplAsync = copyTplAsync;
 MemFsEditor.prototype.move = move;
 MemFsEditor.prototype.commit = commit;
-MemFsEditor.prototype.dump = dump;
-MemFsEditor.prototype.stream = stream;
 
 export function create<T extends MemFsEditorFile>(
   store: Store<T>,

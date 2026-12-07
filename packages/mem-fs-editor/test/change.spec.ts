@@ -10,7 +10,7 @@ import {
   isFilePending,
   setDeletedFileState,
   setModifiedFileState,
-} from '../src/state.ts';
+} from 'mem-fs/state';
 import { getFixture } from './fixtures.ts';
 
 describe('getChange()', () => {

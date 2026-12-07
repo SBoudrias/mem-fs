@@ -1,6 +1,11 @@
 import fs from 'node:fs/promises';
+import {
+  hasState,
+  isFileStateDeleted,
+  markCommitted,
+  resetFileState,
+} from 'mem-fs/state';
 import type { MemFsEditorFile } from './index.ts';
-import { hasState, isFileStateDeleted, markCommitted, resetFileState } from './state.ts';
 
 type FileStat = { mode?: number } | null;
 

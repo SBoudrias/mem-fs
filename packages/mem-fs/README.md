@@ -58,3 +58,34 @@ Using `store#stream()`, you can create a stream with every file stored in the fi
 
 `store#pipeline()` generates a new map with yielded files in transforms.
 If no transform is passed, files references are updated.
+
+## File state (`mem-fs/state`)
+
+`mem-fs/state` provides helpers for reading and updating the file-state contract stored on file objects (`state`, `stateCleared`, `committed`, and `isNew`). Tools sharing a `mem-fs` store (such as `mem-fs-editor` and conflict resolvers) use these fields to coordinate pending changes and commits without depending on an editor.
+
+```js
+import { create } from 'mem-fs';
+import {
+  clearFileState,
+  isFilePending,
+  setCommittedFile,
+  setModifiedFileState,
+} from 'mem-fs/state';
+
+const store = create();
+const file = store.get('/test/file.txt');
+
+setModifiedFileState(file);
+isFilePending(file); // true
+
+// After persisting to disk:
+setCommittedFile(file);
+clearFileState(file);
+isFilePending(file); // false
+```
+
+Available helpers:
+
+- **State flags**: `setFileState`, `setModifiedFileState`, `isFileStateModified`, `setDeletedFileState`, `isFileStateDeleted`, `hasState`
+- **Commit / pending lifecycle**: `isFileNew`, `isFilePending`, `setCommittedFile`, `isFileCommitted`, `clearFileState`, `hasClearedState`, `markCommitted`
+- **Reset**: `resetFileState`, `resetFileCommitStates`, `resetFile`
