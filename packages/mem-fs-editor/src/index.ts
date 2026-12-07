@@ -3,7 +3,6 @@ import type { StatefulFile } from 'mem-fs/state';
 import type Vinyl from 'vinyl';
 import read from './actions/read.ts';
 import readJSON from './actions/read-json.ts';
-import exists from './actions/exists.ts';
 import write from './actions/write.ts';
 import writeJSON from './actions/write-json.ts';
 import extendJSON from './actions/extend-json.ts';
@@ -58,6 +57,13 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
     }
   }
 
+  /** Check if a file exists in the store or on disk. */
+  exists(filepath: string): boolean {
+    const file = this.store.get(filepath);
+
+    return file.contents !== null;
+  }
+
   /**
    * Find the files matching the patterns, on disk and in the store, as absolute paths.
    * Files deleted in the store are left out.
@@ -78,7 +84,6 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
 export interface MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFile> {
   read: typeof read;
   readJSON: typeof readJSON;
-  exists: typeof exists;
   // Referencing the function type, not the deprecated overload.
   // oxlint-disable-next-line typescript/no-deprecated
   write: typeof write;
@@ -98,7 +103,6 @@ export interface MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEdit
 
 MemFsEditor.prototype.read = read;
 MemFsEditor.prototype.readJSON = readJSON;
-MemFsEditor.prototype.exists = exists;
 // Referencing the function, not the deprecated overload.
 // oxlint-disable-next-line typescript/no-deprecated
 MemFsEditor.prototype.write = write;
