@@ -14,8 +14,8 @@ import { copyAsync } from './actions/copy-async.ts';
 import copyTplAsync from './actions/copy-tpl-async.ts';
 import move from './actions/move.ts';
 import commit from './actions/commit.ts';
-import dump from './actions/dump.ts';
 import { globFiles, globFilesAsync, type GlobOptions } from './glob.ts';
+import { dumpFiles, type MemFsEditorFileDump } from './dump.ts';
 import { DEFAULT_JSON, type JSONOptions } from './json.ts';
 
 export type { PipelineOptions, FileTransform } from 'mem-fs';
@@ -79,6 +79,16 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
     return globFilesAsync(this, patterns, options);
   }
 
+  /**
+   * Dump the store files, modified or cleared, as relative paths to their contents and state.
+   */
+  dump(
+    cwd = process.cwd(),
+    filter?: string | ((file: EditorFile, cwd: string) => boolean),
+  ): Record<string, MemFsEditorFileDump> {
+    return dumpFiles(this, cwd, filter);
+  }
+
   readJSON(filepath: string, defaults?: undefined): object | undefined;
   readJSON<T>(filepath: string, defaults: T): object | T;
   readJSON(filepath: string, defaults?: unknown): unknown {
@@ -119,7 +129,6 @@ export interface MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEdit
   copyTplAsync: typeof copyTplAsync;
   move: typeof move;
   commit: typeof commit<EditorFile>;
-  dump: typeof dump<EditorFile>;
 }
 
 MemFsEditor.prototype.read = read;
@@ -137,7 +146,6 @@ MemFsEditor.prototype.copyAsync = copyAsync;
 MemFsEditor.prototype.copyTplAsync = copyTplAsync;
 MemFsEditor.prototype.move = move;
 MemFsEditor.prototype.commit = commit;
-MemFsEditor.prototype.dump = dump;
 
 export function create<T extends MemFsEditorFile>(
   store: Store<T>,
