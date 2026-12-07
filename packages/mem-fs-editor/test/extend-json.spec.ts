@@ -14,12 +14,12 @@ describe('#extendJSON()', () => {
     const filepath = getFixture('does-not-exist.txt');
     const contents = { b: 2 };
 
-    vi.spyOn(memFs, 'write');
+    const writeSpy = vi.spyOn(memFs, 'write');
     vi.spyOn(memFs, 'readJSON').mockReturnValue({ a: 'a', b: 'b' });
 
     memFs.extendJSON(filepath, contents);
-    expect(memFs.write).toHaveBeenCalledOnce();
-    expect(memFs.write).toHaveBeenCalledWith(
+    expect(writeSpy).toHaveBeenCalledOnce();
+    expect(writeSpy).toHaveBeenCalledWith(
       filepath,
       `${JSON.stringify({ a: 'a', b: 2 }, null, 2)}\n`,
       undefined,
@@ -29,10 +29,10 @@ describe('#extendJSON()', () => {
   it('writes to unexisting JSON file', () => {
     const filepath = getFixture('does-not-exist.txt');
     const contents = { foo: 'bar' };
-    vi.spyOn(memFs, 'write');
+    const writeSpy = vi.spyOn(memFs, 'write');
     memFs.extendJSON(filepath, contents);
-    expect(memFs.write).toHaveBeenCalledOnce();
-    expect(memFs.write).toHaveBeenCalledWith(
+    expect(writeSpy).toHaveBeenCalledOnce();
+    expect(writeSpy).toHaveBeenCalledWith(
       filepath,
       `${JSON.stringify({ foo: 'bar' }, null, 2)}\n`,
       undefined,
@@ -42,10 +42,10 @@ describe('#extendJSON()', () => {
   it('stringify with optional arguments (for JSON.stringify)', () => {
     const filepath = getFixture('does-not-exist.txt');
     const contents = { foo: 'bar' };
-    vi.spyOn(memFs, 'write');
+    const writeSpy = vi.spyOn(memFs, 'write');
     memFs.extendJSON(filepath, contents, ['\n'], 4);
-    expect(memFs.write).toHaveBeenCalledOnce();
-    expect(memFs.write).toHaveBeenCalledWith(
+    expect(writeSpy).toHaveBeenCalledOnce();
+    expect(writeSpy).toHaveBeenCalledWith(
       filepath,
       `${JSON.stringify(contents, ['\n'], 4)}\n`,
       undefined,

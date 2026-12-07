@@ -1,10 +1,8 @@
-import assert from 'node:assert';
-import path from 'node:path';
 import type fs from 'node:fs';
 import { isFileStateModified, setModifiedFileState } from 'mem-fs/state';
-import File from 'vinyl';
-import type { MemFsEditor, MemFsEditorFile } from '../index.ts';
 import type { Store } from 'mem-fs';
+
+import type { MemFsEditorFile } from './index.ts';
 
 type CompareFile = { contents: null | Buffer; stat?: { mode?: number } | null };
 
@@ -53,7 +51,7 @@ export type WriteOptions = {
   metadata?: Record<string, unknown>;
 };
 
-function resolveWriteOptions(options?: fs.Stats | WriteOptions): WriteOptions {
+export function resolveWriteOptions(options?: fs.Stats | WriteOptions): WriteOptions {
   if (!options) {
     return {};
   }
@@ -62,46 +60,4 @@ function resolveWriteOptions(options?: fs.Stats | WriteOptions): WriteOptions {
     return { stat: options };
   }
   return options;
-}
-
-/**
- * @deprecated Pass a `WriteOptions` object instead: `write(filepath, contents, { stat })`.
- */
-export default function write(
-  this: MemFsEditor,
-  filepath: string,
-  contents: string | Buffer,
-  stat: fs.Stats,
-): string;
-export default function write(
-  this: MemFsEditor,
-  filepath: string,
-  contents: string | Buffer,
-  options?: WriteOptions,
-): string;
-export default function write(
-  this: MemFsEditor,
-  filepath: string,
-  contents: string | Buffer,
-  options?: fs.Stats | WriteOptions,
-): string {
-  assert.ok(
-    typeof contents === 'string' || Buffer.isBuffer(contents),
-    'Expected `contents` to be a String or a Buffer',
-  );
-
-  const newContents = Buffer.isBuffer(contents) ? contents : Buffer.from(contents);
-  const resolved = resolveWriteOptions(options);
-
-  writeInternal(
-    this.store,
-    new File({
-      path: path.resolve(filepath),
-      contents: newContents,
-      stat: resolved.stat,
-      editorMetadata: resolved.metadata,
-    }),
-  );
-
-  return contents.toString();
 }

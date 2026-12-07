@@ -5,7 +5,7 @@ import createDebug from 'debug';
 import { isDynamicPattern } from 'tinyglobby';
 import { assertValidGlobOptions, type GlobOptions } from '../glob.ts';
 import File from 'vinyl';
-import { writeInternal } from './write.ts';
+import { writeInternal } from '../write.ts';
 
 import type { MemFsEditor } from '../index.ts';
 import {

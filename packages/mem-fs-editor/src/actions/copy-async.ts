@@ -18,7 +18,7 @@ import {
   resolveGlobOptions,
   type ResolvedFrom,
 } from '../util.ts';
-import { writeInternal } from './write.ts';
+import { writeInternal } from '../write.ts';
 
 const debug = createDebug('mem-fs-editor:copy-async');
 

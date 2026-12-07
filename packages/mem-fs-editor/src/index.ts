@@ -1,9 +1,11 @@
 import type { Store } from 'mem-fs';
 import type { StatefulFile } from 'mem-fs/state';
+import assert from 'node:assert';
+import type fs from 'node:fs';
 import { EOL } from 'node:os';
-import type Vinyl from 'vinyl';
+import path from 'node:path';
+import File from 'vinyl';
 import extend from 'deep-extend';
-import write, { type WriteOptions } from './actions/write.ts';
 import appendTpl from './actions/append-tpl.ts';
 import { copy } from './actions/copy.ts';
 import { copyTpl } from './actions/copy-tpl.ts';
@@ -13,6 +15,7 @@ import commit from './actions/commit.ts';
 import { globFiles, globFilesAsync, type GlobOptions } from './glob.ts';
 import { dumpFiles, type MemFsEditorFileDump } from './dump.ts';
 import { deleteFiles } from './delete.ts';
+import { writeInternal, resolveWriteOptions, type WriteOptions } from './write.ts';
 import { DEFAULT_JSON, type JSONOptions, type JSONReplacer } from './json.ts';
 
 export type { PipelineOptions, FileTransform } from 'mem-fs';
@@ -27,7 +30,7 @@ export interface MemFsEditorFile extends StatefulFile {
 
 // We don't support StreamFile and stat is not guaranteed to be a fs.Stat instance
 export interface VinylMemFsEditorFile
-  extends Omit<Vinyl, 'contents' | 'stat'>, MemFsEditorFile {}
+  extends Omit<File, 'contents' | 'stat'>, MemFsEditorFile {}
 
 // Declaration merging: the interface below adds methods to the class.
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging
@@ -135,12 +138,41 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
       ? currentContent + opts.separator + contents.toString()
       : contents;
 
-    // `write` is a prototype action typed against the default `MemFsEditor`
-    // (`this: MemFsEditor`), which the generic class cannot satisfy, and TS2352 forces
-    // the assertion through `unknown`.
+    this.write(to, newContent, opts.metadata ? { metadata: opts.metadata } : undefined);
+  }
+
+  /**
+   * @deprecated Pass a `WriteOptions` object instead: `write(filepath, contents, { stat })`.
+   */
+  write(filepath: string, contents: string | Buffer, stat: fs.Stats): string;
+  write(filepath: string, contents: string | Buffer, options?: WriteOptions): string;
+  write(
+    filepath: string,
+    contents: string | Buffer,
+    options?: fs.Stats | WriteOptions,
+  ): string {
+    assert.ok(
+      typeof contents === 'string' || Buffer.isBuffer(contents),
+      'Expected `contents` to be a String or a Buffer',
+    );
+
+    const newContents = Buffer.isBuffer(contents) ? contents : Buffer.from(contents);
+    const resolved = resolveWriteOptions(options);
+
+    // The vinyl `File` cannot be proven to be an `EditorFile` subtype; the store was
+    // previously typed through the default `MemFsEditor`, and TS2352 forces the
+    // assertion through `unknown`.
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-    const editor = this as unknown as MemFsEditor;
-    editor.write(to, newContent, opts.metadata ? { metadata: opts.metadata } : undefined);
+    const file = new File({
+      path: path.resolve(filepath),
+      contents: newContents,
+      stat: resolved.stat,
+      editorMetadata: resolved.metadata,
+    }) as unknown as EditorFile;
+
+    writeInternal(this.store, file);
+
+    return contents.toString();
   }
 
   /**
@@ -198,12 +230,7 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
       options?: WriteOptions,
     ]
   ): string {
-    // `write` is a prototype action typed against the default `MemFsEditor`
-    // (`this: MemFsEditor`), which the generic class cannot satisfy, and TS2352 forces
-    // the assertion through `unknown`.
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-    const editor = this as unknown as MemFsEditor;
-    return editor.write(
+    return this.write(
       filepath,
       this.json.stringify(contents, {
         originalText: this.read(filepath, { defaults: undefined }),
@@ -231,9 +258,6 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
 }
 
 export interface MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFile> {
-  // Referencing the function type, not the deprecated overload.
-  // oxlint-disable-next-line typescript/no-deprecated
-  write: typeof write;
   appendTpl: typeof appendTpl;
   copy: typeof copy;
   copyTpl: typeof copyTpl;
@@ -242,9 +266,6 @@ export interface MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEdit
   commit: typeof commit<EditorFile>;
 }
 
-// Referencing the function, not the deprecated overload.
-// oxlint-disable-next-line typescript/no-deprecated
-MemFsEditor.prototype.write = write;
 MemFsEditor.prototype.appendTpl = appendTpl;
 MemFsEditor.prototype.copy = copy;
 MemFsEditor.prototype.copyTpl = copyTpl;
