@@ -2,8 +2,8 @@ import type { Store } from 'mem-fs';
 import type { StatefulFile } from 'mem-fs/state';
 import { EOL } from 'node:os';
 import type Vinyl from 'vinyl';
+import extend from 'deep-extend';
 import write, { type WriteOptions } from './actions/write.ts';
-import extendJSON from './actions/extend-json.ts';
 import appendTpl from './actions/append-tpl.ts';
 import { copy } from './actions/copy.ts';
 import { copyTpl } from './actions/copy-tpl.ts';
@@ -213,13 +213,27 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
       options,
     );
   }
+
+  extendJSON(
+    ...[filepath, contents, replacer, space, options]: [
+      filepath: string,
+      contents: Record<string, unknown>,
+      replacer?: JSONReplacer,
+      space?: string | number,
+      options?: WriteOptions,
+    ]
+  ): void {
+    const originalContent = this.readJSON(filepath, {});
+    const newContent = extend({}, originalContent, contents);
+
+    this.writeJSON(filepath, newContent, replacer, space, options);
+  }
 }
 
 export interface MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFile> {
   // Referencing the function type, not the deprecated overload.
   // oxlint-disable-next-line typescript/no-deprecated
   write: typeof write;
-  extendJSON: typeof extendJSON;
   appendTpl: typeof appendTpl;
   copy: typeof copy;
   copyTpl: typeof copyTpl;
@@ -231,7 +245,6 @@ export interface MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEdit
 // Referencing the function, not the deprecated overload.
 // oxlint-disable-next-line typescript/no-deprecated
 MemFsEditor.prototype.write = write;
-MemFsEditor.prototype.extendJSON = extendJSON;
 MemFsEditor.prototype.appendTpl = appendTpl;
 MemFsEditor.prototype.copy = copy;
 MemFsEditor.prototype.copyTpl = copyTpl;
