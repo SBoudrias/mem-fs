@@ -7,7 +7,7 @@ import path from 'node:path';
 import File from 'vinyl';
 import extend from 'deep-extend';
 import appendTpl from './actions/append-tpl.ts';
-import { copy } from './actions/copy.ts';
+import { copyFiles, type CopyOptions } from './copy.ts';
 import { copyTpl } from './actions/copy-tpl.ts';
 import { copyAsync } from './actions/copy-async.ts';
 import copyTplAsync from './actions/copy-tpl-async.ts';
@@ -203,6 +203,14 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
     editor.delete(from, options);
   }
 
+  copy<const TransformData = unknown, const TransformOptions = unknown>(
+    from: string | string[],
+    to: string,
+    options: CopyOptions<TransformData, TransformOptions> = {},
+  ): void {
+    copyFiles(this, from, to, options);
+  }
+
   readJSON(filepath: string, defaults?: undefined): object | undefined;
   readJSON<T>(filepath: string, defaults: T): object | T;
   readJSON(filepath: string, defaults?: unknown): unknown {
@@ -259,7 +267,6 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
 
 export interface MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFile> {
   appendTpl: typeof appendTpl;
-  copy: typeof copy;
   copyTpl: typeof copyTpl;
   copyAsync: typeof copyAsync;
   copyTplAsync: typeof copyTplAsync;
@@ -267,7 +274,6 @@ export interface MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEdit
 }
 
 MemFsEditor.prototype.appendTpl = appendTpl;
-MemFsEditor.prototype.copy = copy;
 MemFsEditor.prototype.copyTpl = copyTpl;
 MemFsEditor.prototype.copyAsync = copyAsync;
 MemFsEditor.prototype.copyTplAsync = copyTplAsync;
