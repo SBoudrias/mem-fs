@@ -194,13 +194,8 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
 
   /** Move a file to a new path, deleting the original. */
   move(from: string, to: string, options?: Parameters<MemFsEditor['copy']>[2]): void {
-    // `copy` and `delete` are prototype actions typed against the default `MemFsEditor`
-    // (`this: MemFsEditor`), which the generic class cannot satisfy, and TS2352 forces
-    // the assertion through `unknown`.
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-    const editor = this as unknown as MemFsEditor;
-    editor.copy(from, to, options);
-    editor.delete(from, options);
+    this.copy(from, to, options);
+    this.delete(from, options);
   }
 
   copy<const TransformData = unknown, const TransformOptions = unknown>(
