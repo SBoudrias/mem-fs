@@ -727,6 +727,26 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@mem-fs/ejs@workspace:packages/ejs":
+  version: 0.0.0-use.local
+  resolution: "@mem-fs/ejs@workspace:packages/ejs"
+  dependencies:
+    "@types/ejs": "npm:^3.1.5"
+    binaryextensions: "npm:^6.11.0"
+    ejs: "npm:^7.0.2"
+    isbinaryfile: "npm:5.0.7"
+    mem-fs: "workspace:*"
+    mem-fs-editor: "workspace:*"
+    textextensions: "npm:^6.11.0"
+  peerDependencies:
+    "@types/node": ">=20"
+    mem-fs-editor: ">=12.2.0"
+  peerDependenciesMeta:
+    "@types/node":
+      optional: true
+  languageName: unknown
+  linkType: soft
+
 "@mem-fs/jsonc@workspace:packages/jsonc":
   version: 0.0.0-use.local
   resolution: "@mem-fs/jsonc@workspace:packages/jsonc"

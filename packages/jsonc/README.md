@@ -21,4 +21,15 @@ const config = fs.readJSON('tsconfig.json');
 fs.extendJSON('tsconfig.json', { compilerOptions: { strict: true } });
 ```
 
+To use JSONC for some files only, register it as a merge format by file name pattern. The other JSON files stay plain JSON:
+
+```js
+const fs = createEditor(createStore(), {
+  mergeFormats: { 'tsconfig.json': jsonc, 'tsconfig.*.json': jsonc },
+});
+
+const config = fs.parse('tsconfig.json');
+fs.merge('tsconfig.json', { compilerOptions: { strict: true } });
+```
+
 Reads comments and trailing commas, and patches existing files in place so comments and formatting stay intact. Also exports `parse` and `stringify` individually.
