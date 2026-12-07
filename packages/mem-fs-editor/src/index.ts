@@ -1,12 +1,11 @@
 import type { Store } from 'mem-fs';
 import type { StatefulFile } from 'mem-fs/state';
+import { EOL } from 'node:os';
 import type Vinyl from 'vinyl';
-import read from './actions/read.ts';
 import readJSON from './actions/read-json.ts';
 import write from './actions/write.ts';
 import writeJSON from './actions/write-json.ts';
 import extendJSON from './actions/extend-json.ts';
-import append from './actions/append.ts';
 import appendTpl from './actions/append-tpl.ts';
 import deleteAction from './actions/delete.ts';
 import { copy } from './actions/copy.ts';
@@ -80,6 +79,73 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
     return globFilesAsync(this, patterns, options);
   }
 
+  read(filepath: string, options?: never): string;
+  read<const DefaultType extends string | null | undefined>(
+    filepath: string,
+    options: { raw?: false; defaults: DefaultType },
+  ): string | DefaultType;
+  read(filepath: string, options: { raw: true; defaults?: never }): Buffer;
+  read<const DefaultType extends Buffer | null | undefined>(
+    filepath: string,
+    options: { raw: true; defaults: DefaultType },
+  ): Buffer | DefaultType;
+  read(
+    filepath: string,
+    options?: { raw?: boolean; defaults?: string | Buffer | null | undefined },
+  ): Buffer | string | null | undefined {
+    const resolvedOptions = options ?? { raw: false };
+    const file = this.store.get(filepath);
+
+    if (file.contents === null) {
+      if ('defaults' in resolvedOptions) {
+        return resolvedOptions.defaults;
+      }
+
+      throw new Error(`${filepath} doesn't exist`);
+    }
+
+    const raw = resolvedOptions.raw ?? false;
+    return raw ? file.contents : file.contents.toString();
+  }
+
+  append(
+    to: string,
+    contents: string | Buffer,
+    options?: {
+      create?: boolean;
+      trimEnd?: boolean;
+      separator?: string;
+      metadata?: Record<string, unknown>;
+    },
+  ): void {
+    const opts = {
+      create: false,
+      trimEnd: true,
+      separator: EOL,
+      ...options,
+    };
+
+    if (!this.exists(to) && !opts.create) {
+      throw new Error(`${to} doesn't exist`);
+    }
+
+    let currentContent = this.read(to, { defaults: '' });
+    if (currentContent && opts.trimEnd) {
+      currentContent = currentContent.trimEnd();
+    }
+
+    const newContent = currentContent
+      ? currentContent + opts.separator + contents.toString()
+      : contents;
+
+    // `write` is a prototype action typed against the default `MemFsEditor`
+    // (`this: MemFsEditor`), which the generic class cannot satisfy, and TS2352 forces
+    // the assertion through `unknown`.
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const editor = this as unknown as MemFsEditor;
+    editor.write(to, newContent, opts.metadata ? { metadata: opts.metadata } : undefined);
+  }
+
   /**
    * Dump the store files, modified or cleared, as relative paths to their contents and state.
    */
@@ -92,14 +158,12 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
 }
 
 export interface MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFile> {
-  read: typeof read;
   readJSON: typeof readJSON;
   // Referencing the function type, not the deprecated overload.
   // oxlint-disable-next-line typescript/no-deprecated
   write: typeof write;
   writeJSON: typeof writeJSON;
   extendJSON: typeof extendJSON;
-  append: typeof append;
   appendTpl: typeof appendTpl;
   delete: typeof deleteAction;
   copy: typeof copy;
@@ -110,14 +174,12 @@ export interface MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEdit
   commit: typeof commit<EditorFile>;
 }
 
-MemFsEditor.prototype.read = read;
 MemFsEditor.prototype.readJSON = readJSON;
 // Referencing the function, not the deprecated overload.
 // oxlint-disable-next-line typescript/no-deprecated
 MemFsEditor.prototype.write = write;
 MemFsEditor.prototype.writeJSON = writeJSON;
 MemFsEditor.prototype.extendJSON = extendJSON;
-MemFsEditor.prototype.append = append;
 MemFsEditor.prototype.appendTpl = appendTpl;
 MemFsEditor.prototype.delete = deleteAction;
 MemFsEditor.prototype.copy = copy;
