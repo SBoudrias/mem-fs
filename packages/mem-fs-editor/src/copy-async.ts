@@ -7,9 +7,9 @@ import createDebug from 'debug';
 import { isDynamicPattern } from 'tinyglobby';
 import File from 'vinyl';
 
-import { assertValidGlobOptions, type GlobOptions } from '../glob.ts';
+import { assertValidGlobOptions, type GlobOptions } from './glob.ts';
 
-import type { MemFsEditor } from '../index.ts';
+import type { MemFsEditor, MemFsEditorFile, VinylMemFsEditorFile } from './index.ts';
 import {
   resolveFromPaths,
   getCommonPath,
@@ -17,8 +17,8 @@ import {
   normalizePath,
   resolveGlobOptions,
   type ResolvedFrom,
-} from '../util.ts';
-import { writeInternal } from '../write.ts';
+} from './util.ts';
+import { writeInternal } from './write.ts';
 
 const debug = createDebug('mem-fs-editor:copy-async');
 
@@ -63,7 +63,7 @@ type CopySingleAsyncOptions<
   transformOptions?: TransformOptions;
 };
 
-type CopyAsyncOptions<
+export type CopyAsyncOptions<
   TransformData = unknown,
   TransformOptions = unknown,
 > = CopySingleAsyncOptions<TransformData, TransformOptions> & {
@@ -87,8 +87,9 @@ const defaultFileTransform: NonNullable<CopyAsyncOptions['fileTransform']> = ({
 async function copySingleAsync<
   const TransformData = unknown,
   const TransformOptions = unknown,
+  EditorFile extends MemFsEditorFile = VinylMemFsEditorFile,
 >(
-  editor: MemFsEditor,
+  editor: MemFsEditor<EditorFile>,
   from: string,
   to: string,
   options: CopySingleAsyncOptions<TransformData, TransformOptions> = {},
@@ -126,24 +127,28 @@ async function copySingleAsync<
       }),
     );
   } else {
-    writeInternal(
-      editor.store,
-      new File({
-        contents: Buffer.from(contents),
-        stat: fs.statSync(file.path, { throwIfNoEntry: false }),
-        path: destinationPath,
-        history: [file.path],
-        editorMetadata: options.metadata,
-      }),
-    );
+    // The vinyl `File` cannot be proven to be an `EditorFile` subtype; the store was
+    // previously typed through the default `MemFsEditor`, and TS2352 forces the
+    // assertion through `unknown`.
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const newFile = new File({
+      contents: Buffer.from(contents),
+      stat: fs.statSync(file.path, { throwIfNoEntry: false }),
+      path: destinationPath,
+      history: [file.path],
+      editorMetadata: options.metadata,
+    }) as unknown as EditorFile;
+
+    writeInternal(editor.store, newFile);
   }
 }
 
-export async function copyAsync<
+export async function copyFilesAsync<
   const TransformData = unknown,
   const TransformOptions = unknown,
+  EditorFile extends MemFsEditorFile = VinylMemFsEditorFile,
 >(
-  this: MemFsEditor,
+  editor: MemFsEditor<EditorFile>,
   from: string | string[],
   to: string,
   options: CopyAsyncOptions<TransformData, TransformOptions> = {},
@@ -160,7 +165,7 @@ export async function copyAsync<
   if (typeof from === 'string') {
     const oneFile = await getOneFile(from);
     if (oneFile != null) {
-      return copySingleAsync(this, oneFile, resolvedTo, options);
+      return copySingleAsync(editor, oneFile, resolvedTo, options);
     }
   }
 
@@ -179,7 +184,7 @@ export async function copyAsync<
 
   for (const resolvedFromPath of resolvedFromPaths) {
     const { resolvedFrom } = resolvedFromPath;
-    if (this.exists(resolvedFrom)) {
+    if (editor.exists(resolvedFrom)) {
       files.push(resolvedFrom);
     } else {
       globResolved.push(resolvedFromPath);
@@ -189,7 +194,7 @@ export async function copyAsync<
   if (globResolved.length > 0) {
     const patterns = globResolved.flatMap((file) => globify(file.from));
     files.push(
-      ...(await this.globAsync(patterns, {
+      ...(await editor.globAsync(patterns, {
         fromBasePath,
         ...(options.globOptions !== undefined && { globOptions: options.globOptions }),
       })),
@@ -207,7 +212,7 @@ export async function copyAsync<
   let generateDestination: (filepath: string) => string = () => resolvedTo;
   if (treatToAsDir) {
     assert.ok(
-      !this.exists(resolvedTo) || fs.statSync(resolvedTo).isDirectory(),
+      !editor.exists(resolvedTo) || fs.statSync(resolvedTo).isDirectory(),
       'When copying multiple files, provide a directory as destination',
     );
 
@@ -216,6 +221,8 @@ export async function copyAsync<
   }
 
   await Promise.all(
-    files.map((file) => copySingleAsync(this, file, generateDestination(file), options)),
+    files.map((file) =>
+      copySingleAsync(editor, file, generateDestination(file), options),
+    ),
   );
 }
