@@ -2,7 +2,6 @@ import type { Store } from 'mem-fs';
 import type { StatefulFile } from 'mem-fs/state';
 import { EOL } from 'node:os';
 import type Vinyl from 'vinyl';
-import readJSON from './actions/read-json.ts';
 import write from './actions/write.ts';
 import writeJSON from './actions/write-json.ts';
 import extendJSON from './actions/extend-json.ts';
@@ -172,10 +171,27 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
     editor.copy(from, to, options);
     editor.delete(from, options);
   }
+
+  readJSON(filepath: string, defaults?: undefined): object | undefined;
+  readJSON<T>(filepath: string, defaults: T): object | T;
+  readJSON(filepath: string, defaults?: unknown): unknown {
+    if (this.exists(filepath)) {
+      const content = this.read(filepath);
+      try {
+        return this.json.parse(content);
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        throw new Error(`Could not parse JSON in file: ${filepath}. Detail: ${detail}`, {
+          cause: error,
+        });
+      }
+    } else {
+      return defaults;
+    }
+  }
 }
 
 export interface MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFile> {
-  readJSON: typeof readJSON;
   // Referencing the function type, not the deprecated overload.
   // oxlint-disable-next-line typescript/no-deprecated
   write: typeof write;
@@ -189,7 +205,6 @@ export interface MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEdit
   commit: typeof commit<EditorFile>;
 }
 
-MemFsEditor.prototype.readJSON = readJSON;
 // Referencing the function, not the deprecated overload.
 // oxlint-disable-next-line typescript/no-deprecated
 MemFsEditor.prototype.write = write;
