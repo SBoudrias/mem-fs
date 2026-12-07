@@ -1,7 +1,6 @@
 import type { Store } from 'mem-fs';
 import type { StatefulFile } from 'mem-fs/state';
 import type Vinyl from 'vinyl';
-import read from './actions/read.ts';
 import readJSON from './actions/read-json.ts';
 import write from './actions/write.ts';
 import writeJSON from './actions/write-json.ts';
@@ -79,10 +78,38 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
   globAsync(patterns: string | string[], options: GlobOptions = {}): Promise<string[]> {
     return globFilesAsync(this, patterns, options);
   }
+
+  read(filepath: string, options?: never): string;
+  read<const DefaultType extends string | null | undefined>(
+    filepath: string,
+    options: { raw?: false; defaults: DefaultType },
+  ): string | DefaultType;
+  read(filepath: string, options: { raw: true; defaults?: never }): Buffer;
+  read<const DefaultType extends Buffer | null | undefined>(
+    filepath: string,
+    options: { raw: true; defaults: DefaultType },
+  ): Buffer | DefaultType;
+  read(
+    filepath: string,
+    options?: { raw?: boolean; defaults?: string | Buffer | null | undefined },
+  ): Buffer | string | null | undefined {
+    const resolvedOptions = options ?? { raw: false };
+    const file = this.store.get(filepath);
+
+    if (file.contents === null) {
+      if ('defaults' in resolvedOptions) {
+        return resolvedOptions.defaults;
+      }
+
+      throw new Error(`${filepath} doesn't exist`);
+    }
+
+    const raw = resolvedOptions.raw ?? false;
+    return raw ? file.contents : file.contents.toString();
+  }
 }
 
 export interface MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFile> {
-  read: typeof read;
   readJSON: typeof readJSON;
   // Referencing the function type, not the deprecated overload.
   // oxlint-disable-next-line typescript/no-deprecated
@@ -101,7 +128,6 @@ export interface MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEdit
   dump: typeof dump<EditorFile>;
 }
 
-MemFsEditor.prototype.read = read;
 MemFsEditor.prototype.readJSON = readJSON;
 // Referencing the function, not the deprecated overload.
 // oxlint-disable-next-line typescript/no-deprecated
