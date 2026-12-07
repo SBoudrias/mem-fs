@@ -11,7 +11,6 @@ import { copy } from './actions/copy.ts';
 import { copyTpl } from './actions/copy-tpl.ts';
 import { copyAsync } from './actions/copy-async.ts';
 import copyTplAsync from './actions/copy-tpl-async.ts';
-import move from './actions/move.ts';
 import commit from './actions/commit.ts';
 import { globFiles, globFilesAsync, type GlobOptions } from './glob.ts';
 import { dumpFiles, type MemFsEditorFileDump } from './dump.ts';
@@ -162,6 +161,17 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
   delete(paths: string | string[], options: GlobOptions = {}): void {
     deleteFiles(this, paths, options);
   }
+
+  /** Move a file to a new path, deleting the original. */
+  move(from: string, to: string, options?: Parameters<MemFsEditor['copy']>[2]): void {
+    // `copy` and `delete` are prototype actions typed against the default `MemFsEditor`
+    // (`this: MemFsEditor`), which the generic class cannot satisfy, and TS2352 forces
+    // the assertion through `unknown`.
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const editor = this as unknown as MemFsEditor;
+    editor.copy(from, to, options);
+    editor.delete(from, options);
+  }
 }
 
 export interface MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFile> {
@@ -176,7 +186,6 @@ export interface MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEdit
   copyTpl: typeof copyTpl;
   copyAsync: typeof copyAsync;
   copyTplAsync: typeof copyTplAsync;
-  move: typeof move;
   commit: typeof commit<EditorFile>;
 }
 
@@ -191,7 +200,6 @@ MemFsEditor.prototype.copy = copy;
 MemFsEditor.prototype.copyTpl = copyTpl;
 MemFsEditor.prototype.copyAsync = copyAsync;
 MemFsEditor.prototype.copyTplAsync = copyTplAsync;
-MemFsEditor.prototype.move = move;
 MemFsEditor.prototype.commit = commit;
 
 export function create<T extends MemFsEditorFile>(
