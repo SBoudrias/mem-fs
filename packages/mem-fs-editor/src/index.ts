@@ -2,8 +2,7 @@ import type { Store } from 'mem-fs';
 import type { StatefulFile } from 'mem-fs/state';
 import { EOL } from 'node:os';
 import type Vinyl from 'vinyl';
-import write from './actions/write.ts';
-import writeJSON from './actions/write-json.ts';
+import write, { type WriteOptions } from './actions/write.ts';
 import extendJSON from './actions/extend-json.ts';
 import appendTpl from './actions/append-tpl.ts';
 import { copy } from './actions/copy.ts';
@@ -14,7 +13,7 @@ import commit from './actions/commit.ts';
 import { globFiles, globFilesAsync, type GlobOptions } from './glob.ts';
 import { dumpFiles, type MemFsEditorFileDump } from './dump.ts';
 import { deleteFiles } from './delete.ts';
-import { DEFAULT_JSON, type JSONOptions } from './json.ts';
+import { DEFAULT_JSON, type JSONOptions, type JSONReplacer } from './json.ts';
 
 export type { PipelineOptions, FileTransform } from 'mem-fs';
 export type { GlobOptions } from './glob.ts';
@@ -189,13 +188,37 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
       return defaults;
     }
   }
+
+  writeJSON(
+    ...[filepath, contents, replacer, space, options]: [
+      filepath: string,
+      contents: unknown,
+      replacer?: JSONReplacer,
+      space?: string | number,
+      options?: WriteOptions,
+    ]
+  ): string {
+    // `write` is a prototype action typed against the default `MemFsEditor`
+    // (`this: MemFsEditor`), which the generic class cannot satisfy, and TS2352 forces
+    // the assertion through `unknown`.
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const editor = this as unknown as MemFsEditor;
+    return editor.write(
+      filepath,
+      this.json.stringify(contents, {
+        originalText: this.read(filepath, { defaults: undefined }),
+        replacer,
+        space,
+      }),
+      options,
+    );
+  }
 }
 
 export interface MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFile> {
   // Referencing the function type, not the deprecated overload.
   // oxlint-disable-next-line typescript/no-deprecated
   write: typeof write;
-  writeJSON: typeof writeJSON;
   extendJSON: typeof extendJSON;
   appendTpl: typeof appendTpl;
   copy: typeof copy;
@@ -208,7 +231,6 @@ export interface MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEdit
 // Referencing the function, not the deprecated overload.
 // oxlint-disable-next-line typescript/no-deprecated
 MemFsEditor.prototype.write = write;
-MemFsEditor.prototype.writeJSON = writeJSON;
 MemFsEditor.prototype.extendJSON = extendJSON;
 MemFsEditor.prototype.appendTpl = appendTpl;
 MemFsEditor.prototype.copy = copy;
