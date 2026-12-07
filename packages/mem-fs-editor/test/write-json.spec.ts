@@ -13,10 +13,10 @@ describe('#writeJSON()', () => {
   it('stringify with optional arguments (for JSON.stringify)', () => {
     const filepath = getFixture('does-not-exist.txt');
     const contents = { foo: 'bar' };
-    vi.spyOn(memFs, 'write');
+    const writeSpy = vi.spyOn(memFs, 'write');
     memFs.writeJSON(filepath, contents, null, 2);
-    expect(memFs.write).toHaveBeenCalledOnce();
-    expect(memFs.write).toHaveBeenCalledWith(
+    expect(writeSpy).toHaveBeenCalledOnce();
+    expect(writeSpy).toHaveBeenCalledWith(
       filepath,
       `${JSON.stringify(contents, null, 2)}\n`,
       undefined,
@@ -26,10 +26,10 @@ describe('#writeJSON()', () => {
   it('defaults indentation to 2 if stringify argument is not provided', () => {
     const filepath = getFixture('does-not-exist.txt');
     const contents = { foo: 'bar' };
-    vi.spyOn(memFs, 'write');
+    const writeSpy = vi.spyOn(memFs, 'write');
     memFs.writeJSON(filepath, contents);
-    expect(memFs.write).toHaveBeenCalledOnce();
-    expect(memFs.write).toHaveBeenCalledWith(
+    expect(writeSpy).toHaveBeenCalledOnce();
+    expect(writeSpy).toHaveBeenCalledWith(
       filepath,
       `${JSON.stringify(contents, null, 2)}\n`,
       undefined,
@@ -39,7 +39,7 @@ describe('#writeJSON()', () => {
   it('stringifies with a replacer function', () => {
     const filepath = getFixture('does-not-exist.txt');
     const contents = { foo: 'bar', secret: true };
-    vi.spyOn(memFs, 'write');
+    const writeSpy = vi.spyOn(memFs, 'write');
 
     memFs.writeJSON(
       filepath,
@@ -48,7 +48,7 @@ describe('#writeJSON()', () => {
       2,
     );
 
-    expect(memFs.write).toHaveBeenCalledWith(
+    expect(writeSpy).toHaveBeenCalledWith(
       filepath,
       `${JSON.stringify(
         contents,
@@ -76,10 +76,10 @@ describe('#writeJSON()', () => {
   it('calls write() with stringified JSON object', () => {
     const filepath = getFixture('does-not-exist.txt');
     const contents = { foo: 'bar' };
-    vi.spyOn(memFs, 'write');
+    const writeSpy = vi.spyOn(memFs, 'write');
     memFs.writeJSON(filepath, contents);
-    expect(memFs.write).toHaveBeenCalledOnce();
-    expect(memFs.write).toHaveBeenCalledWith(
+    expect(writeSpy).toHaveBeenCalledOnce();
+    expect(writeSpy).toHaveBeenCalledWith(
       filepath,
       `${JSON.stringify(contents, null, 2)}\n`,
       undefined,
