@@ -268,6 +268,9 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
   }
 }
 
+// Declaration merging: this interface adds the remaining prototype actions to the
+// class above; it goes away as those actions become class methods.
+// oxlint-disable-next-line typescript/no-unsafe-declaration-merging
 export interface MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFile> {
   appendTpl: typeof appendTpl;
   copyTpl: typeof copyTpl;

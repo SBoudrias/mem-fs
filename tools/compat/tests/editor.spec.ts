@@ -41,6 +41,7 @@ describe('mem-fs-editor compat', () => {
       fs.writeFileSync(file, 'old');
 
       editor.write(file, 'new');
+
       expect(editor.read(file)).toBe('new');
     });
 
@@ -49,7 +50,9 @@ describe('mem-fs-editor compat', () => {
       fs.writeFileSync(file, '{"a":1}');
 
       expect(editor.readJSON(file)).toEqual({ a: 1 });
+
       editor.extendJSON(file, { b: 2 });
+
       expect(editor.readJSON(file)).toEqual({ a: 1, b: 2 });
     });
   });
@@ -59,9 +62,11 @@ describe('mem-fs-editor compat', () => {
       const file = path.join(workdir, 'a.txt');
 
       editor.write(file, 'content');
+
       expect(fs.existsSync(file)).toBe(false);
 
       await editor.commit();
+
       expect(fs.readFileSync(file, 'utf8')).toBe('content');
     });
 
@@ -152,6 +157,7 @@ describe('mem-fs-editor compat', () => {
       editor.write(path.join(workdir, 'b.txt'), '2');
 
       const dumped = editor.dump(workdir);
+
       expect(Object.keys(dumped).toSorted()).toEqual(['a.txt', 'b.txt']);
     });
 
