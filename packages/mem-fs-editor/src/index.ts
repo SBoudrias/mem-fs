@@ -13,16 +13,18 @@ import { globFiles, globFilesAsync, type GlobOptions } from './glob.ts';
 import { dumpFiles, type MemFsEditorFileDump } from './dump.ts';
 import { deleteFiles } from './delete.ts';
 import { writeInternal, resolveWriteOptions, type WriteOptions } from './write.ts';
+import { ejs as createDefaultEjs } from '@mem-fs/ejs';
 import { DEFAULT_JSON, type JSONOptions, type JSONReplacer } from './json.ts';
-import {
-  requireTemplate,
-  resolveTemplate,
-  type ExtractTemplateOptions,
-  type ResolvedTemplate,
-  type Template,
-  type TemplateData,
-  type TemplateOptions,
+import type {
+  AsyncTemplate,
+  ExtractTemplateOptions,
+  ResolvedTemplate,
+  Template,
+  TemplateData,
+  TemplateOptions,
 } from './template.ts';
+
+const DEFAULT_TEMPLATE = createDefaultEjs();
 
 type AppendOptions = {
   create?: boolean;
@@ -109,7 +111,17 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
     } = {},
   ) {
     this.store = store;
-    this.template = resolveTemplate(options.template);
+    if (options.template === undefined) {
+      this.template = DEFAULT_TEMPLATE;
+    } else if (typeof options.template === 'function') {
+      this.template = { render: options.template, renderAsync: undefined };
+    } else {
+      this.template = {
+        render: options.template.render,
+        renderAsync: options.template.renderAsync,
+      };
+    }
+
     if (options.json === undefined) {
       this.json = DEFAULT_JSON;
     } else {
@@ -208,9 +220,17 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
     data?: TemplateData,
     options?: AppendTplOptions<ExtractTemplateOptions<this['template']>>,
   ): void {
-    const template = requireTemplate(this.template.render, 'appendTpl');
+    const { render } = this.template;
+    if (!render) {
+      throw new Error(
+        'mem-fs-editor: appendTpl() requires a synchronous template renderer; pass template.render to create(store, { template })',
+      );
+    }
+
     // Inline template: no source file, and the file appended to is `to`.
-    const { contents: rendered } = template(
+    // Callers pass options typed via `ExtractTemplateOptions<this['template']>`.
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const { contents: rendered } = (render as Template)(
       {
         destinationPath: path.resolve(to),
         to,
@@ -302,7 +322,13 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
     options?: CopyTplOptions<ExtractTemplateOptions<this['template']>>,
     compatOptions?: CopyTplCompatOptions,
   ): void {
-    const template = requireTemplate(this.template.render, 'copyTpl');
+    const { render } = this.template;
+    if (!render) {
+      throw new Error(
+        'mem-fs-editor: copyTpl() requires a synchronous template renderer; pass template.render to create(store, { template }) or use copyTplAsync()',
+      );
+    }
+
     const resolvedOptions = resolveCopyTplOptions(options, compatOptions);
 
     copyFiles(this, from, to, {
@@ -315,7 +341,9 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
         data: fileData,
         options: fileOptions,
       }) => {
-        const result = template(
+        // Callers pass options typed via `ExtractTemplateOptions<this['template']>`.
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+        const result = (render as Template)(
           { sourcePath, destinationPath, to, contents },
           fileData,
           fileOptions,
@@ -332,10 +360,13 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
     options?: CopyTplAsyncOptions<ExtractTemplateOptions<this['template']>>,
     compatOptions?: CopyTplAsyncCompatOptions,
   ): Promise<void> {
-    const template = requireTemplate(
-      this.template.renderAsync ?? this.template.render,
-      'copyTplAsync',
-    );
+    const render = this.template.renderAsync ?? this.template.render;
+    if (!render) {
+      throw new Error(
+        'mem-fs-editor: copyTplAsync() requires a template renderer; pass template.renderAsync or template.render to create(store, { template })',
+      );
+    }
+
     const resolvedOptions = resolveCopyTplOptions(options, compatOptions);
 
     await copyFilesAsync(this, from, to, {
@@ -348,7 +379,9 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
         data: fileData,
         options: fileOptions,
       }) => {
-        const result = await template(
+        // Callers pass options typed via `ExtractTemplateOptions<this['template']>`.
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+        const result = await (render as AsyncTemplate)(
           { sourcePath, destinationPath, to, contents },
           fileData,
           fileOptions,
