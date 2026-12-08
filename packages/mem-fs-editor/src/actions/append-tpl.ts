@@ -1,5 +1,5 @@
 import path from 'node:path';
-import type { MemFsEditor } from '../index.ts';
+import type { MemFsEditor, MemFsEditorFile } from '../index.ts';
 import {
   requireTemplate,
   type DefaultTemplateOptions,
@@ -11,8 +11,11 @@ export type AppendTplOptions<TemplateTransformOptions = DefaultTemplateOptions> 
     transformOptions?: TemplateTransformOptions;
   };
 
-export default function appendTpl<TemplateTransformOptions = DefaultTemplateOptions>(
-  editor: MemFsEditor,
+export default function appendTpl<
+  EditorFile extends MemFsEditorFile,
+  TemplateTransformOptions = DefaultTemplateOptions,
+>(
+  editor: MemFsEditor<EditorFile>,
   to: string,
   contents: string | Buffer,
   data?: TemplateData,

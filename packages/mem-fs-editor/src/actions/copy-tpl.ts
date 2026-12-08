@@ -1,4 +1,4 @@
-import type { MemFsEditor } from '../index.ts';
+import type { MemFsEditor, MemFsEditorFile } from '../index.ts';
 import {
   requireTemplate,
   toFileTransformResult,
@@ -17,8 +17,11 @@ export type CopyTplOptions<TemplateTransformOptions = DefaultTemplateOptions> =
     transformOptions?: TemplateTransformOptions;
   };
 
-export function copyTpl<TemplateTransformOptions = DefaultTemplateOptions>(
-  editor: MemFsEditor,
+export function copyTpl<
+  EditorFile extends MemFsEditorFile,
+  TemplateTransformOptions = DefaultTemplateOptions,
+>(
+  editor: MemFsEditor<EditorFile>,
   from: string | string[],
   to: string,
   data: TemplateData = {},
