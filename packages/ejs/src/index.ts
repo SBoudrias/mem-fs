@@ -60,7 +60,9 @@ export function ejs(defaultOptions: ejsEngine.Options = {}): EjsAdapter {
     render(file, data, options) {
       const merged = resolveOptions(file, options);
       if (merged.async === true) {
-        throw new Error('Async EJS rendering is not supported');
+        throw new Error(
+          '@mem-fs/ejs: render() does not support async EJS rendering; use renderAsync() (or copyTplAsync()) instead',
+        );
       }
 
       const outputPath =

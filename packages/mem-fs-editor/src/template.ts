@@ -68,17 +68,13 @@ export type ResolvedTemplate<TOptions = unknown> = {
   renderAsync: AsyncTemplate<TOptions> | undefined;
 };
 
-/**
- * Default EJS template adapter (`@mem-fs/ejs`), used when
- * `create(store, { template })` is omitted.
- */
-export const DEFAULT_TEMPLATE = createDefaultEjs();
+const defaultTemplate = createDefaultEjs();
 
 /**
  * Options type accepted by the default `@mem-fs/ejs` template adapter.
  */
 export type DefaultTemplateOptions = NonNullable<
-  Parameters<typeof DEFAULT_TEMPLATE.render>[2]
+  Parameters<typeof defaultTemplate.render>[2]
 >;
 
 /**
@@ -100,7 +96,7 @@ export function resolveTemplate(
   option: Template<never> | TemplateOptions<never> | undefined,
 ): ResolvedTemplate<never> {
   if (option === undefined) {
-    return DEFAULT_TEMPLATE;
+    return defaultTemplate;
   }
 
   if (typeof option === 'function') {
@@ -113,53 +109,32 @@ export function resolveTemplate(
   };
 }
 
-/**
- * Extract the 4-field `TemplateFile` from a `copy()` / `copyAsync()` transform input.
- */
-export function toTemplateFile(
-  file: { sourcePath: string; destinationPath: string; contents: Buffer },
-  to: string,
-): TemplateFile {
-  return {
-    sourcePath: file.sourcePath,
-    destinationPath: file.destinationPath,
-    to,
-    contents: file.contents,
-  };
-}
+const MISSING_RENDERER_MESSAGE = {
+  copyTpl:
+    'mem-fs-editor: copyTpl() requires a synchronous template renderer; pass template.render to create(store, { template }) or use copyTplAsync()',
+  appendTpl:
+    'mem-fs-editor: appendTpl() requires a synchronous template renderer; pass template.render to create(store, { template })',
+  copyTplAsync:
+    'mem-fs-editor: copyTplAsync() requires a template renderer; pass template.renderAsync or template.render to create(store, { template })',
+} as const;
 
 /**
- * Normalize a renderer result so omitted `path` defaults to `destinationPath`.
- */
-export function toFileTransformResult(
-  destinationPath: string,
-  result: TemplateResult,
-): { path: string; contents: string | Buffer } {
-  return {
-    path: result.path ?? destinationPath,
-    contents: result.contents,
-  };
-}
-
-/**
- * The renderer a method needs, or an error telling how to configure it.
+ * The renderer a method needs, or an error explaining what to configure instead.
  */
 export function requireTemplate(
   template: Template<never> | undefined,
-  method: string,
+  method: 'copyTpl' | 'appendTpl',
 ): Template;
 export function requireTemplate(
   template: AsyncTemplate<never> | undefined,
-  method: string,
+  method: 'copyTplAsync',
 ): AsyncTemplate;
 export function requireTemplate(
   template: Template<never> | AsyncTemplate<never> | undefined,
-  method: string,
+  method: keyof typeof MISSING_RENDERER_MESSAGE,
 ): Template | AsyncTemplate {
   if (template === undefined) {
-    throw new Error(
-      `${method}() needs a template renderer: configure template.render on create(store, { template })`,
-    );
+    throw new Error(MISSING_RENDERER_MESSAGE[method]);
   }
 
   // Callers pass options typed via `ExtractTemplateOptions<this['template']>`,

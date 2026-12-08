@@ -158,10 +158,14 @@ describe('template renderers', () => {
 
     expect(() => {
       memFs.copyTpl(filepath, to);
-    }).toThrow('copyTpl() needs a template renderer');
+    }).toThrow(
+      'mem-fs-editor: copyTpl() requires a synchronous template renderer; pass template.render to create(store, { template }) or use copyTplAsync()',
+    );
     expect(() => {
       memFs.appendTpl(filepath, 'appended');
-    }).toThrow('appendTpl() needs a template renderer');
+    }).toThrow(
+      'mem-fs-editor: appendTpl() requires a synchronous template renderer; pass template.render to create(store, { template })',
+    );
   });
 
   it('throws on all template methods with empty { template: {} }', async () => {
@@ -170,13 +174,17 @@ describe('template renderers', () => {
 
     expect(() => {
       memFs.copyTpl(filepath, '/new/path/file.txt');
-    }).toThrow('copyTpl() needs a template renderer');
+    }).toThrow(
+      'mem-fs-editor: copyTpl() requires a synchronous template renderer; pass template.render to create(store, { template }) or use copyTplAsync()',
+    );
     await expect(memFs.copyTplAsync(filepath, '/new/path/file.txt')).rejects.toThrow(
-      'copyTplAsync() needs a template renderer',
+      'mem-fs-editor: copyTplAsync() requires a template renderer; pass template.renderAsync or template.render to create(store, { template })',
     );
     expect(() => {
       memFs.appendTpl(filepath, 'appended');
-    }).toThrow('appendTpl() needs a template renderer');
+    }).toThrow(
+      'mem-fs-editor: appendTpl() requires a synchronous template renderer; pass template.render to create(store, { template })',
+    );
   });
 
   it('appendTpl() passes undefined sourcePath for inline templates', () => {

@@ -150,7 +150,9 @@ describe('@mem-fs/ejs', () => {
         { name: 'x' },
         { async: true },
       ),
-    ).toThrow('Async EJS rendering is not supported');
+    ).toThrow(
+      '@mem-fs/ejs: render() does not support async EJS rendering; use renderAsync() (or copyTplAsync()) instead',
+    );
   });
 
   it('supports async EJS rendering and path rendering in renderAsync()', async () => {

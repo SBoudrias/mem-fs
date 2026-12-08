@@ -6,18 +6,8 @@ import { EOL } from 'node:os';
 import path from 'node:path';
 import File from 'vinyl';
 import extend from 'deep-extend';
-import appendTpl, { type AppendTplOptions } from './actions/append-tpl.ts';
 import { copyFiles, type CopyOptions } from './copy.ts';
-import {
-  copyTpl,
-  type CopyTplCompatOptions,
-  type CopyTplOptions,
-} from './actions/copy-tpl.ts';
 import { copyFilesAsync, type CopyAsyncOptions } from './copy-async.ts';
-import copyTplAsync, {
-  type CopyTplAsyncCompatOptions,
-  type CopyTplAsyncOptions,
-} from './actions/copy-tpl-async.ts';
 import commit from './actions/commit.ts';
 import { globFiles, globFilesAsync, type GlobOptions } from './glob.ts';
 import { dumpFiles, type MemFsEditorFileDump } from './dump.ts';
@@ -25,6 +15,7 @@ import { deleteFiles } from './delete.ts';
 import { writeInternal, resolveWriteOptions, type WriteOptions } from './write.ts';
 import { DEFAULT_JSON, type JSONOptions, type JSONReplacer } from './json.ts';
 import {
+  requireTemplate,
   resolveTemplate,
   type ExtractTemplateOptions,
   type ResolvedTemplate,
@@ -32,6 +23,58 @@ import {
   type TemplateData,
   type TemplateOptions,
 } from './template.ts';
+
+type AppendOptions = {
+  create?: boolean;
+  trimEnd?: boolean;
+  separator?: string;
+  metadata?: Record<string, unknown>;
+};
+
+type AppendTplOptions<TOptions> = AppendOptions & {
+  transformOptions?: TOptions;
+};
+
+type CopyTplCompatOptions = Omit<
+  CopyOptions,
+  'fileTransform' | 'transformData' | 'transformOptions'
+>;
+
+type CopyTplOptions<TOptions> = CopyTplCompatOptions & {
+  transformOptions?: TOptions;
+};
+
+type CopyTplAsyncCompatOptions = Omit<
+  CopyAsyncOptions,
+  'fileTransform' | 'transformData' | 'transformOptions'
+>;
+
+type CopyTplAsyncOptions<TOptions> = CopyTplAsyncCompatOptions & {
+  transformOptions?: TOptions;
+};
+
+function resolveCopyTplOptions<
+  TCompat extends CopyTplCompatOptions | CopyTplAsyncCompatOptions,
+  TOptions,
+>(
+  options: (TCompat & { transformOptions?: TOptions }) | undefined,
+  compatOptions: TCompat | undefined,
+): (TCompat & { transformOptions?: TOptions }) | undefined {
+  /* v8 ignore next -- @preserve */
+  if (compatOptions) {
+    // Backward compatibility: in compat mode `options` carries the template
+    // options at runtime despite its declared type.
+    return {
+      ...compatOptions,
+      ...(options !== undefined && {
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+        transformOptions: options as unknown as TOptions,
+      }),
+    };
+  }
+
+  return options;
+}
 
 export type { PipelineOptions, FileTransform } from 'mem-fs';
 export type { GlobOptions } from './glob.ts';
@@ -135,16 +178,7 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
     return raw ? file.contents : file.contents.toString();
   }
 
-  append(
-    to: string,
-    contents: string | Buffer,
-    options?: {
-      create?: boolean;
-      trimEnd?: boolean;
-      separator?: string;
-      metadata?: Record<string, unknown>;
-    },
-  ): void {
+  append(to: string, contents: string | Buffer, options?: AppendOptions): void {
     const opts = {
       create: false,
       trimEnd: true,
@@ -174,7 +208,19 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
     data?: TemplateData,
     options?: AppendTplOptions<ExtractTemplateOptions<this['template']>>,
   ): void {
-    appendTpl(this, to, contents, data, options);
+    const template = requireTemplate(this.template.render, 'appendTpl');
+    // Inline template: no source file, and the file appended to is `to`.
+    const { contents: rendered } = template(
+      {
+        destinationPath: path.resolve(to),
+        to,
+        contents: Buffer.from(contents),
+      },
+      data,
+      options?.transformOptions,
+    );
+
+    this.append(to, rendered, options);
   }
 
   /**
@@ -252,21 +298,64 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
   copyTpl(
     from: string | string[],
     to: string,
-    data?: TemplateData,
+    data: TemplateData = {},
     options?: CopyTplOptions<ExtractTemplateOptions<this['template']>>,
     compatOptions?: CopyTplCompatOptions,
   ): void {
-    copyTpl(this, from, to, data, options, compatOptions);
+    const template = requireTemplate(this.template.render, 'copyTpl');
+    const resolvedOptions = resolveCopyTplOptions(options, compatOptions);
+
+    copyFiles(this, from, to, {
+      ...resolvedOptions,
+      transformData: data,
+      fileTransform: ({
+        sourcePath,
+        destinationPath,
+        contents,
+        data: fileData,
+        options: fileOptions,
+      }) => {
+        const result = template(
+          { sourcePath, destinationPath, to, contents },
+          fileData,
+          fileOptions,
+        );
+        return { path: result.path ?? destinationPath, contents: result.contents };
+      },
+    });
   }
 
-  copyTplAsync(
+  async copyTplAsync(
     from: string | string[],
     to: string,
-    data?: TemplateData,
+    data: TemplateData = {},
     options?: CopyTplAsyncOptions<ExtractTemplateOptions<this['template']>>,
     compatOptions?: CopyTplAsyncCompatOptions,
   ): Promise<void> {
-    return copyTplAsync(this, from, to, data, options, compatOptions);
+    const template = requireTemplate(
+      this.template.renderAsync ?? this.template.render,
+      'copyTplAsync',
+    );
+    const resolvedOptions = resolveCopyTplOptions(options, compatOptions);
+
+    await copyFilesAsync(this, from, to, {
+      ...resolvedOptions,
+      transformData: data,
+      fileTransform: async ({
+        sourcePath,
+        destinationPath,
+        contents,
+        data: fileData,
+        options: fileOptions,
+      }) => {
+        const result = await template(
+          { sourcePath, destinationPath, to, contents },
+          fileData,
+          fileOptions,
+        );
+        return { path: result.path ?? destinationPath, contents: result.contents };
+      },
+    });
   }
 
   readJSON(filepath: string, defaults?: undefined): object | undefined;
