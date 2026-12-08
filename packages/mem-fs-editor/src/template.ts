@@ -69,14 +69,3 @@ export type TemplateOptions<TOptions = unknown> = {
 export type DefaultTemplateOptions = NonNullable<
   Parameters<ReturnType<typeof createDefaultEjs>['render']>[2]
 >;
-
-/**
- * Derive the `transformOptions` type for `copyTpl()`, `copyTplAsync()`, and
- * `appendTpl()` from an editor's `template` property.
- */
-export type ExtractTemplateOptions<T> =
-  T extends TemplateOptions<infer O>
-    ? [O] extends [never]
-      ? DefaultTemplateOptions
-      : O
-    : DefaultTemplateOptions;

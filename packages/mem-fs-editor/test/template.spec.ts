@@ -4,12 +4,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { create as createMemFs } from 'mem-fs';
 import { ejs as ejsAdapter } from '@mem-fs/ejs';
-import { type MemFsEditor, type MemFsEditorFile, create } from '../src/index.ts';
+import { MemFsEditor, type MemFsEditorFile, create } from '../src/index.ts';
 import type {
   AsyncTemplate,
   DefaultTemplateOptions,
   Template,
   TemplateFile,
+  TemplateOptions,
 } from '../src/template.ts';
 import { getFixture } from './fixtures.ts';
 
@@ -286,6 +287,9 @@ describe('template renderers', () => {
     const explicitEjsEditor = create(store, { template: ejsAdapter() });
     const legacyTyped: MemFsEditor = defaultEditor;
 
+    expectTypeOf(defaultEditor.template).toEqualTypeOf<
+      TemplateOptions<DefaultTemplateOptions>
+    >();
     expectTypeOf<
       NonNullable<Parameters<typeof defaultEditor.copyTpl>[3]>['transformOptions']
     >().toEqualTypeOf<DefaultTemplateOptions | undefined>();
@@ -305,8 +309,8 @@ describe('template renderers', () => {
       NonNullable<Parameters<typeof legacyTyped.copyTpl>[3]>['transformOptions']
     >().toEqualTypeOf<DefaultTemplateOptions | undefined>();
 
-    // Custom engine (sync function, { render, renderAsync }, or { renderAsync }):
-    // infers CustomOptions on copyTpl, copyTplAsync, and appendTpl
+    // Custom engine (sync function, { render, renderAsync }, { renderAsync }, or constructor):
+    // infers CustomOptions on template, copyTpl, copyTplAsync, and appendTpl
     const customSyncEditor = create(store, { template: customRender });
     const customBothEditor = create(store, {
       template: { render: customRender, renderAsync: customRenderAsync },
@@ -314,7 +318,14 @@ describe('template renderers', () => {
     const customAsyncOnlyEditor = create(store, {
       template: { renderAsync: customRenderAsync },
     });
+    const customClassEditor = new MemFsEditor(store, { template: customRender });
 
+    expectTypeOf(customSyncEditor.template).toEqualTypeOf<
+      TemplateOptions<CustomOptions>
+    >();
+    expectTypeOf(customClassEditor.template).toEqualTypeOf<
+      TemplateOptions<CustomOptions>
+    >();
     expectTypeOf<
       NonNullable<Parameters<typeof customSyncEditor.copyTpl>[3]>['transformOptions']
     >().toEqualTypeOf<CustomOptions | undefined>();
@@ -331,6 +342,9 @@ describe('template renderers', () => {
       NonNullable<
         Parameters<typeof customAsyncOnlyEditor.copyTplAsync>[3]
       >['transformOptions']
+    >().toEqualTypeOf<CustomOptions | undefined>();
+    expectTypeOf<
+      NonNullable<Parameters<typeof customClassEditor.copyTpl>[3]>['transformOptions']
     >().toEqualTypeOf<CustomOptions | undefined>();
 
     // No engine ({ template: {} }) or untyped inline renderer: infers unknown (not EJS)

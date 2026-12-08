@@ -66,12 +66,17 @@ const defaultFileTransform: NonNullable<CopySingleOptions['fileTransform']> = ({
   contents,
 });
 
+type CopyEditor<EditorFile extends MemFsEditorFile> = Pick<
+  MemFsEditor<EditorFile>,
+  'store' | 'exists' | 'glob' | 'append'
+>;
+
 function copySingle<
   const TransformData = unknown,
   const TransformOptions = unknown,
   EditorFile extends MemFsEditorFile = VinylMemFsEditorFile,
 >(
-  editor: MemFsEditor<EditorFile>,
+  editor: CopyEditor<EditorFile>,
   from: string,
   to: string,
   options: CopySingleOptions<TransformData, TransformOptions> = {},
@@ -136,7 +141,7 @@ export function copyFiles<
   const TransformOptions = unknown,
   EditorFile extends MemFsEditorFile = VinylMemFsEditorFile,
 >(
-  editor: MemFsEditor<EditorFile>,
+  editor: CopyEditor<EditorFile>,
   from: string | string[],
   to: string,
   options: CopyOptions<TransformData, TransformOptions> = {},

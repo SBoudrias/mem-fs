@@ -16,8 +16,7 @@ import { writeInternal, resolveWriteOptions, type WriteOptions } from './write.t
 import { ejs } from '@mem-fs/ejs';
 import { DEFAULT_JSON, type JSONOptions, type JSONReplacer } from './json.ts';
 import type {
-  AsyncTemplate,
-  ExtractTemplateOptions,
+  DefaultTemplateOptions,
   Template,
   TemplateData,
   TemplateOptions,
@@ -30,27 +29,15 @@ type AppendOptions = {
   metadata?: Record<string, unknown>;
 };
 
-type AppendTplOptions<TOptions> = AppendOptions & {
-  transformOptions?: TOptions;
-};
-
 type CopyTplCompatOptions = Omit<
   CopyOptions,
   'fileTransform' | 'transformData' | 'transformOptions'
 >;
 
-type CopyTplOptions<TOptions> = CopyTplCompatOptions & {
-  transformOptions?: TOptions;
-};
-
 type CopyTplAsyncCompatOptions = Omit<
   CopyAsyncOptions,
   'fileTransform' | 'transformData' | 'transformOptions'
 >;
-
-type CopyTplAsyncOptions<TOptions> = CopyTplAsyncCompatOptions & {
-  transformOptions?: TOptions;
-};
 
 function resolveCopyTplOptions<
   TCompat extends CopyTplCompatOptions | CopyTplAsyncCompatOptions,
@@ -91,25 +78,34 @@ export interface VinylMemFsEditorFile
 
 // Declaration merging: the interface below adds methods to the class.
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging
-export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFile> {
+export class MemFsEditor<
+  EditorFile extends MemFsEditorFile = VinylMemFsEditorFile,
+  TemplateTransformOptions = DefaultTemplateOptions,
+> {
   store: Store<EditorFile>;
   readonly json: JSONOptions;
   /**
    * Template renderer(s) used by `copyTpl()`, `copyTplAsync()` and
    * `appendTpl()`, set at construction time via `create(store, { template })`.
    */
-  readonly template: TemplateOptions<never>;
+  readonly template: TemplateOptions<TemplateTransformOptions>;
 
   constructor(
     store: Store<EditorFile>,
     options: {
       json?: JSONOptions;
-      template?: Template<never> | TemplateOptions<never> | undefined;
+      template?:
+        | Template<TemplateTransformOptions>
+        | TemplateOptions<TemplateTransformOptions>
+        | undefined;
     } = {},
   ) {
     this.store = store;
     if (options.template === undefined) {
-      this.template = ejs();
+      // Only reachable when `template` is omitted, where
+      // `TemplateTransformOptions` defaults to `DefaultTemplateOptions`.
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+      this.template = ejs() as TemplateOptions<TemplateTransformOptions>;
     } else if (typeof options.template === 'function') {
       this.template = { render: options.template };
     } else {
@@ -212,7 +208,7 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
     to: string,
     contents: string | Buffer,
     data?: TemplateData,
-    options?: AppendTplOptions<ExtractTemplateOptions<this['template']>>,
+    options?: AppendOptions & { transformOptions?: TemplateTransformOptions },
   ): void {
     const { render } = this.template;
     if (!render) {
@@ -222,9 +218,7 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
     }
 
     // Inline template: no source file, and the file appended to is `to`.
-    // Callers pass options typed via `ExtractTemplateOptions<this['template']>`.
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-    const { contents: rendered } = (render as Template)(
+    const { contents: rendered } = render(
       {
         destinationPath: path.resolve(to),
         to,
@@ -313,7 +307,7 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
     from: string | string[],
     to: string,
     data: TemplateData = {},
-    options?: CopyTplOptions<ExtractTemplateOptions<this['template']>>,
+    options?: CopyTplCompatOptions & { transformOptions?: TemplateTransformOptions },
     compatOptions?: CopyTplCompatOptions,
   ): void {
     const { render } = this.template;
@@ -335,9 +329,7 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
         data: fileData,
         options: fileOptions,
       }) => {
-        // Callers pass options typed via `ExtractTemplateOptions<this['template']>`.
-        // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-        const result = (render as Template)(
+        const result = render(
           { sourcePath, destinationPath, to, contents },
           fileData,
           fileOptions,
@@ -351,7 +343,9 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
     from: string | string[],
     to: string,
     data: TemplateData = {},
-    options?: CopyTplAsyncOptions<ExtractTemplateOptions<this['template']>>,
+    options?: CopyTplAsyncCompatOptions & {
+      transformOptions?: TemplateTransformOptions;
+    },
     compatOptions?: CopyTplAsyncCompatOptions,
   ): Promise<void> {
     const render = this.template.renderAsync ?? this.template.render;
@@ -373,9 +367,7 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
         data: fileData,
         options: fileOptions,
       }) => {
-        // Callers pass options typed via `ExtractTemplateOptions<this['template']>`.
-        // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-        const result = await (render as AsyncTemplate)(
+        const result = await render(
           { sourcePath, destinationPath, to, contents },
           fileData,
           fileOptions,
@@ -442,7 +434,11 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
 // Declaration merging: this interface adds the remaining prototype actions to the
 // class above; it goes away as those actions become class methods.
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging
-export interface MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFile> {
+export interface MemFsEditor<
+  EditorFile extends MemFsEditorFile = VinylMemFsEditorFile,
+  // oxlint-disable-next-line no-unused-vars
+  TemplateTransformOptions = DefaultTemplateOptions,
+> {
   commit: typeof commit<EditorFile>;
 }
 
@@ -456,18 +452,23 @@ export function create<T extends MemFsEditorFile, TemplateTransformOptions = unk
   store: Store<T>,
   options: {
     json?: JSONOptions;
+    template:
+      | Template<TemplateTransformOptions>
+      | TemplateOptions<TemplateTransformOptions>;
+  },
+): MemFsEditor<T, TemplateTransformOptions>;
+export function create<
+  T extends MemFsEditorFile,
+  TemplateTransformOptions = DefaultTemplateOptions,
+>(
+  store: Store<T>,
+  options?: {
+    json?: JSONOptions;
     template?:
       | Template<TemplateTransformOptions>
       | TemplateOptions<TemplateTransformOptions>
       | undefined;
   },
-): MemFsEditor<T> & { readonly template: TemplateOptions<TemplateTransformOptions> };
-export function create<T extends MemFsEditorFile>(
-  store: Store<T>,
-  options?: {
-    json?: JSONOptions;
-    template?: Template<never> | TemplateOptions<never> | undefined;
-  },
-): MemFsEditor<T> {
-  return new MemFsEditor<T>(store, options);
+): MemFsEditor<T, TemplateTransformOptions> {
+  return new MemFsEditor<T, TemplateTransformOptions>(store, options);
 }

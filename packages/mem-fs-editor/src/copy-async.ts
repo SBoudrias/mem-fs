@@ -84,12 +84,17 @@ const defaultFileTransform: NonNullable<CopyAsyncOptions['fileTransform']> = ({
   contents,
 });
 
+type CopyAsyncEditor<EditorFile extends MemFsEditorFile> = Pick<
+  MemFsEditor<EditorFile>,
+  'store' | 'exists' | 'globAsync' | 'append'
+>;
+
 async function copySingleAsync<
   const TransformData = unknown,
   const TransformOptions = unknown,
   EditorFile extends MemFsEditorFile = VinylMemFsEditorFile,
 >(
-  editor: MemFsEditor<EditorFile>,
+  editor: CopyAsyncEditor<EditorFile>,
   from: string,
   to: string,
   options: CopySingleAsyncOptions<TransformData, TransformOptions> = {},
@@ -148,7 +153,7 @@ export async function copyFilesAsync<
   const TransformOptions = unknown,
   EditorFile extends MemFsEditorFile = VinylMemFsEditorFile,
 >(
-  editor: MemFsEditor<EditorFile>,
+  editor: CopyAsyncEditor<EditorFile>,
   from: string | string[],
   to: string,
   options: CopyAsyncOptions<TransformData, TransformOptions> = {},

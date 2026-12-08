@@ -23,7 +23,7 @@ export type MemFsEditorFileDump = {
 };
 
 export function dumpFiles<EditorFile extends MemFsEditorFile>(
-  editor: MemFsEditor<EditorFile>,
+  editor: Pick<MemFsEditor<EditorFile>, 'store'>,
   cwd = process.cwd(),
   filter?: string | ((file: EditorFile, cwd: string) => boolean),
 ): Record<string, MemFsEditorFileDump> {

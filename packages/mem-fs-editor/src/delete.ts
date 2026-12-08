@@ -6,7 +6,7 @@ import { globify } from './util.ts';
 import type { GlobOptions } from './glob.ts';
 
 export function deleteFiles<EditorFile extends MemFsEditorFile>(
-  editor: MemFsEditor<EditorFile>,
+  editor: Pick<MemFsEditor<EditorFile>, 'store' | 'glob'>,
   paths: string | string[],
   options: GlobOptions = {},
 ): void {
