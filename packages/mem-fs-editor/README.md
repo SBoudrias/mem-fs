@@ -18,34 +18,6 @@ fs.write('somefile.js', 'var a = 1;');
 await fs.commit();
 ```
 
-### Custom template rendering
-
-`copyTpl()`, `copyTplAsync()`, and `appendTpl()` render [ejs](https://ejs.co/) templates out of the box using [`@mem-fs/ejs`](../ejs/README.md). To use another template engine (Handlebars, Eta, Mustache, multi-engine dispatch by extension) or your own EJS version, pass `template` to `create(store, options)` — the `options.transformOptions` type on `copyTpl()`, `copyTplAsync()`, and `appendTpl()` is inferred automatically from your adapter:
-
-- a single sync renderer function (`create(store, { template: render })`), used by `copyTpl()`, `appendTpl()`, and `copyTplAsync()`; or
-- `{ render, renderAsync }`, where `render` handles `copyTpl()` and `appendTpl()` (and serves as a fallback for `copyTplAsync()`), and `renderAsync` handles `copyTplAsync()` and may return a promise.
-
-Each renderer has the signature `(file, data?, options?) => { contents, path? }` where `file` is `{ sourcePath, destinationPath, to, contents }`:
-
-- `file.sourcePath`: source template path for `copyTpl()` / `copyTplAsync()`, or `undefined` for inline templates from `appendTpl()`.
-- `file.destinationPath`: resolved destination path before rendering.
-- `file.to`: destination argument passed to the method (so a renderer can preserve an extension when `to` ends with it).
-- `file.contents`: template `Buffer`. Every copied file is passed, binary files included; the renderer decides which ones to skip.
-- `data`: template context.
-- `options`: caller's `options.transformOptions`.
-
-`path` is optional in the return value and defaults to `file.destinationPath`. `appendTpl()` uses only the returned `contents` and always appends to `to`.
-
-See [`@mem-fs/ejs`](../ejs/README.md) for a ready-to-use EJS adapter factory (`ejs(options)`) and a complete reference guide to writing your own adapter:
-
-```js
-import { create as createStore } from 'mem-fs';
-import { create as createEditor } from 'mem-fs-editor';
-import { ejs } from '@mem-fs/ejs';
-
-const fs = createEditor(createStore(), { template: ejs({ delimiter: '?' }) });
-```
-
 ### `#read(filepath, [options])`
 
 Read a file and return its contents as a string.
@@ -92,11 +64,11 @@ Append the new contents to the current file contents.
 
 ### `#appendTpl(filepath, contents, data[, options])`
 
-Append the new `contents` to the existing `filepath` content and render the new contents as an [ejs](https://ejs.co/) template (or with a custom `template` renderer; see [Custom template rendering](#custom-template-rendering)), where `data` is the template context (the variable names available inside the template).
+Render `contents` as an [EJS](https://ejs.co/) template using `data`, then append the result to `filepath`. To use another template engine, see [Templates](#templates).
 
-- `options.trimEnd` (default `true`). Trim trailing whitespace of the current file contents.
-- `options.separator` (default `os.EOL`). Separator to insert between current and new contents.
-- `options.transformOptions`. Options passed to the template renderer, similar to `copyTpl`.
+- `options.trimEnd` (default `true`). Trim trailing whitespace from the current file contents.
+- `options.separator` (default `os.EOL`). Separator inserted between the current and new contents.
+- `options.transformOptions`. Options passed to the template engine, like in `copyTpl`.
 
 ### `#extendJSON(filepath, contents[, replacer [, space]])`
 
@@ -161,34 +133,32 @@ See [copy() documentation for more details](#copyfrom-to-options).
 
 ### `#copyTpl(from, to, data[, options])`
 
-Copy the `from` file and, if it is not a binary file, render its path and content as an [ejs](https://ejs.co/) template (or with a custom `template` renderer; see [Custom template rendering](#custom-template-rendering)), where `data` is the template context (the variable names available inside the template).
+Copy files from `from` to `to` and render their paths and contents as [EJS](https://ejs.co/) templates using `data`. Binary files are copied as-is. To use another template engine, see [Templates](#templates).
 
-`options.transformOptions` replaced the old `tplOptions` parameter and is passed to the template renderer.
+Pass `options.transformOptions` to send options to the template engine (this replaces the old `tplOptions` parameter). All [`copy()` options](#copyfrom-to-options) are also supported.
 
-You can also optionally pass a `options` object (see [copy() documentation for more details](#copyfrom-to-options)).
-
-With the default ejs renderer, templates syntax looks like this:
+With the default EJS engine, template syntax looks like this:
 
 ```
 <%= value %>
 <%- include('partial.ejs', { name: 'Simon' }) %>
 ```
 
-Dir syntax looks like this:
+Directory and file names can use templates too:
 
 ```
 /some/path/dir<%= value %>/...
 ```
 
-Refer to the [ejs documentation](http://ejs.co/) for more details.
+See the [EJS documentation](https://ejs.co/) for full syntax.
 
 ### `#copyTplAsync(from, to, data[, options])`
 
-Async version of `copyTpl` that uses `copyAsync` instead of `copy`, and `template.renderAsync` (falling back to `template.render`) when a custom renderer is configured. Can render async templates, like ejs with `async: true`.
+Async version of `copyTpl` built on `copyAsync`. It supports async templates, such as EJS with `{ transformOptions: { async: true } }`.
 
-Can be used for best performance. Reduces overheads.
+When a custom template engine is set, `copyTplAsync` calls `template.renderAsync` if provided, and falls back to `template.render`.
 
-Same parameters of `copyTpl` (see [copyTpl() documentation for more details](#copytplfrom-to-data-options)).
+Accepts the same arguments as [`copyTpl()`](#copytplfrom-to-data-options).
 
 ### `#move(from, to, [options])`
 
@@ -263,6 +233,57 @@ Dump files to compare expected result.
 Provide a `cwd` for relative path. Allows to omit temporary path.
 Provide a `filter` function or a pattern to focus on specific files.
 `dump` returns only modified (committed or not) files when no filter or a pattern is provided.
+
+## Templates
+
+`copyTpl()`, `copyTplAsync()`, and `appendTpl()` render [EJS](https://ejs.co/) templates out of the box. You do not need to install or configure anything:
+
+```js
+fs.copyTpl('templates/index.js.ejs', 'src/index.js', { name: 'my-app' });
+```
+
+### Use another template engine
+
+Pass a `template` function to `create(store, { template })` to use any engine (Handlebars, Eta, Mustache, etc.):
+
+```js
+import Handlebars from 'handlebars';
+import { create as createStore } from 'mem-fs';
+import { create as createEditor } from 'mem-fs-editor';
+
+const fs = createEditor(createStore(), {
+  template: (file, data) => ({
+    contents: Handlebars.compile(file.contents.toString())(data),
+  }),
+});
+```
+
+That function runs for `copyTpl()`, `appendTpl()`, and `copyTplAsync()`.
+
+If you need async templates in `copyTplAsync()`, pass `{ render, renderAsync }` instead. `render` handles `copyTpl()` and `appendTpl()` (and `copyTplAsync()` when `renderAsync` is omitted). `renderAsync` handles `copyTplAsync()` and may return a promise.
+
+Your function receives `(file, data, options)`:
+
+- `file.contents`: file contents as a `Buffer`. Every copied file is passed, including binary files, so skip files you do not want to render.
+- `file.sourcePath`: source template path, or `undefined` for inline templates from `appendTpl()`.
+- `file.destinationPath`: destination path before rendering.
+- `file.to`: the `to` argument passed to the method (so you can keep an extension like `.ejs` when `to` ends with it).
+- `data`: template variables.
+- `options`: `options.transformOptions` from the call (TypeScript infers its type from your function).
+
+Return `{ contents, path? }`. `path` is optional and defaults to `file.destinationPath`. `appendTpl()` ignores `path` and always appends to `to`.
+
+### Configure EJS or build a full adapter
+
+Use [`@mem-fs/ejs`](../ejs/README.md) to set default EJS options, pin your own EJS version, or see a full reference adapter:
+
+```js
+import { create as createStore } from 'mem-fs';
+import { create as createEditor } from 'mem-fs-editor';
+import { ejs } from '@mem-fs/ejs';
+
+const fs = createEditor(createStore(), { template: ejs({ delimiter: '?' }) });
+```
 
 ## Custom JSON handling (JSONC)
 
