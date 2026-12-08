@@ -34,6 +34,7 @@ describe('#commit()', () => {
 
   it('should match snapshot', async () => {
     await memFs.commit();
+
     expect(memFs.dump(output)).toMatchSnapshot();
   });
 
@@ -106,6 +107,7 @@ describe('#commit()', () => {
         }
       }),
     );
+
     expect(called).toBe(10);
     expect(memFs.read(path.join(output, 'file-1.txt'))).toBe('modified');
     expect(memFs.read(path.join(output, 'file-2.txt'))).not.toBe('modified');
@@ -115,6 +117,7 @@ describe('#commit()', () => {
 
   it('write file to disk', async () => {
     await memFs.commit();
+
     expect(fs.existsSync(path.join(output, 'file-1.txt'))).toBeTruthy();
     expect(fs.existsSync(path.join(output, 'file-1.txt'))).toBeTruthy();
     expect(fs.existsSync(path.join(output, 'file-50.txt'))).toBeTruthy();
@@ -123,6 +126,7 @@ describe('#commit()', () => {
 
   it('handle error when write fails', async () => {
     fs.writeFileSync(output, 'foo');
+
     await expect(memFs.commit()).rejects.toThrow(/is not a directory/v);
   });
 
@@ -133,6 +137,7 @@ describe('#commit()', () => {
 
     memFs.delete(file);
     await memFs.commit();
+
     expect(fs.existsSync(file)).toBeFalsy();
     expect(memFs.store.get(file).committed).toBeTruthy();
   });
@@ -144,11 +149,13 @@ describe('#commit()', () => {
 
     memFs.delete(path.join(output, 'nested'));
     await memFs.commit();
+
     expect(fs.existsSync(file)).toBeFalsy();
   });
 
   it('reset file status after commiting', async () => {
     await memFs.commit();
+
     expect(memFs.store.get(path.join(output, '/file-a.txt')).state).toBeUndefined();
   });
 
@@ -185,6 +192,7 @@ describe('#commit()', () => {
         for await (const file of generator) {
           expect(file.path).not.toEqual(path.resolve('to-delete'));
           expect(file.path).not.toEqual(path.resolve('copy-to-delete'));
+
           yield file;
         }
       }),
@@ -209,6 +217,7 @@ describe('#copy() and #commit()', () => {
 
   it('should match snapshot', async () => {
     await memFs.commit();
+
     expect(memFs.dump(output)).toMatchSnapshot();
   });
 });
@@ -244,6 +253,7 @@ describe('#copyTpl() and #commit()', () => {
 
   it('should match snapshot', async () => {
     await memFs.commit();
+
     expect(memFs.dump(output)).toMatchSnapshot();
   });
 });

@@ -115,6 +115,7 @@ describe('mem-fs', () => {
       store.each((file) => {
         eachFiles.push(file.path);
       });
+
       expect(eachFiles).toMatchObject(files.map((file) => path.resolve(file)));
     });
 

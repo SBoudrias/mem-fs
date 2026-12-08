@@ -27,6 +27,7 @@ describe('#appendTpl()', () => {
     memFs.appendTpl(filepath, contents, {
       name: 'bar',
     });
+
     expect(memFs.read(filepath)).toBe(`${originalContent}bar${os.EOL}`);
   });
 
@@ -41,6 +42,7 @@ describe('#appendTpl()', () => {
       { name: 'bar' },
       { transformOptions: { delimiter: '?' } },
     );
+
     expect(memFs.read(filepath)).toBe(`${originalContent}bar${os.EOL}`);
   });
 

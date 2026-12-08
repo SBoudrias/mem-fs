@@ -14,11 +14,13 @@ describe('#delete()', () => {
   it('deletes existing files', () => {
     const filepath = getFixture('file-a.txt');
     memFs.delete(filepath);
+
     expect(() => {
       memFs.read(filepath);
     }).toThrow();
 
     const file = memFs.store.get(filepath);
+
     expect(file.contents).toBeNull();
     expect(file.state).toBe('deleted');
   });
@@ -38,6 +40,7 @@ describe('#delete()', () => {
     memFs.delete(dirpath);
 
     const file = memFs.store.get(nestedFile);
+
     expect(file.contents).toBeNull();
     expect(file.state).toBe('deleted');
   });
@@ -47,6 +50,7 @@ describe('#delete()', () => {
     memFs.delete('foo');
 
     const file = memFs.store.get('foo');
+
     expect(file.contents).toBeNull();
     expect(file.state).toBe('deleted');
   });
@@ -56,6 +60,7 @@ describe('#delete()', () => {
     memFs.delete('/test/bar/');
 
     const file = memFs.store.get('/test/bar/foo.txt');
+
     expect(file.contents).toBeNull();
     expect(file.state).toBe('deleted');
   });
@@ -65,6 +70,7 @@ describe('#delete()', () => {
     memFs.delete(path.resolve('bar'));
 
     const file = memFs.store.get('bar');
+
     expect(file.contents).toBeNull();
     expect(file.state).toBe('deleted');
   });
@@ -102,6 +108,7 @@ describe('#delete()', () => {
   it('throws on the removed globOptions.cwd', () => {
     // `cwd` is no longer typed, as JavaScript callers could still pass it.
     const globOptions = { cwd: getFixture(), dot: false };
+
     expect(() => {
       memFs.delete('*.txt', { globOptions });
     }).toThrow('`globOptions.cwd` was removed, pass `fromBasePath` instead');
