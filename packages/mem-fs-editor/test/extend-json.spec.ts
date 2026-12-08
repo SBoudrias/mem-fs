@@ -18,6 +18,7 @@ describe('#extendJSON()', () => {
     vi.spyOn(memFs, 'readJSON').mockReturnValue({ a: 'a', b: 'b' });
 
     memFs.extendJSON(filepath, contents);
+
     expect(writeSpy).toHaveBeenCalledOnce();
     expect(writeSpy).toHaveBeenCalledWith(
       filepath,
@@ -31,6 +32,7 @@ describe('#extendJSON()', () => {
     const contents = { foo: 'bar' };
     const writeSpy = vi.spyOn(memFs, 'write');
     memFs.extendJSON(filepath, contents);
+
     expect(writeSpy).toHaveBeenCalledOnce();
     expect(writeSpy).toHaveBeenCalledWith(
       filepath,
@@ -44,6 +46,7 @@ describe('#extendJSON()', () => {
     const contents = { foo: 'bar' };
     const writeSpy = vi.spyOn(memFs, 'write');
     memFs.extendJSON(filepath, contents, ['\n'], 4);
+
     expect(writeSpy).toHaveBeenCalledOnce();
     expect(writeSpy).toHaveBeenCalledWith(
       filepath,

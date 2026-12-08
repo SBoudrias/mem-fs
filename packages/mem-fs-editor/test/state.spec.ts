@@ -77,9 +77,11 @@ describe('state re-export shim', () => {
     const file: MemFsEditorFile = { path: 'foo', contents: null };
 
     setModifiedFileState(file);
+
     expect(isFilePending(file)).toBe(true);
 
     clearFileState(file);
+
     expect(hasClearedState(file)).toBe(true);
     expect(isFilePending(file)).toBe(false);
   });

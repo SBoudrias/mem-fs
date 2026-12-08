@@ -20,6 +20,7 @@ describe('#readJSON()', () => {
 
     const file = getFixture('file.json');
     memFs.readJSON(file);
+
     expect(readSpy).toHaveBeenCalledOnce();
     expect(readSpy).toHaveBeenCalledWith(file);
   });
@@ -40,6 +41,7 @@ describe('#readJSON()', () => {
 
   it('throw error with file path info', () => {
     const filePath = getFixture('file-tpl.txt');
+
     expect(() => {
       // @ts-expect-error - Expecting it to throw
       memFs.readJSON(new RegExp(escape(filePath), 'v'));

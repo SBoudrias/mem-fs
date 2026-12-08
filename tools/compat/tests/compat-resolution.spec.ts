@@ -42,6 +42,7 @@ function manifestVersion(value: unknown): string {
 describe('fixture integrity', () => {
   it('resolves the head mem-fs tarball', () => {
     const parsedManifest: unknown = require('mem-fs/package.json');
+
     expect(manifestVersion(parsedManifest)).toBe(fixtureVersion(parsedFixture));
   });
 
