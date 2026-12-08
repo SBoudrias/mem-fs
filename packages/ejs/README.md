@@ -1,8 +1,12 @@
 # @mem-fs/ejs
 
-EJS template adapter for [mem-fs-editor](../mem-fs-editor/README.md) — and a reference implementation showing how to build your own template adapter.
+Default [EJS](https://ejs.co/) template engine for [mem-fs-editor](../mem-fs-editor/README.md).
 
-> **Note:** `mem-fs-editor` uses `@mem-fs/ejs` as its default template engine out of the box, so you don't need to install it separately for standard EJS usage. Use it directly when you want to pin your own EJS version, or copy its structure when writing an adapter for another engine (Handlebars, Eta, Mustache, Nunjucks, etc.).
+`mem-fs-editor` already includes `@mem-fs/ejs`, so `copyTpl()`, `copyTplAsync()`, and `appendTpl()` work with EJS out of the box. Install `@mem-fs/ejs` directly only when you want to:
+
+- set default EJS options for every render,
+- pin your own `ejs` version, or
+- use [`src/index.ts`](./src/index.ts) as a reference to write your own template engine.
 
 ## Install
 
@@ -12,14 +16,23 @@ npm install mem-fs mem-fs-editor @mem-fs/ejs
 
 ## Usage
 
+Pass `ejs(defaultOptions)` to `create(store, { template })` to apply EJS options to every render:
+
 ```js
 import { create as createStore } from 'mem-fs';
 import { create as createEditor } from 'mem-fs-editor';
 import { ejs } from '@mem-fs/ejs';
 
-const fs = createEditor(createStore(), { template: ejs() });
+const fs = createEditor(createStore(), {
+  template: ejs({ delimiter: '?' }),
+});
 
 fs.copyTpl('templates/**', 'out', { name: 'my-app' });
+```
+
+You can override default options on any call with `options.transformOptions`. For async EJS templates, use `copyTplAsync()` with `async: true`:
+
+```js
 await fs.copyTplAsync(
   'templates/index.js.ejs',
   'out/index.js',
@@ -28,30 +41,22 @@ await fs.copyTplAsync(
 );
 ```
 
-`ejs(defaultOptions)` returns `{ render, renderAsync }` and applies `defaultOptions` to every render (overridable per call via `options.transformOptions`):
+## Write your own template engine
 
-```js
-const fs = createEditor(createStore(), {
-  template: ejs({ delimiter: '?' }),
-});
-```
+Pass a sync function (`{ template: render }`) or an object (`{ template: { render, renderAsync } }`) to `create(store, options)`. A single function handles `copyTpl()`, `appendTpl()`, and `copyTplAsync()`. Add `renderAsync` only if you need async rendering in `copyTplAsync()`.
 
-## Writing your own adapter
+Each function takes `(file, data, options)` and returns `{ contents, path? }`:
 
-Pass `{ template: render }` (sync only, also used by `copyTplAsync()`) or `{ template: { render, renderAsync } }` to `create(store, options)`.
-
-Each function has the signature `(file, data?, options?) => { contents, path? }` (the same `RenderFormat` shape used for format adapters):
-
-- `file.sourcePath`: source template path for `copyTpl()` / `copyTplAsync()`, or `undefined` for inline templates from `appendTpl()`.
-- `file.destinationPath`: resolved destination path before rendering.
-- `file.to`: destination argument passed to the method (handy for keeping an extension when `to` explicitly ends with it).
-- `file.contents`: template `Buffer` (every copied file is passed, binary files included).
-- `data`: template context object.
-- `options`: caller's `options.transformOptions` (inferred automatically on `copyTpl()`, `copyTplAsync()`, and `appendTpl()`).
+- `file.contents`: file contents as a `Buffer`. Every copied file is passed, including binary files.
+- `file.sourcePath`: source template path, or `undefined` for inline templates from `appendTpl()`.
+- `file.destinationPath`: destination path before rendering.
+- `file.to`: the `to` argument passed to the method (so you can keep an extension like `.hbs` when `to` ends with it).
+- `data`: template variables.
+- `options`: caller's `options.transformOptions` (TypeScript infers its type from your function).
 
 `path` is optional in the return value and defaults to `file.destinationPath`.
 
-A minimal custom adapter (for example, Handlebars with `.hbs` templates):
+Here is a small Handlebars engine that renders `.hbs` files and leaves all other files untouched:
 
 ```js
 import path from 'node:path';
@@ -61,14 +66,15 @@ export function handlebars(defaultOptions = {}) {
   return {
     render(file, data, options) {
       const merged = { ...defaultOptions, ...options };
-      // Inline template from appendTpl(): no sourcePath, always render.
+
+      // Inline template from appendTpl(): always render.
       if (file.sourcePath === undefined) {
         return {
           contents: Handlebars.compile(file.contents.toString(), merged)(data),
         };
       }
 
-      // Only render .hbs files; copy everything else (including binaries) untouched.
+      // Leave non-.hbs files (including binaries) untouched.
       if (path.extname(file.sourcePath) !== '.hbs') {
         return { contents: file.contents };
       }
@@ -84,4 +90,4 @@ export function handlebars(defaultOptions = {}) {
 }
 ```
 
-See [`src/index.ts`](./src/index.ts) for the full sync + async reference implementation with binary detection, path rendering, and EJS partial resolution.
+For a full sync + async example with binary detection, path rendering, and EJS partial resolution, see [`src/index.ts`](./src/index.ts).
