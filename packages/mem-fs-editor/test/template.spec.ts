@@ -42,12 +42,15 @@ describe('template renderers', () => {
     const filepath = getFixture('file-tpl.txt');
 
     memFs.copyTpl(filepath, '/out/sync.txt', { name: 'sync' });
+
     expect(memFs.read('/out/sync.txt')).toBe(`sync${os.EOL}`);
 
     await memFs.copyTplAsync(filepath, '/out/async.txt', { name: 'async' });
+
     expect(memFs.read('/out/async.txt')).toBe(`async${os.EOL}`);
 
     memFs.appendTpl('/out/sync.txt', 'appended <%= name %>', { name: 'inline' });
+
     expect(memFs.read('/out/sync.txt')).toBe(`sync${os.EOL}appended inline`);
   });
 
@@ -68,6 +71,7 @@ describe('template renderers', () => {
     });
     const filepath = getFixture('file-tpl-custom-delimiter.txt');
     memFs.copyTpl(filepath, '/out/custom.txt', { name: 'factory' });
+
     expect(memFs.read('/out/custom.txt')).toBe(`factory${os.EOL}`);
   });
 
@@ -135,10 +139,12 @@ describe('template renderers', () => {
     const filepath = getFixture('file-a.txt');
     const to = '/new/path/file.txt';
     memFs.copyTpl(filepath, to);
+
     expect(memFs.read(to)).toBe(memFs.read(filepath).toUpperCase());
 
     const toAsync = '/new/path/file-async.txt';
     await memFs.copyTplAsync(filepath, toAsync);
+
     expect(memFs.read(toAsync)).toBe(memFs.read(filepath).toUpperCase());
   });
 
@@ -154,6 +160,7 @@ describe('template renderers', () => {
     const to = '/new/path/file.txt';
 
     await memFs.copyTplAsync(filepath, to);
+
     expect(memFs.read(to)).toBe('async-only');
 
     expect(() => {
@@ -241,6 +248,7 @@ describe('template renderers', () => {
 
     memFs.write('/out/README.md', '# Title');
     memFs.appendTpl('/out/README.md', 'Hello {{name}}', { name: 'bar' });
+
     expect(memFs.read('/out/README.md')).toBe(`# Title${os.EOL}Hello bar`);
   });
 
@@ -253,12 +261,14 @@ describe('template renderers', () => {
     });
 
     memFs.writeJSON('/out/data.json', { ok: true });
+
     expect(memFs.readJSON('/out/data.json')).toEqual({ ok: true });
     expect(parse).toHaveBeenCalledOnce();
     expect(stringify).toHaveBeenCalledOnce();
 
     const filepath = getFixture('file-a.txt');
     memFs.copyTpl(filepath, '/out/file.txt');
+
     expect(memFs.read('/out/file.txt')).toBe(memFs.read(filepath).toUpperCase());
   });
 
@@ -344,6 +354,7 @@ describe('template renderers', () => {
       {},
       { transformOptions: { strictMode: true } },
     );
+
     expect(customSyncEditor.read('/out/custom.txt')).toBe(
       customSyncEditor.read(filepath).toUpperCase(),
     );

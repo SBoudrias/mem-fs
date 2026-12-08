@@ -13,18 +13,15 @@ import { globFiles, globFilesAsync, type GlobOptions } from './glob.ts';
 import { dumpFiles, type MemFsEditorFileDump } from './dump.ts';
 import { deleteFiles } from './delete.ts';
 import { writeInternal, resolveWriteOptions, type WriteOptions } from './write.ts';
-import { ejs as createDefaultEjs } from '@mem-fs/ejs';
+import { ejs } from '@mem-fs/ejs';
 import { DEFAULT_JSON, type JSONOptions, type JSONReplacer } from './json.ts';
 import type {
   AsyncTemplate,
   ExtractTemplateOptions,
-  ResolvedTemplate,
   Template,
   TemplateData,
   TemplateOptions,
 } from './template.ts';
-
-const DEFAULT_TEMPLATE = createDefaultEjs();
 
 type AppendOptions = {
   create?: boolean;
@@ -101,7 +98,7 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
    * Template renderer(s) used by `copyTpl()`, `copyTplAsync()` and
    * `appendTpl()`, set at construction time via `create(store, { template })`.
    */
-  readonly template: ResolvedTemplate<never>;
+  readonly template: TemplateOptions<never>;
 
   constructor(
     store: Store<EditorFile>,
@@ -112,14 +109,11 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
   ) {
     this.store = store;
     if (options.template === undefined) {
-      this.template = DEFAULT_TEMPLATE;
+      this.template = ejs();
     } else if (typeof options.template === 'function') {
-      this.template = { render: options.template, renderAsync: undefined };
+      this.template = { render: options.template };
     } else {
-      this.template = {
-        render: options.template.render,
-        renderAsync: options.template.renderAsync,
-      };
+      this.template = options.template;
     }
 
     if (options.json === undefined) {
@@ -467,7 +461,7 @@ export function create<T extends MemFsEditorFile, TemplateTransformOptions = unk
       | TemplateOptions<TemplateTransformOptions>
       | undefined;
   },
-): MemFsEditor<T> & { readonly template: ResolvedTemplate<TemplateTransformOptions> };
+): MemFsEditor<T> & { readonly template: TemplateOptions<TemplateTransformOptions> };
 export function create<T extends MemFsEditorFile>(
   store: Store<T>,
   options?: {

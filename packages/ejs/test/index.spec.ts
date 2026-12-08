@@ -18,6 +18,7 @@ describe('@mem-fs/ejs', () => {
 
   it('exposes ejs.Options on render() and renderAsync()', () => {
     const adapter = ejs();
+
     expectTypeOf<Parameters<typeof adapter.render>[2]>().toEqualTypeOf<
       ejsEngine.Options | undefined
     >();
@@ -37,6 +38,7 @@ describe('@mem-fs/ejs', () => {
       },
       { name: 'world', dir: 'nested' },
     );
+
     expect(kept).toEqual({
       path: '/out/nested/hello.txt.ejs',
       contents: 'Hello world',
@@ -51,6 +53,7 @@ describe('@mem-fs/ejs', () => {
       },
       { name: 'app' },
     );
+
     expect(stripped).toEqual({
       path: '/out/index.js',
       contents: 'export const name = "app";',
@@ -59,6 +62,7 @@ describe('@mem-fs/ejs', () => {
 
   it('applies default options from ejs(options) and lets per-call options override them', () => {
     const { render } = ejs({ delimiter: '?' });
+
     expect(
       render(
         {
@@ -100,6 +104,7 @@ describe('@mem-fs/ejs', () => {
       },
       {},
     );
+
     expect(fromSource).toEqual({ path: out, contents: 'from-partial' });
 
     const inline = render(
@@ -110,6 +115,7 @@ describe('@mem-fs/ejs', () => {
       },
       {},
     );
+
     expect(inline).toEqual({ path: out, contents: 'inline + from-partial' });
   });
 
@@ -139,6 +145,7 @@ describe('@mem-fs/ejs', () => {
 
   it('rejects async EJS options in synchronous render()', () => {
     const { render } = ejs();
+
     expect(() =>
       render(
         {
@@ -167,6 +174,7 @@ describe('@mem-fs/ejs', () => {
       { dir: 'sub', getValue: () => Promise.resolve('resolved') },
       { async: true },
     );
+
     expect(result).toEqual({
       path: '/out/sub/async.txt',
       contents: 'resolved',

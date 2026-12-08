@@ -63,11 +63,6 @@ export type TemplateOptions<TOptions = unknown> = {
   renderAsync?: AsyncTemplate<TOptions>;
 };
 
-export type ResolvedTemplate<TOptions = unknown> = {
-  render: Template<TOptions> | undefined;
-  renderAsync: AsyncTemplate<TOptions> | undefined;
-};
-
 /**
  * Options type accepted by the default `@mem-fs/ejs` template adapter.
  */
@@ -80,7 +75,7 @@ export type DefaultTemplateOptions = NonNullable<
  * `appendTpl()` from an editor's `template` property.
  */
 export type ExtractTemplateOptions<T> =
-  T extends ResolvedTemplate<infer O>
+  T extends TemplateOptions<infer O>
     ? [O] extends [never]
       ? DefaultTemplateOptions
       : O
