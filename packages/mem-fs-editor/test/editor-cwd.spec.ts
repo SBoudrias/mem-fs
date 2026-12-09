@@ -44,6 +44,35 @@ describe('#create(store, { cwd })', () => {
     expect(memFs.path('src', path.resolve('elsewhere'))).toBe(path.resolve('elsewhere'));
   });
 
+  it('path() skips undefined segments', () => {
+    const notGiven: string | undefined = undefined;
+
+    expect(memFs.path(notGiven)).toBe(base);
+
+    expect(memFs.path(notGiven, 'a.js', notGiven)).toBe(path.join(base, 'a.js'));
+  });
+
+  it('path() keeps the construction-time cwd after process.chdir()', () => {
+    const originalCwd = process.cwd();
+    process.chdir(base);
+    try {
+      const editor = create(createMemFs<MemFsEditorFile>());
+      const frozenCwd = process.cwd();
+
+      process.chdir(path.join(os.tmpdir()));
+
+      expect(editor.path('a.js')).toBe(path.join(frozenCwd, 'a.js'));
+
+      editor.write('chdir-proof.txt', 'x');
+
+      expect(editor.store.existsInMemory(path.join(frozenCwd, 'chdir-proof.txt'))).toBe(
+        true,
+      );
+    } finally {
+      process.chdir(originalCwd);
+    }
+  });
+
   it('path() resolves against process.cwd() without an editor cwd', () => {
     const editor = create(createMemFs<MemFsEditorFile>());
 

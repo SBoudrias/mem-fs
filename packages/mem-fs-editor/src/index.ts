@@ -102,10 +102,15 @@ export class MemFsEditor<
   readonly json: JSONOptions;
   /**
    * Base path every path-taking method resolves relative paths against, set
-   * through `create(store, { cwd })`. `undefined` keeps each method's own
-   * default (usually `process.cwd()`).
+   * through `create(store, { cwd })`. `undefined` when not configured.
    */
   readonly cwd: string | undefined;
+  /**
+   * Base `#path()` resolves against: the `cwd` option when given,
+   * `process.cwd()` at construction otherwise. Captured once so a later
+   * `process.chdir()` does not move the editor.
+   */
+  readonly #basePath: string;
   /**
    * Template renderer(s) used by `copyTpl()`, `copyTplAsync()` and
    * `appendTpl()`, set at construction time via `create(store, { template })`.
@@ -117,7 +122,8 @@ export class MemFsEditor<
     options: EditorOptions<TemplateTransformOptions> = {},
   ) {
     this.store = store;
-    this.cwd = options.cwd === undefined ? undefined : path.resolve(options.cwd);
+    this.#basePath = path.resolve(options.cwd ?? process.cwd());
+    this.cwd = options.cwd === undefined ? undefined : this.#basePath;
     if (options.template === undefined) {
       // Only reachable when `template` is omitted, where
       // `TemplateTransformOptions` defaults to `DefaultTemplateOptions`.
@@ -146,13 +152,15 @@ export class MemFsEditor<
   }
 
   /**
-   * Resolve the segments into an absolute path, against the editor base set
-   * through `create(store, { cwd })`. The single resolution primitive every
-   * editor method builds on: absolute segments reset the resolution, like
-   * `path.resolve()`.
+   * Resolve the segments into an absolute path, against the editor base
+   * captured at construction. Absolute segments reset the resolution, like
+   * `path.resolve()`; `undefined` segments are skipped.
    */
-  path(...segments: string[]): string {
-    return path.resolve(this.cwd ?? process.cwd(), ...segments);
+  path(...segments: (string | undefined)[]): string {
+    return path.resolve(
+      this.#basePath,
+      ...segments.filter((segment) => segment !== undefined),
+    );
   }
 
   /** Check if a file exists in the store or on disk. */

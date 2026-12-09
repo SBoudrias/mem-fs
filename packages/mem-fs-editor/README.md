@@ -20,7 +20,7 @@ await fs.commit();
 
 ### `createEditor(store, { cwd })`
 
-Pass a `cwd` option to resolve every relative path against it, instead of `process.cwd()`:
+Set the folder the editor works in, so every path you pass can be written relative to it.
 
 ```js
 const store = createMemFs();
@@ -30,26 +30,27 @@ fs.read('package.json'); // reads /path/to/project/package.json
 fs.write('src/new-file.js', 'console.log("hello");'); // writes into /path/to/project/src/
 ```
 
-`cwd` applies to every path-taking method: `read()`, `write()`, `append()`, `appendTpl()`, `exists()`, `readJSON()`, `writeJSON()`, `extendJSON()`, `glob()`, `delete()`, `copy()`, `copyAsync()`, `copyTpl()`, `move()` and `dump()`. Absolute paths always pass through unchanged.
+This applies to every method that takes a path: `read()`, `write()`, `append()`, `appendTpl()`, `exists()`, `readJSON()`, `writeJSON()`, `extendJSON()`, `glob()`, `delete()`, `copy()`, `copyAsync()`, `copyTpl()`, `move()` and `dump()`.
 
-Without the option, behavior is unchanged: relative paths resolve against `process.cwd()` as before.
+Absolute paths are used as-is. Without the option, relative paths keep resolving against `process.cwd()` like before.
 
 ### `#path(...segments)`
 
-Resolve path segments into an absolute path against the editor's `cwd`. This is the same resolution primitive every editor method uses internally:
+Turn path segments into one absolute path inside the project folder. Every method above uses this internally.
 
 ```js
 const fs = createEditor(store, { cwd: '/path/to/project' });
 fs.path('src', 'a.js'); // '/path/to/project/src/a.js'
 fs.path(); // '/path/to/project'
-fs.path('/other/dir'); // '/other/dir' — an absolute segment resets the resolution
+fs.path('/other/dir'); // '/other/dir' — an absolute path wins
+fs.path(undefined, 'a.js'); // undefined segments are skipped
 ```
 
 ### `fromBasePath` options
 
-`glob()` and `delete()`'s `fromBasePath` is **deprecated**: with `cwd` and `#path()`, patterns can be resolved to absolute paths ahead of the call, which covers everything `fromBasePath` did. It keeps working while deprecated.
+On `glob()` and `delete()`, `fromBasePath` is **deprecated**: it does the same job as `cwd` and `#path()`. It still works, but new code should resolve the patterns with `fs.path()` before the call.
 
-`copy()` keeps `fromBasePath` non-deprecated: unlike the others, it also anchors the relative destination structure of a multi-pattern copy, which an absolute pattern alone can't express. `dump()`'s `cwd` argument remains the way to dump relative to another root.
+On `copy()` and `copyAsync()`, `fromBasePath` stays supported: it sets the folder the copied files keep their relative structure from, which is useful when copying from outside the project folder. `dump()`'s `cwd` argument still selects the folder its output paths are relative to.
 
 ### `#read(filepath, [options])`
 

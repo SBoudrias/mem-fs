@@ -10,18 +10,6 @@ const SLASH_SPLIT_RE = /[\/\\]+/v;
 const ABSOLUTE_PATH_RE = /^(?:[A-Za-z]:)?[\/\\]/v;
 const WIN32_NAMESPACE_RE = /^\\\\[?.]\\/v;
 
-/**
- * Base path `glob()` and `delete()` resolve their patterns from: the
- * per-call `fromBasePath` when passed (itself resolved against the editor
- * base, like any other path), the editor base otherwise.
- */
-export function resolvePatternBasePath<EditorFile extends MemFsEditorFile>(
-  editor: MemFsEditorBase<EditorFile>,
-  fromBasePath: string | undefined,
-): string {
-  return fromBasePath === undefined ? editor.path() : editor.path(fromBasePath);
-}
-
 export function normalizePath(filePath: string): string {
   if (filePath === '\\' || filePath === '/') {
     return '/';

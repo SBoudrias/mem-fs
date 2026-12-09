@@ -3,7 +3,7 @@ import path from 'node:path';
 import { setFileState } from 'mem-fs/state';
 import type { MemFsEditorFile } from './index.ts';
 import type { MemFsEditorBase } from './template.ts';
-import { globify, resolvePatternBasePath } from './util.ts';
+import { globify } from './util.ts';
 import type { GlobOptions } from './glob.ts';
 
 export function deleteFiles<EditorFile extends MemFsEditorFile>(
@@ -12,7 +12,7 @@ export function deleteFiles<EditorFile extends MemFsEditorFile>(
   options: GlobOptions = {},
 ): void {
   // oxlint-disable-next-line typescript/no-deprecated -- honoring the option until its removal
-  const fromBasePath = resolvePatternBasePath(editor, options.fromBasePath);
+  const fromBasePath = editor.path(options.fromBasePath);
   const resolvedPaths = [paths].flat().flatMap((filePath) => {
     const negated = filePath.startsWith('!');
     const positive = negated ? filePath.slice(1) : filePath;

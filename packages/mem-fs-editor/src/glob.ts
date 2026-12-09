@@ -9,7 +9,7 @@ import {
 
 import type { MemFsEditorFile } from './index.ts';
 import type { MemFsEditorBase } from './template.ts';
-import { matchPatterns, normalizePath, resolvePatternBasePath } from './util.ts';
+import { matchPatterns, normalizePath } from './util.ts';
 
 export type GlobOptions = {
   /**
@@ -94,7 +94,7 @@ const resolveGlob = <EditorFile extends MemFsEditorFile>(
 ): ResolvedGlob => {
   assertValidGlobOptions(options);
   // oxlint-disable-next-line typescript/no-deprecated -- honoring the option until its removal
-  const fromBasePath = resolvePatternBasePath(editor, options.fromBasePath);
+  const fromBasePath = editor.path(options.fromBasePath);
   const patternList = [patterns].flat();
   const diskGlobOptions = {
     ...options.globOptions,
