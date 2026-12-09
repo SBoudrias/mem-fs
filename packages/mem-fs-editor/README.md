@@ -76,6 +76,8 @@ Render `contents` as an [EJS](https://ejs.co/) template using `data`, then appen
 
 Extend the content of an existing JSON file with the partial objects provided as argument.
 
+Returns the text it wrote, like `#writeJSON()` does — so you can see what the new file looks like without reading it back.
+
 Optionally take the same JSON formatting arguments than `#writeJSON()`.
 
 ### `#delete(filepath, [options])`

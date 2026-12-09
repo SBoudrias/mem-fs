@@ -424,11 +424,11 @@ export class MemFsEditor<
       space?: string | number,
       options?: WriteOptions,
     ]
-  ): void {
+  ): string {
     const originalContent = this.readJSON(filepath, {});
     const newContent = extend({}, originalContent, contents);
 
-    this.writeJSON(filepath, newContent, replacer, space, options);
+    return this.writeJSON(filepath, newContent, replacer, space, options);
   }
 }
 
