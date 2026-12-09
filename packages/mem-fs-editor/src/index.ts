@@ -73,6 +73,7 @@ export type { GlobOptions } from './glob.ts';
 export interface MemFsEditorFile extends StatefulFile {
   stat?: { mode?: number } | null;
   contents: Buffer | null;
+  original?: File.BufferFile | File.NullFile;
 
   editorMetadata?: Record<string, unknown>;
 }

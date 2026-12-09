@@ -10,34 +10,21 @@ export interface StatefulFile {
   stateCleared?: FileState;
 
   /**
-   * On-disk baseline contents for the current modification cycle, alongside
-   * `originalStat` and `originalPath`. Populated lazily (e.g. by
-   * `mem-fs-editor`'s `getChange()`) and cleared when the file's state is
-   * reset (`clearFileState()`, `resetFile()`, `markCommitted()`).
+   * On-disk baseline snapshot for the current modification cycle (a vinyl
+   * `File` built lazily via `fs/promises`). Absent (`undefined`) when not yet
+   * resolved, when the path does not exist on disk, or after state is reset
+   * (`clearFileState()`, `resetFile()`, `markCommitted()`).
    */
-  originalContents?: Buffer | null;
-
-  /**
-   * On-disk baseline stat (`fs.stat`, not `lstat`) resolved alongside
-   * `originalContents`. `null` for new files.
-   */
-  originalStat?: { mode?: number } | null;
-
-  /**
-   * The file path `originalContents` and `originalStat` were resolved for.
-   */
-  originalPath?: string;
+  original?: {
+    path: string;
+    contents: Buffer | null;
+    stat?: { mode?: number } | null;
+  };
 }
 
 const states: Record<'MODIFIED' | 'DELETED', FileState> = {
   MODIFIED: 'modified',
   DELETED: 'deleted',
-};
-
-const clearOriginalFields = (file: StatefulFile): void => {
-  delete file.originalContents;
-  delete file.originalStat;
-  delete file.originalPath;
 };
 
 export const setFileState = (file: StatefulFile, state: StatefulFile['state']): void => {
@@ -95,7 +82,7 @@ export const resetFile = (file: StatefulFile): void => {
   resetFileState(file);
   resetFileCommitStates(file);
   delete file.isNew;
-  clearOriginalFields(file);
+  delete file.original;
 };
 
 export const clearFileState = (file: StatefulFile): void => {
@@ -105,9 +92,9 @@ export const clearFileState = (file: StatefulFile): void => {
 
   resetFileState(file);
   delete file.isNew;
-  // Drop any resolved originals along with the state so the next
+  // Drop any resolved original along with the state so the next
   // modification cycle resolves a fresh baseline from disk.
-  clearOriginalFields(file);
+  delete file.original;
 };
 
 export const hasState = (file: StatefulFile): boolean => Boolean(file.state);

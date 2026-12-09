@@ -112,9 +112,11 @@ describe('state', () => {
     file.isNew = true;
     file.stateCleared = 'deleted';
     file.committed = true;
-    file.originalContents = Buffer.from('orig');
-    file.originalStat = { mode: 0o644 };
-    file.originalPath = '/orig';
+    file.original = {
+      path: '/orig',
+      contents: Buffer.from('orig'),
+      stat: { mode: 0o644 },
+    };
 
     resetFile(file);
 
@@ -123,27 +125,19 @@ describe('state', () => {
       file.isNew,
       file.stateCleared,
       file.committed,
-      file.originalContents,
-      file.originalStat,
-      file.originalPath,
-    ]).toEqual([
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-    ]);
+      file.original,
+    ]).toEqual([undefined, undefined, undefined, undefined, undefined]);
   });
 
   describe('clearFileState()', () => {
     it('moves state to stateCleared and clears isNew and originals', () => {
       file.state = 'modified';
       file.isNew = true;
-      file.originalContents = Buffer.from('orig');
-      file.originalStat = { mode: 0o644 };
-      file.originalPath = '/orig';
+      file.original = {
+        path: '/orig',
+        contents: Buffer.from('orig'),
+        stat: { mode: 0o644 },
+      };
 
       clearFileState(file);
 
@@ -153,11 +147,7 @@ describe('state', () => {
         undefined,
       ]);
       expect(hasClearedState(file)).toBe(true);
-      expect([file.originalContents, file.originalStat, file.originalPath]).toEqual([
-        undefined,
-        undefined,
-        undefined,
-      ]);
+      expect(file.original).toBeUndefined();
     });
 
     it('leaves stateCleared unset when state is undefined', () => {
@@ -176,9 +166,11 @@ describe('state', () => {
     it('marks a modified file as committed and clears its pending state', () => {
       file.state = 'modified';
       file.isNew = true;
-      file.originalContents = Buffer.from('orig');
-      file.originalStat = { mode: 0o644 };
-      file.originalPath = '/orig';
+      file.original = {
+        path: '/orig',
+        contents: Buffer.from('orig'),
+        stat: { mode: 0o644 },
+      };
 
       markCommitted(file);
 
@@ -187,18 +179,8 @@ describe('state', () => {
         file.stateCleared,
         file.state,
         file.isNew,
-        file.originalContents,
-        file.originalStat,
-        file.originalPath,
-      ]).toEqual([
-        true,
-        'modified',
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-      ]);
+        file.original,
+      ]).toEqual([true, 'modified', undefined, undefined, undefined]);
     });
 
     it('marks a deleted file as committed, preserving the deleted state', () => {

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { Duplex } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { create as createMemFs } from 'mem-fs';
+import File from 'vinyl';
 import { create, getChange, markCommitted, type MemFsEditorFile } from '../src/index.ts';
 import {
   clearFileState,
@@ -67,8 +68,7 @@ describe('getChange()', () => {
     expect(change).toMatchObject({
       path: file,
       state: 'added',
-      originalContents: null,
-      originalStat: null,
+      original: undefined,
       changed: true,
     });
     // The write staged no stat (vinyl defaults it to null).
@@ -86,11 +86,16 @@ describe('getChange()', () => {
     const change = await getChange(memFs.store.get(file));
 
     expect(change).toMatchObject({ path: file, state: 'modified', changed: true });
-    expect(change?.contents?.toString()).toBe('new contents');
-    expect(change?.originalContents?.toString()).toBe('old contents');
-    expect([change?.stat, change?.originalStat].map((stat) => typeof stat?.mode)).toEqual(
-      ['number', 'number'],
-    );
+    // The original is the on-disk vinyl, shared with the store file.
+    expect(File.isVinyl(change?.original)).toBe(true);
+    expect(change?.original).toBe(memFs.store.get(file).original);
+    expect([
+      change?.contents?.toString(),
+      change?.original?.contents?.toString(),
+      change?.original?.path,
+      typeof change?.stat?.mode,
+      typeof change?.original?.stat?.mode,
+    ]).toEqual(['new contents', 'old contents', file, 'number', 'number']);
   });
 
   it('reports an unchanged write as not changed', async () => {
@@ -104,8 +109,9 @@ describe('getChange()', () => {
     const change = await getChange(memFs.store.get(file));
 
     expect(change).toMatchObject({ state: 'modified', changed: false });
-    expect(change?.originalContents?.toString()).toBe('same contents');
-    expect(change?.originalStat).not.toBeNull();
+    expect(change?.original?.contents?.toString()).toBe('same contents');
+    expect(change?.original?.stat).not.toBeNull();
+    expect(File.isVinyl(change?.original)).toBe(true);
   });
 
   it('reports a mode-only change as changed', async () => {
@@ -144,12 +150,15 @@ describe('getChange()', () => {
   });
 
   it('reports a pending stat with no on-disk mode as changed', async () => {
-    // A hand-built file: the caller supplies the captured original.
+    // A hand-built file: the caller supplies the on-disk original directly.
+    // A bare vinyl File defaults `stat` to null.
     const file: MemFsEditorFile = {
       path: path.join(output, 'hand-built.txt'),
       contents: Buffer.from('a'),
-      originalContents: Buffer.from('a'),
-      originalStat: null,
+      original: new File({
+        path: path.join(output, 'hand-built.txt'),
+        contents: Buffer.from('a'),
+      }),
       stat: { mode: 0o755 },
       state: 'modified',
     };
@@ -157,7 +166,8 @@ describe('getChange()', () => {
     const change = await getChange(file);
 
     expect(change).toMatchObject({ state: 'modified', changed: true });
-    expect(change?.originalStat).toBeNull();
+    expect(change?.original?.stat).toBeNull();
+    expect(File.isVinyl(change?.original)).toBe(true);
   });
 
   it('resolves the deletion of a file existing on the disk', async () => {
@@ -176,8 +186,10 @@ describe('getChange()', () => {
       contents: null,
       changed: true,
     });
-    expect(change?.originalContents?.toString()).toBe('to delete');
-    expect(change?.originalStat).not.toBeNull();
+    expect(change?.original?.contents?.toString()).toBe('to delete');
+    expect(change?.original?.stat).not.toBeNull();
+    expect(File.isVinyl(change?.original)).toBe(true);
+    expect(change?.original).toBe(memFs.store.get(file).original);
   });
 
   it('resolves the deletion of a directory existing on the disk', async () => {
@@ -197,10 +209,13 @@ describe('getChange()', () => {
       state: 'deleted',
       // A directory has no contents, but a real stat.
       contents: null,
-      originalContents: null,
       changed: true,
     });
-    expect(change?.originalStat?.mode).toBeTypeOf('number');
+    expect(change?.original?.contents).toBeNull();
+    expect(change?.original?.stat?.mode).toBeTypeOf('number');
+    // The original is a vinyl File that knows it is a directory.
+    expect(File.isVinyl(change?.original)).toBe(true);
+    expect(change?.original?.isDirectory()).toBe(true);
   });
 
   it('throws for a modified file holding no contents', async () => {
@@ -227,8 +242,10 @@ describe('getChange()', () => {
       path: output,
     });
     // The resolved original is kept on the file, so callers can inspect what
-    // was on the disk.
-    expect(storeFile.originalStat != null).toBe(true);
+    // was on the disk: here the directory vinyl, contents-less.
+    expect(File.isVinyl(storeFile.original)).toBe(true);
+    expect(storeFile.original?.isDirectory()).toBe(true);
+    expect(storeFile.original?.contents).toBeNull();
   });
 
   it('propagates disk errors that are not missing-path errors', async () => {
@@ -295,9 +312,9 @@ describe('getChange()', () => {
     const second = await getChange(storeFile);
 
     // The second call reads the memoized original, not the disk again.
-    expect(second?.originalContents).toEqual(first?.originalContents);
-    expect(storeFile.originalContents).toEqual(first?.originalContents);
-    expect(storeFile.originalStat).not.toBeNull();
+    expect(second?.original).toBe(first?.original);
+    expect(storeFile.original).toBe(first?.original);
+    expect(storeFile.original?.stat).not.toBeNull();
     expect([asyncReads, asyncStats, syncReads, syncStats]).toEqual([1, 1, 0, 0]);
   });
 
@@ -323,9 +340,8 @@ describe('getChange()', () => {
       storeFile.contents?.toString(),
       storeFile.state,
       storeFile.committed,
-      storeFile.originalContents,
-      storeFile.originalStat,
-    ]).toEqual(['disk', undefined, undefined, undefined, undefined]);
+      storeFile.original,
+    ]).toEqual(['disk', undefined, undefined, undefined]);
     expect(memFs.read(file)).toBe('disk');
   });
 
@@ -359,8 +375,8 @@ describe('getChange()', () => {
     expect(next).toMatchObject({
       state: 'modified',
       changed: true,
-      originalContents: Buffer.from('disk'),
     });
+    expect(next?.original?.contents?.toString()).toBe('disk');
     expect(next?.contents?.toString()).toBe('pending2');
   });
 
@@ -538,9 +554,9 @@ describe('getChange()', () => {
     const storeSlow = memFs.store.get(slow);
 
     expect([storeFast.committed, storeSlow.committed]).toEqual([true, true]);
-    // Both files were persisted: no pending state and no captured original
+    // Both files were persisted: no pending state and no resolved original
     // left behind.
-    expect([storeFast.state, storeFast.originalContents]).toEqual([undefined, undefined]);
+    expect([storeFast.state, storeFast.original]).toEqual([undefined, undefined]);
     expect([isFilePending(storeFast), isFilePending(storeSlow)]).toEqual([false, false]);
   });
 
@@ -703,12 +719,8 @@ describe('getChange()', () => {
       });
 
       await expect(getChange(storeFile)).resolves.toBeUndefined();
-      // Cleared files are not left with stale original fields attached.
-      expect([
-        storeFile.originalContents,
-        storeFile.originalStat,
-        storeFile.originalPath,
-      ]).toEqual([undefined, undefined, undefined]);
+      // A cleared file is not left with a stale original attached.
+      expect(storeFile.original).toBeUndefined();
     });
 
     it('deduplicates concurrent getChange() calls for the same file', async () => {
@@ -738,11 +750,12 @@ describe('getChange()', () => {
 
       // Both calls share the one in-flight load.
       expect([asyncStats, asyncReads]).toEqual([1, 1]);
-      expect(second).toMatchObject({
-        originalContents: Buffer.from('on disk'),
-        changed: true,
-      });
-      expect(second?.originalContents).toEqual(first?.originalContents);
+      expect(second?.original).toBe(first?.original);
+      expect([
+        File.isVinyl(second?.original),
+        second?.original?.contents?.toString(),
+        second?.changed,
+      ]).toEqual([true, 'on disk', true]);
     });
   });
 
@@ -759,14 +772,11 @@ describe('getChange()', () => {
       clearFileState(storeFile);
       memFs.write(file, 'generated2');
 
-      // The unwritten in-memory contents are not captured as the original.
+      // The unwritten in-memory contents are not used as the original.
       const change = await getChange(storeFile);
 
-      expect(change).toMatchObject({
-        state: 'modified',
-        changed: true,
-        originalContents: Buffer.from('disk'),
-      });
+      expect(change).toMatchObject({ state: 'modified', changed: true });
+      expect(change?.original?.contents?.toString()).toBe('disk');
 
       // Writing the disk contents back is a no-op.
       memFs.write(file, 'disk');
@@ -791,11 +801,8 @@ describe('getChange()', () => {
 
       const change = await getChange(storeFile);
 
-      expect(change).toMatchObject({
-        state: 'modified',
-        changed: true,
-        originalContents: Buffer.from('v1'),
-      });
+      expect(change).toMatchObject({ state: 'modified', changed: true });
+      expect(change?.original?.contents?.toString()).toBe('v1');
     });
 
     it('re-resolves from the disk when another copy cleared the state', async () => {
@@ -814,15 +821,12 @@ describe('getChange()', () => {
 
       const change = await getChange(storeFile);
 
-      expect(change).toMatchObject({
-        state: 'modified',
-        changed: true,
-        originalContents: Buffer.from('disk'),
-      });
+      expect(change).toMatchObject({ state: 'modified', changed: true });
+      expect(change?.original?.contents?.toString()).toBe('disk');
     });
   });
 
-  describe('originalPath staleness', () => {
+  describe('original staleness on rename', () => {
     it('re-resolves the original when a transform renamed the file', async () => {
       const memFs = create(createMemFs<MemFsEditorFile>());
 
@@ -833,8 +837,8 @@ describe('getChange()', () => {
 
       const first = await getChange(storeFile);
 
-      expect(first).toMatchObject({ state: 'added', originalContents: null });
-      expect(storeFile.originalPath).toBe(fragment);
+      expect(first).toMatchObject({ state: 'added', original: undefined });
+      expect(storeFile.original).toBeUndefined();
 
       // A transform renames the file onto an existing path: the original
       // recorded for the fragment is stale.
@@ -845,10 +849,40 @@ describe('getChange()', () => {
       const second = await getChange(storeFile);
 
       expect(second).toMatchObject({ state: 'modified', changed: true });
-      expect([second?.originalContents?.toString(), storeFile.originalPath]).toEqual([
-        'existing disk',
+      expect(second?.original?.contents?.toString()).toBe('existing disk');
+      expect([second?.original?.path, storeFile.original?.path]).toEqual([
+        existing,
         existing,
       ]);
+    });
+
+    it('clears a stale original when the renamed file moves to a missing path', async () => {
+      const memFs = create(createMemFs<MemFsEditorFile>());
+
+      const file = path.join(output, 'was-on-disk.txt');
+      fs.writeFileSync(file, 'on disk');
+      memFs.write(file, 'pending');
+      const storeFile = memFs.store.get(file);
+
+      // Resolve the original so the file carries one on disk.
+      const first = await getChange(storeFile);
+
+      expect(first).toMatchObject({ state: 'modified', changed: true });
+      expect(storeFile.original?.path).toBe(file);
+
+      // A transform renames the file onto a path with nothing on disk: the
+      // resolved original is stale and must be dropped, not kept around.
+      const missing = path.join(output, 'nowhere.txt');
+      storeFile.path = missing;
+
+      const second = await getChange(storeFile);
+
+      expect(second).toMatchObject({
+        state: 'added',
+        original: undefined,
+        changed: true,
+      });
+      expect(storeFile.original).toBeUndefined();
     });
 
     it('re-resolves when the file is renamed while the disk read is in flight', async () => {
@@ -892,10 +926,10 @@ describe('getChange()', () => {
       // Both calls resolve for the new path: the old path's data is never
       // memoized onto the renamed file.
       expect([
-        first?.originalContents?.toString(),
-        second?.originalContents?.toString(),
+        first?.original?.contents?.toString(),
+        second?.original?.contents?.toString(),
       ]).toEqual(['new disk', 'new disk']);
-      expect(storeFile.originalPath).toBe(newPath);
+      expect(storeFile.original?.path).toBe(newPath);
     });
   });
 
@@ -938,23 +972,18 @@ describe('getChange()', () => {
 
       memFs.write(file, 'updated');
 
-      // Writing never reads the disk nor captures anything.
-      expect([asyncReads, storeFile.originalContents]).toEqual([0, undefined]);
+      // Writing never reads the disk nor resolves an original.
+      expect([asyncReads, storeFile.original]).toEqual([0, undefined]);
 
       const first = await getChange(storeFile);
 
-      expect(first).toMatchObject({
-        state: 'modified',
-        changed: true,
-        originalContents: Buffer.from('external'),
-      });
-      expect(asyncReads).toBe(1);
+      expect(first).toMatchObject({ state: 'modified', changed: true });
+      expect(first?.original?.contents?.toString()).toBe('external');
 
       // The resolved original is memoized: the second call does not re-read.
       const second = await getChange(storeFile);
 
-      expect(second?.originalContents).toEqual(Buffer.from('external'));
-      expect(asyncReads).toBe(1);
+      expect([second?.original === first?.original, asyncReads]).toEqual([true, 1]);
     });
   });
 
@@ -970,7 +999,7 @@ describe('getChange()', () => {
 
       // write() resolves nothing, even for a file loaded in memory: no buffer
       // is retained from the load.
-      expect(storeFile.originalContents).toBeUndefined();
+      expect(storeFile.original).toBeUndefined();
 
       // The disk changes behind the editor before the change is inspected.
       fs.writeFileSync(file, 'changed on disk');
@@ -991,21 +1020,20 @@ describe('getChange()', () => {
       // The baseline is the disk as it is now, not the load-time contents.
       const first = await getChange(storeFile);
 
-      expect(first).toMatchObject({
-        state: 'modified',
-        changed: true,
-        originalContents: Buffer.from('changed on disk'),
-      });
-      expect(asyncReads).toBe(1);
+      expect(first).toMatchObject({ state: 'modified', changed: true });
+      expect(first?.original?.contents?.toString()).toBe('changed on disk');
 
       // ... memoized on the file, so the second call does not re-read.
       const second = await getChange(storeFile);
 
-      expect(second?.originalContents).toEqual(Buffer.from('changed on disk'));
-      expect([asyncReads, syncReads]).toEqual([1, 0]);
+      expect([second?.original === first?.original, asyncReads, syncReads]).toEqual([
+        true,
+        1,
+        0,
+      ]);
     });
 
-    it('resolves a copy destination from disk, ignoring the source originals', async () => {
+    it('resolves a copy destination from disk, ignoring the source original', async () => {
       const memFs = create(createMemFs<MemFsEditorFile>());
 
       const source = path.join(output, 'copy-source.txt');
@@ -1017,7 +1045,7 @@ describe('getChange()', () => {
       const sourceChange = await getChange(memFs.store.get(source));
 
       expect(sourceChange).toMatchObject({ state: 'modified', changed: true });
-      expect(memFs.store.get(source).originalPath).toBe(source);
+      expect(sourceChange?.original?.path).toBe(source);
 
       memFs.copy(source, destination);
 
@@ -1028,14 +1056,10 @@ describe('getChange()', () => {
 
       expect(destinationChange).toMatchObject({
         state: 'added',
-        originalContents: null,
-        originalStat: null,
+        original: undefined,
       });
       expect(destinationChange?.path).toBe(destination);
-      expect([destinationFile.originalPath, destinationFile.originalContents]).toEqual([
-        destination,
-        null,
-      ]);
+      expect(destinationFile.original).toBeUndefined();
     });
   });
 

@@ -211,7 +211,7 @@ await fs.commit(
   Duplex.from(async function* (source) {
     for await (const file of source) {
       const change = await getChange(file);
-      // { path, contents, originalContents, stat, originalStat, state, changed, file, markCommitted(), discard() }
+      // { path, contents, original, stat, state, changed, file, markCommitted(), discard() }
       yield file;
     }
   }),
@@ -223,30 +223,29 @@ The resolved change carries:
 - `path`: The absolute file path (string)
 - `contents`: The pending contents (Buffer, `null` for deletions)
 - `stat`: The pending stat (e.g. `mode`) staged by the write, `null` or `undefined` when the write staged none
-- `originalContents`: The on-disk contents before the first modification (Buffer, `null` for new files, `null` for a deleted directory)
-- `originalStat`: The on-disk stat before the first modification (`null` for new files)
+- `original`: The on-disk baseline as a vinyl `File` (`path`, `contents`, `stat`), or `undefined` when the path is absent from disk (new files). For a deleted directory the vinyl has `contents: null` and `isDirectory() === true`
 - `state`: `'added'` (nothing on the disk at that path), `'modified'`, or `'deleted'`
 - `changed`: `false` when the pending contents and mode are identical to the on-disk ones, `true` otherwise. Always `true` for `'added'` and `'deleted'` changes
-- `file`: The underlying store file, carrying `originalContents`/`originalStat`
-- `markCommitted()`: The same bookkeeping `commit()` performs once a file is persisted, without writing to the disk. Sets `committed` and `stateCleared`. Returns `true` when applied
-- `discard()`: Drop the pending change in memory, without writing to the disk. Does **not** set `committed`/`stateCleared`. Returns `true` when applied
+- `file`: The underlying store file, carrying the resolved `original`
+- `markCommitted()`: The same bookkeeping `commit()` performs once a file is persisted, without writing to the disk. Sets `committed` and `stateCleared`, and clears `file.original`. Returns `true` when applied
+- `discard()`: Drop the pending change in memory, without writing to the disk. Restores `contents`/`stat` from `original` and clears `file.original`. Does **not** set `committed`/`stateCleared`. Returns `true` when applied
 
-`state` is a discriminated union: narrowing on it refines `contents`, `originalContents`, `originalStat` and `changed`.
+`state` is a discriminated union: narrowing on it refines `contents`, `original` and `changed`. On a `'modified'` change `original` is a vinyl `File` whose `contents` is a `Buffer`.
 
 The resolved change is a snapshot taken when `getChange()` is called: `path`, `state`, `contents` and `stat` are captured then. Call it in a terminal transform, after the transforms that mutate `file.contents` have run, so the change reflects what will be persisted.
 
-`changed` compares contents byte for byte (`Buffer.equals`) and mode bits (`& 0o777`); `originalStat` comes from `fs.stat`, not `lstat`.
+`changed` is derived by comparing the file against `original` in memory: contents byte for byte (`Buffer.equals`) and mode bits (`& 0o777`). `original.stat` comes from `fs.stat`, not `lstat`.
 
 It resolves to `undefined` when the file has no pending change to persist: no staged state, a deletion of a path that does not exist on the disk, or a pending state cleared while the disk read was in flight.
 
-It throws when persisting the change would fail on any channel, the same way `commit()` does: writing an empty file (`contents` is `null`), or writing over a path holding a directory — that last one throws an `EISDIR` error (`code: 'EISDIR'`, `path`), with `file.originalStat` populated.
+It throws when persisting the change would fail on any channel, the same way `commit()` does: writing an empty file (`contents` is `null`), or writing over a path holding a directory — that last one throws an `EISDIR` error (`code: 'EISDIR'`, `path`), with `file.original` populated with the directory vinyl.
 
 #### `markCommitted()` vs `discard()`
 
 Both stop the change from being persisted later, and neither writes to the disk nor calls `store.add()`, so neither emits a store `'change'` event. They differ in what the store keeps in memory:
 
-- `markCommitted()` sets `committed` and `stateCleared` (and clears the pending state): the in-memory contents stay in the store as the baseline for subsequent writes. Use it once you persisted the change yourself, or for a no-op write where `changed` is `false` — keeping `stateCleared` lets `#dump()` and dry-run reporting still show the file.
-- `discard()` clears the pending state without setting `committed` or `stateCleared`: it restores the file's `originalContents`/`originalStat`, so the store goes back to the disk baseline. Use it to skip a _changed_ file you decide not to persist (e.g. a conflict you keep as-is): `read()` returns the disk contents again, and a later `commit()` leaves the file untouched.
+- `markCommitted()` sets `committed` and `stateCleared` (and clears the pending state and `file.original`): the in-memory contents stay in the store as the baseline for subsequent writes. Use it once you persisted the change yourself, or for a no-op write where `changed` is `false` — keeping `stateCleared` lets `#dump()` and dry-run reporting still show the file.
+- `discard()` clears the pending state without setting `committed` or `stateCleared`: it restores the file's `contents` and `stat` from `original` and drops `file.original`, so the store goes back to the disk baseline. Use it to skip a _changed_ file you decide not to persist (e.g. a conflict you keep as-is): `read()` returns the disk contents again, and a later `commit()` leaves the file untouched.
 
 Both return a boolean and are guarded by a snapshot: they act only if the file's `path`, `state`, `contents` and `stat` still match what `getChange()` resolved for it, and return `false` (a no-op) when the file changed since then — so a write staged in between is never lost or half-applied.
 
@@ -316,12 +315,11 @@ for await (const change of fs.stream()) {
   // {
   //   path,                  // absolute file path
   //   contents,              // pending contents (Buffer, null for deletions)
-  //   originalContents,      // on-disk contents before the first write (Buffer, null for new files)
+  //   original,              // on-disk baseline as a vinyl File (path, contents, stat), undefined for new files
   //   stat,                  // pending stat (e.g. mode) staged by the write
-  //   originalStat,          // on-disk stat before the first write (null for new files)
   //   state,                 // 'added' | 'modified' | 'deleted'
   //   changed,               // false when contents and mode are identical to the on-disk ones
-  //   file,                  // underlying store file, carrying originalContents/originalStat
+  //   file,                  // underlying store file, carrying the resolved original
   //   markCommitted(),       // mark the change as handled (commit() bookkeeping, no disk write)
   //   discard(),             // drop the pending change, keeping the store in sync with the disk
   // }
@@ -348,25 +346,25 @@ for await (const change of fs.stream()) {
 }
 ```
 
-#### Diffing against the original contents
+#### Diffing against the original
 
 ```js
 for await (const change of fs.stream()) {
   if (change.state === 'modified') {
-    const patch = diff(change.originalContents, change.contents);
+    const patch = diff(change.original.contents, change.contents);
     console.log(change.path, patch);
   }
 }
 ```
 
-The original contents, stat and path are tracked on the store's file object as `originalContents`/`originalStat`/`originalPath` (also reachable through `store.get()` and commit transforms). Resolution is always lazy and from the disk:
+The on-disk baseline is tracked on the store's file object as a single vinyl `File` in `original` (`path`, `contents`, `stat`), also reachable through `store.get()` and commit transforms. Resolution is always lazy and from the disk:
 
-- `write()` and `delete()` resolve nothing: no disk I/O happens, and no buffer from a previous `read()` is retained. All three fields stay `undefined` while a change is only staged.
-- They are resolved once, asynchronously from disk, when the change is inspected through `await getChange(file)` (or `stream()`), then memoized on the file. Concurrent `getChange()` calls for the same file share a single load.
-- `originalPath` records the path the original was resolved for. If a transform renames `file.path`, the recorded original is stale and `getChange()` re-resolves it from disk for the new path.
-- All three fields are cleared when the file's state is reset (e.g. by `commit()`, `markCommitted()`, `clearFileState()`, `resetFile()` or `discard()`), so each modification cycle resolves a fresh baseline from disk.
+- `write()` and `delete()` resolve nothing: no disk I/O happens, and no buffer from a previous `read()` is retained. `original` stays `undefined` while a change is only staged.
+- It is resolved once, asynchronously from disk, when the change is inspected through `await getChange(file)` (or `stream()`), then memoized on the file. Concurrent `getChange()` calls for the same file share a single load.
+- `original.path` records the path it was resolved for. If a transform renames `file.path`, the recorded original is stale (`file.path !== file.original.path`) and `getChange()` re-resolves from disk for the new path — dropping it entirely when nothing exists there.
+- `original` is cleared when the file's state is reset (e.g. by `commit()`, `markCommitted()`, `clearFileState()`, `resetFile()` or `discard()`), so each modification cycle resolves a fresh baseline from disk.
 
-A file carrying its originals can be moved to another store with `store.add(file)`: the originals travel with it, and `getChange()` keeps using them as long as `file.path` is unchanged.
+A file carrying its original can be moved to another store with `store.add(file)`: it travels with the file, and `getChange()` keeps using it as long as `file.path` is unchanged.
 
 ## File metadata
 

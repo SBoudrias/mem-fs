@@ -68,16 +68,16 @@ describe('#stream()', () => {
     memFs.write(file, 'modified contents');
     const storeFile = memFs.store.get(file);
 
-    expect(storeFile.originalContents).toBeUndefined();
+    expect(storeFile.original).toBeUndefined();
 
     for await (const streamed of memFs.stream()) {
-      expect(streamed.originalContents?.toString()).toBe('original contents');
+      expect(streamed.original?.contents?.toString()).toBe('original contents');
       expect(streamed.contents?.toString()).toBe('modified contents');
     }
 
     // ... and it is memoized on the file afterwards.
-    expect(storeFile.originalContents?.toString()).toBe('original contents');
-    expect(storeFile.originalPath).toBe(file);
+    expect(storeFile.original?.contents?.toString()).toBe('original contents');
+    expect(storeFile.original?.path).toBe(file);
   });
 
   it('keeps the original of the first modification across subsequent writes', async () => {
@@ -90,7 +90,7 @@ describe('#stream()', () => {
     memFs.write(file, 'modified twice');
 
     for await (const streamed of memFs.stream()) {
-      expect(streamed.originalContents?.toString()).toBe('original contents');
+      expect(streamed.original?.contents?.toString()).toBe('original contents');
       expect(streamed.contents?.toString()).toBe('modified twice');
       expect(streamed.changed).toBe(true);
     }
@@ -109,7 +109,7 @@ describe('#stream()', () => {
     memFs.write(file, 'second update');
 
     for await (const streamed of memFs.stream()) {
-      expect(streamed.originalContents?.toString()).toBe('first update');
+      expect(streamed.original?.contents?.toString()).toBe('first update');
       expect(streamed.contents?.toString()).toBe('second update');
     }
   });
@@ -142,7 +142,7 @@ describe('#stream()', () => {
     fs.writeFileSync(file, 'changed behind our back');
 
     for await (const streamed of memFs.stream()) {
-      expect(streamed.originalContents?.toString()).toBe('changed behind our back');
+      expect(streamed.original?.contents?.toString()).toBe('changed behind our back');
     }
 
     // The original is resolved from the disk once, asynchronously, when
@@ -150,7 +150,7 @@ describe('#stream()', () => {
     expect([asyncReads, syncReads]).toEqual([1, 0]);
 
     for await (const streamed of memFs.stream()) {
-      expect(streamed.originalContents?.toString()).toBe('changed behind our back');
+      expect(streamed.original?.contents?.toString()).toBe('changed behind our back');
     }
 
     // ... and never re-read afterwards.
@@ -171,8 +171,7 @@ describe('#stream()', () => {
     fs.rmSync(file);
 
     for await (const streamed of memFs.stream()) {
-      expect(streamed.originalContents).toBeNull();
-      expect(streamed.originalStat).toBeNull();
+      expect(streamed.original).toBeUndefined();
       expect(streamed.state).toBe('added');
       expect(streamed.changed).toBe(true);
     }
@@ -222,9 +221,9 @@ describe('#stream()', () => {
 
     for await (const streamed of memFs.stream()) {
       expect(streamed.contents?.toString()).toBe('same contents');
-      expect(streamed.originalContents?.toString()).toBe('same contents');
+      expect(streamed.original?.contents?.toString()).toBe('same contents');
       expect(streamed.stat?.mode).toBe(0o755);
-      expect(streamed.originalStat?.mode).toBe(originalStat.mode);
+      expect(streamed.original?.stat?.mode).toBe(originalStat.mode);
       expect(streamed.changed).toBe(true);
     }
   });
@@ -251,7 +250,7 @@ describe('#stream()', () => {
 
     for await (const streamed of memFs.stream()) {
       expect(streamed.state).toBe('added');
-      expect(streamed.originalContents).toBeNull();
+      expect(streamed.original).toBeUndefined();
       expect(streamed.changed).toBe(true);
     }
   });
@@ -278,7 +277,7 @@ describe('#stream()', () => {
       contents: null,
       changed: true,
     });
-    expect(streamed[0]?.originalContents?.toString()).toBe('to delete');
+    expect(streamed[0]?.original?.contents?.toString()).toBe('to delete');
 
     const storeFile = memFs.store.get(file);
 
@@ -445,7 +444,7 @@ describe('#stream()', () => {
     const destinationChange = streamed.find((change) => change.path === destination);
 
     expect(destinationChange?.state).toBe('added');
-    expect(destinationChange?.originalContents).toBeNull();
+    expect(destinationChange?.original).toBeUndefined();
     expect(destinationChange?.contents?.toString()).toBe('pending contents');
   });
 
@@ -480,7 +479,7 @@ describe('#stream()', () => {
 
     for await (const change of memFs.stream()) {
       expect(change.contents?.toString()).toBe('baseappended');
-      expect(change.originalContents?.toString()).toBe('base');
+      expect(change.original?.contents?.toString()).toBe('base');
       expect(change.changed).toBe(true);
     }
   });
@@ -505,7 +504,7 @@ describe('#stream()', () => {
     memFs.write(file, 'filled');
 
     for await (const change of memFs.stream()) {
-      expect(change.originalContents).toEqual(Buffer.from(''));
+      expect(change.original?.contents).toEqual(Buffer.from(''));
       expect(change.contents?.toString()).toBe('filled');
       expect(change.changed).toBe(true);
     }
@@ -525,7 +524,7 @@ describe('#stream()', () => {
       expect(streamed.changed).toBe(false);
       // The write staged no stat (vinyl defaults it to null).
       expect(streamed.stat).toBeNull();
-      expect(streamed.originalStat).not.toBeNull();
+      expect(streamed.original?.stat).not.toBeNull();
     }
   });
 
@@ -539,7 +538,7 @@ describe('#stream()', () => {
 
     for await (const streamed of memFs.stream()) {
       expect(streamed.state).toBe('added');
-      expect(streamed.originalContents).toBeNull();
+      expect(streamed.original).toBeUndefined();
       expect(streamed.changed).toBe(true);
     }
   });
@@ -632,7 +631,7 @@ describe('#stream()', () => {
 
     for await (const streamed of memFs.stream()) {
       expect(streamed.state).toBe('added');
-      expect(streamed.originalContents).toBeNull();
+      expect(streamed.original).toBeUndefined();
     }
 
     vi.mocked(fs.promises.stat).mockRestore();
@@ -692,14 +691,15 @@ describe('#stream()', () => {
       }
 
       // The store file is back in sync with the disk: not committed, not
-      // pending, holding the disk contents and no captured original.
+      // The store file is back in sync with the disk: not committed, not
+      // pending, holding the disk contents and no resolved original.
       const storeFile = memFs.store.get(file);
 
       expect([
         storeFile.committed,
         storeFile.state,
         storeFile.contents?.toString(),
-        storeFile.originalContents,
+        storeFile.original,
       ]).toEqual([undefined, undefined, 'on disk', undefined]);
       expect(memFs.read(file)).toBe('on disk');
 
@@ -715,12 +715,12 @@ describe('#stream()', () => {
 
       expect(fs.readFileSync(file, 'utf8')).toBe('on disk');
 
-      // A later write captures the disk contents as its original.
+      // A later write resolves the disk contents as its original.
       memFs.write(file, 'pending again');
       for await (const change of memFs.stream()) {
         expect(change.state).toBe('modified');
         expect(change.changed).toBe(true);
-        expect(change.originalContents?.toString()).toBe('on disk');
+        expect(change.original?.contents?.toString()).toBe('on disk');
         expect(change.contents?.toString()).toBe('pending again');
       }
     });
@@ -801,7 +801,7 @@ describe('#stream()', () => {
   });
 
   describe('diff-against-original usage', () => {
-    it('yields the original contents to diff against', async () => {
+    it('yields the original vinyl to diff against', async () => {
       const memFs = create(createMemFs<MemFsEditorFile>());
 
       const file = path.join(output, 'diff.txt');
@@ -810,9 +810,15 @@ describe('#stream()', () => {
       memFs.write(file, 'line 1\nline 2 edited\n');
 
       for await (const change of memFs.stream()) {
+        // Narrowing on `state` refines `original` to a vinyl File whose
+        // contents are a Buffer.
+        if (change.state !== 'modified') {
+          throw new Error(`expected a modified change, got ${change.state}`);
+        }
+
         const patch = diffLines(
-          change.originalContents?.toString() ?? '',
-          change.contents?.toString() ?? '',
+          change.original.contents.toString(),
+          change.contents.toString(),
         );
 
         expect(patch).toEqual(['- line 2', '+ line 2 edited']);
