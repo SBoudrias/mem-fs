@@ -74,6 +74,8 @@ Render `contents` as an [EJS](https://ejs.co/) template using `data`, then appen
 
 Extend the content of an existing JSON file with the partial objects provided as argument.
 
+Returns the file text that was written, like `#writeJSON()` — compare it with the current text (or keep both returns) to report what an update changed.
+
 Optionally take the same JSON formatting arguments than `#writeJSON()`.
 
 ### `#delete(filepath, [options])`
