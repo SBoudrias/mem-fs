@@ -26,6 +26,12 @@ You can alternatively get the raw contents buffer if you pass `options.raw = tru
 
 By default, calling `read()` on a file path that does not exist throws error. You can, however, pass `options.defaults = 'your default content'` to get a default content you pass in, if you prefer to not deal with try/catch.
 
+### `#readText(filepath)`
+
+Read a file and return its contents as a string, or `undefined` when the file does not exist or was deleted.
+
+Use it when "does this file exist, and if so what's in it" is one question: `read()` would force a `try/catch` (or the `{ defaults: undefined }` option), and combining `exists()` with `read()` reads the file twice.
+
 ### `#readJSON(filepath, [defaults])`
 
 Read a file and parse its contents as JSON.

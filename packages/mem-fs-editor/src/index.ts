@@ -180,6 +180,17 @@ export class MemFsEditor<
     return raw ? file.contents : file.contents.toString();
   }
 
+  /**
+   * Read the text of a file, or `undefined` if it does not exist (or is
+   * deleted). A "does it exist / give me the text" check in one call, where
+   * `read()` would throw and `exists()` + `read()` would read the file twice.
+   */
+  readText(filepath: string): string | undefined {
+    const file = this.store.get(filepath);
+
+    return file.contents === null ? undefined : file.contents.toString();
+  }
+
   append(to: string, contents: string | Buffer, options?: AppendOptions): void {
     const opts = {
       create: false,
