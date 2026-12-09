@@ -15,6 +15,7 @@ describe('#writeJSON()', () => {
     const contents = { foo: 'bar' };
     const writeSpy = vi.spyOn(memFs, 'write');
     memFs.writeJSON(filepath, contents, null, 2);
+
     expect(writeSpy).toHaveBeenCalledOnce();
     expect(writeSpy).toHaveBeenCalledWith(
       filepath,
@@ -28,6 +29,7 @@ describe('#writeJSON()', () => {
     const contents = { foo: 'bar' };
     const writeSpy = vi.spyOn(memFs, 'write');
     memFs.writeJSON(filepath, contents);
+
     expect(writeSpy).toHaveBeenCalledOnce();
     expect(writeSpy).toHaveBeenCalledWith(
       filepath,
@@ -63,6 +65,7 @@ describe('#writeJSON()', () => {
     const filepath = getFixture('does-not-exist.txt');
     const contents = { foo: 'bar' };
     memFs.writeJSON(filepath, contents);
+
     expect(memFs.read(filepath)).toBe(`${JSON.stringify(contents, null, 2)}\n`);
   });
 
@@ -70,6 +73,7 @@ describe('#writeJSON()', () => {
     const filepath = getFixture('file.json');
     const contents = { bar: 'foo' };
     memFs.writeJSON(filepath, contents);
+
     expect(memFs.read(filepath)).toBe(`${JSON.stringify(contents, null, 2)}\n`);
   });
 
@@ -78,6 +82,7 @@ describe('#writeJSON()', () => {
     const contents = { foo: 'bar' };
     const writeSpy = vi.spyOn(memFs, 'write');
     memFs.writeJSON(filepath, contents);
+
     expect(writeSpy).toHaveBeenCalledOnce();
     expect(writeSpy).toHaveBeenCalledWith(
       filepath,

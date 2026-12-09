@@ -28,6 +28,7 @@ describe.each(['copy', 'copyAsync'] as const)('#%s()', (method) => {
     const filepath = getFixture('file-a.txt');
     const newPath = '/new/path/file.txt';
     const ret = memFs[method](filepath, newPath);
+
     expect(ret instanceof Promise).toBe(method !== 'copy');
   });
 
@@ -36,6 +37,7 @@ describe.each(['copy', 'copyAsync'] as const)('#%s()', (method) => {
     const initialContents = memFs.read(filepath);
     const newPath = '/new/path/file.txt';
     await memFs[method](filepath, newPath);
+
     expect(memFs.read(newPath)).toBe(initialContents);
     expect(memFs.store.get(newPath).state).toBe('modified');
   });
@@ -47,6 +49,7 @@ describe.each(['copy', 'copyAsync'] as const)('#%s()', (method) => {
     const initialContents = memFs.read(filepath);
     const newPath = '/new/path/dest.txt';
     await memFs[method](filepath, newPath, { globOptions: {} });
+
     expect(memFs.read(newPath)).toBe(initialContents);
     expect(memFs.store.get(newPath).state).toBe('modified');
   });
@@ -57,6 +60,7 @@ describe.each(['copy', 'copyAsync'] as const)('#%s()', (method) => {
     memFs.store.add(file);
     const newPath = '/new/path/file.txt';
     await memFs[method](filepath, newPath);
+
     expect(memFs.store.get(newPath).state).toBe('modified');
   });
 
@@ -67,6 +71,7 @@ describe.each(['copy', 'copyAsync'] as const)('#%s()', (method) => {
     const newPath = '/new/path/file.txt';
     const metadata = { cleanupMarks: true };
     await memFs[method](filepath, newPath, { metadata });
+
     expect(memFs.store.get(newPath).editorMetadata).toEqual(metadata);
   });
 
@@ -76,6 +81,7 @@ describe.each(['copy', 'copyAsync'] as const)('#%s()', (method) => {
     const metadata = { cleanupMarks: true };
     memFs.write(filepath, 'content', { metadata });
     await memFs[method](filepath, newPath);
+
     expect(memFs.store.get(newPath).editorMetadata).toEqual(metadata);
   });
 
@@ -84,6 +90,7 @@ describe.each(['copy', 'copyAsync'] as const)('#%s()', (method) => {
     const newPath = '/new/path/file.txt';
     memFs.write(filepath, 'content', { metadata: { foo: 1 } });
     await memFs[method](filepath, newPath, { metadata: { bar: 2 } });
+
     expect(memFs.store.get(newPath).editorMetadata).toEqual({ bar: 2 });
   });
 
@@ -92,12 +99,14 @@ describe.each(['copy', 'copyAsync'] as const)('#%s()', (method) => {
     const newPath = '/new/path/file.txt';
     memFs.write(filepath, 'content', { metadata: { foo: 1 } });
     await memFs[method](filepath, newPath);
+
     expect(memFs.store.get(newPath).editorMetadata).toEqual({ foo: 1 });
   });
 
   it('skips the globbed files deleted in the store', async () => {
     memFs.delete(getFixture('file-a.txt'));
     await memFs[method](getFixture('file-*.txt'), '/new/path/');
+
     expect(memFs.exists('/new/path/file-a.txt')).toBe(false);
     expect(memFs.exists('/new/path/file-tpl.txt')).toBe(true);
   });
@@ -105,6 +114,7 @@ describe.each(['copy', 'copyAsync'] as const)('#%s()', (method) => {
   it('throws on the removed storeMatchOptions', async () => {
     // `storeMatchOptions` is no longer typed, as JavaScript callers could still pass it.
     const options = { fromBasePath: getFixture(), storeMatchOptions: { dot: true } };
+
     await expect(
       Promise.resolve().then(() =>
         memFs[method](getFixture('file-a.txt'), '/new/path/', options),
@@ -117,6 +127,7 @@ describe.each(['copy', 'copyAsync'] as const)('#%s()', (method) => {
   it('throws on the removed globOptions.cwd', async () => {
     // `cwd` is no longer typed, as JavaScript callers could still pass it.
     const globOptions = { cwd: getFixture(), dot: false };
+
     await expect(
       Promise.resolve().then(() =>
         memFs[method](getFixture('file-a.txt'), '/new/path/', { globOptions }),
@@ -131,10 +142,12 @@ describe.each(['copy', 'copyAsync'] as const)('#%s()', (method) => {
       const newPath = '/new/path/file.txt';
 
       await memFs[method](filepath, newPath, { append: true });
+
       expect(memFs.read(newPath)).toBe(initialContents);
       expect(memFs.store.get(newPath).state).toBe('modified');
 
       await memFs[method](filepath, newPath, { append: true });
+
       expect(memFs.read(newPath)).toBe(initialContents + initialContents);
     });
   });
@@ -228,12 +241,14 @@ describe.each(['copy', 'copyAsync'] as const)('#%s()', (method) => {
 
   it('copy by directory', async () => {
     await memFs[method](getFixture(), outputDir);
+
     expect(memFs.read(path.join(outputDir, 'file-a.txt'))).toBe(`foo${os.EOL}`);
     expect(memFs.read(path.join(outputDir, '/nested/file.txt'))).toBe(`nested${os.EOL}`);
   });
 
   it('copy by globbing', async () => {
     await memFs[method](getFixture('**'), outputDir);
+
     expect(memFs.read(path.join(outputDir, 'file-a.txt'))).toBe(`foo${os.EOL}`);
     expect(memFs.read(path.join(outputDir, '/nested/file.txt'))).toBe(`nested${os.EOL}`);
   });
@@ -254,6 +269,7 @@ describe.each(['copy', 'copyAsync'] as const)('#%s()', (method) => {
 
   it('copy by globbing multiple patterns', async () => {
     await memFs[method]([getFixture('**'), '!**/*tpl*'], outputDir);
+
     expect(memFs.read(path.join(outputDir, 'file-a.txt'))).toBe(`foo${os.EOL}`);
     expect(memFs.read(path.join(outputDir, '/nested/file.txt'))).toBe(`nested${os.EOL}`);
     expect(() => {
@@ -273,6 +289,7 @@ describe.each(['copy', 'copyAsync'] as const)('#%s()', (method) => {
           contents,
         }));
       memFs.copy(getFixture('**'), outputDir, { fileTransform: syncTransform });
+
       expect(syncTransform).toHaveBeenCalledTimes(13);
     } else {
       const asyncTransform = vi
@@ -287,6 +304,7 @@ describe.each(['copy', 'copyAsync'] as const)('#%s()', (method) => {
       await memFs.copyAsync(getFixture('**'), outputDir, {
         fileTransform: asyncTransform,
       });
+
       expect(asyncTransform).toHaveBeenCalledTimes(13);
     }
 
@@ -296,6 +314,7 @@ describe.each(['copy', 'copyAsync'] as const)('#%s()', (method) => {
 
   it('accepts directory name with "."', async () => {
     await memFs[method](getFixture('**'), outputDir);
+
     expect(memFs.read(path.join(outputDir, 'file-a.txt'))).toBe(`foo${os.EOL}`);
     expect(memFs.read(path.join(outputDir, '/nested/file.txt'))).toBe(`nested${os.EOL}`);
   });
@@ -322,6 +341,7 @@ describe.each(['copy', 'copyAsync'] as const)('#%s()', (method) => {
     await memFs.commit();
     const oldStat = await fs.stat(filename);
     const newStat = await fs.stat(copyname);
+
     expect(newStat.mode).toBe(oldStat.mode);
   });
 
@@ -330,6 +350,7 @@ describe.each(['copy', 'copyAsync'] as const)('#%s()', (method) => {
     await memFs[method](getFixture('file-(specia!-char$).txt'), newPath, {
       noGlob: true,
     });
+
     expect(memFs.read(newPath)).toBe(`special${os.EOL}`);
   });
 
@@ -338,6 +359,7 @@ describe.each(['copy', 'copyAsync'] as const)('#%s()', (method) => {
     await memFs[method](getFixture('[file].txt'), newPath, {
       noGlob: true,
     });
+
     expect(memFs.read(newPath)).toBe(`foo${os.EOL}`);
   });
 
@@ -346,6 +368,7 @@ describe.each(['copy', 'copyAsync'] as const)('#%s()', (method) => {
       fromBasePath: path.join(import.meta.dirname, 'fixtures'),
       noGlob: true,
     });
+
     expect(memFs.read(path.join(outputDir, '/file-a.txt'))).toBe(`foo${os.EOL}`);
     expect(memFs.read(path.join(outputDir, '/nested/file.txt'))).toBe(`nested${os.EOL}`);
   });
@@ -358,6 +381,7 @@ describe.each(['copy', 'copyAsync'] as const)('#%s()', (method) => {
         noGlob: true,
       },
     );
+
     expect(memFs.read(path.join(outputDir, '/file-a.txt'))).toBe(`foo${os.EOL}`);
     expect(memFs.read(path.join(outputDir, '/nested/file.txt'))).toBe(`nested${os.EOL}`);
   });

@@ -17,6 +17,7 @@ describe('loadFile()', () => {
 
   it('should return contents=null for directories', () => {
     const file = loadFile(dir);
+
     expect(file).toBeTruthy();
     expect(file.stat?.isDirectory()).toBe(true);
     expect(file.contents).toBeNull();
@@ -26,11 +27,13 @@ describe('loadFile()', () => {
     const filepath = path.join(dir, 'file.txt');
     writeFileSync(filepath, 'content');
     const file = loadFile(filepath);
+
     expect(file.contents).toStrictEqual(Buffer.from('content'));
   });
 
   it('should return contents=null for non-existent files', () => {
     const file = loadFile(path.join(dir, 'does-not-exist.txt'));
+
     expect(file.contents).toBeNull();
   });
 });

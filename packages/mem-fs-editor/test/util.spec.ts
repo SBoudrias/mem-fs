@@ -5,7 +5,6 @@ import {
   commonDir,
   getCommonPath,
   globify,
-  isBinary,
   matchPatterns,
   normalizePath,
 } from '../src/util.ts';
@@ -91,16 +90,19 @@ describe('commonDir()', () => {
 describe('getCommonPath()', () => {
   it('find the common root of /a/b/c, where /a/b/c is an existing directory', () => {
     const filePath = getFixture();
+
     expect(getCommonPath(filePath)).toBe(filePath);
   });
 
   it('find the common root of /a/b/c, where /a/b/c is an existing file', () => {
     const filePath = getFixture();
+
     expect(getCommonPath(path.join(filePath, 'file-a.txt'))).toBe(filePath);
   });
 
   it('find the common root of /a/b/c, where /a/b/c is a non-existing file', () => {
     const filePath = getFixture();
+
     expect(getCommonPath(path.join(filePath, 'does-not-exists.txt'))).toBe(filePath);
   });
 
@@ -124,11 +126,13 @@ describe('getCommonPath()', () => {
 describe('globify()', () => {
   it('returns path for file path', () => {
     const filePath = getFixture('file-a.txt');
+
     expect(globify(filePath)).toBe(normalizePath(filePath));
   });
 
   it('returns pattern matching both files and directory for nonexisting paths', () => {
     const filePath = '/nonexisting.file';
+
     expect(globify(filePath)).toEqual([
       normalizePath(filePath),
       normalizePath(path.join(filePath, '**')),
@@ -137,14 +141,17 @@ describe('globify()', () => {
 
   it('returns glob for glob path', () => {
     const filePath = getFixture('*.txt');
+
     expect(globify(filePath)).toBe(normalizePath(filePath));
 
     const filePath2 = getFixture('file-{a,b}.txt');
+
     expect(globify(filePath2)).toBe(normalizePath(filePath2));
   });
 
   it('returns globified path for directory path', () => {
     const filePath = getFixture('nested');
+
     expect(globify(filePath)).toBe(normalizePath(path.join(filePath, '**')));
   });
 
@@ -155,21 +162,8 @@ describe('globify()', () => {
     vi.spyOn(fs, 'statSync').mockReturnValue(stats);
 
     const filePath = getFixture('file-a.txt');
+
     expect(() => globify(filePath)).toThrow();
-  });
-});
-
-describe('isBinary()', () => {
-  it('returns false for Dockerfile file', () => {
-    expect(isBinary('../Dockerfile')).toBe(false);
-  });
-
-  it('returns false for txt file', () => {
-    expect(isBinary('../foo.txt')).toBe(false);
-  });
-
-  it('returns true for ico file', () => {
-    expect(isBinary('../foo.ico')).toBe(true);
   });
 });
 

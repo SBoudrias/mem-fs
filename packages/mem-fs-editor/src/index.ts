@@ -6,16 +6,14 @@ import { EOL } from 'node:os';
 import path from 'node:path';
 import File from 'vinyl';
 import extend from 'deep-extend';
-import appendTpl from './actions/append-tpl.ts';
 import { copyFiles, type CopyOptions } from './copy.ts';
-import { copyTpl } from './actions/copy-tpl.ts';
 import { copyFilesAsync, type CopyAsyncOptions } from './copy-async.ts';
-import copyTplAsync from './actions/copy-tpl-async.ts';
 import commit from './actions/commit.ts';
 import { globFiles, globFilesAsync, type GlobOptions } from './glob.ts';
 import { dumpFiles, type MemFsEditorFileDump } from './dump.ts';
 import { deleteFiles } from './delete.ts';
 import { writeInternal, resolveWriteOptions, type WriteOptions } from './write.ts';
+import { ejs } from '@mem-fs/ejs';
 import { DEFAULT_JSON, type JSONOptions, type JSONReplacer } from './json.ts';
 import {
   createFormatMatcher,
@@ -31,6 +29,52 @@ import {
   type RenderOptions,
 } from './render.ts';
 import { mergeFile, parseFile, type MergeOptions } from './merge.ts';
+import type {
+  DefaultTemplateOptions,
+  Template,
+  TemplateData,
+  TemplateOptions,
+} from './template.ts';
+
+type AppendOptions = {
+  create?: boolean;
+  trimEnd?: boolean;
+  separator?: string;
+  metadata?: Record<string, unknown>;
+};
+
+type CopyTplCompatOptions = Omit<
+  CopyOptions,
+  'fileTransform' | 'transformData' | 'transformOptions'
+>;
+
+type CopyTplAsyncCompatOptions = Omit<
+  CopyAsyncOptions,
+  'fileTransform' | 'transformData' | 'transformOptions'
+>;
+
+function resolveCopyTplOptions<
+  TCompat extends CopyTplCompatOptions | CopyTplAsyncCompatOptions,
+  TOptions,
+>(
+  options: (TCompat & { transformOptions?: TOptions }) | undefined,
+  compatOptions: TCompat | undefined,
+): (TCompat & { transformOptions?: TOptions }) | undefined {
+  /* v8 ignore next -- @preserve */
+  if (compatOptions) {
+    // Backward compatibility: in compat mode `options` carries the template
+    // options at runtime despite its declared type.
+    return {
+      ...compatOptions,
+      ...(options !== undefined && {
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+        transformOptions: options as unknown as TOptions,
+      }),
+    };
+  }
+
+  return options;
+}
 
 export type { PipelineOptions, FileTransform } from 'mem-fs';
 export type { GlobOptions } from './glob.ts';
@@ -78,16 +122,42 @@ export interface VinylMemFsEditorFile
 
 // Declaration merging: the interface below adds methods to the class.
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging
-export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFile> {
+export class MemFsEditor<
+  EditorFile extends MemFsEditorFile = VinylMemFsEditorFile,
+  TemplateTransformOptions = DefaultTemplateOptions,
+> {
   store: Store<EditorFile>;
   readonly json: JSONOptions;
   readonly renderFormats: FormatMatcher<AnyRenderFormat>;
   readonly mergeFormats: FormatMatcher<MergeFormat>;
+  /**
+   * Template renderer(s) used by `copyTpl()`, `copyTplAsync()` and
+   * `appendTpl()`, set at construction time via `create(store, { template })`.
+   */
+  readonly template: TemplateOptions<TemplateTransformOptions>;
 
-  constructor(store: Store<EditorFile>, options: MemFsEditorOptions = {}) {
+  constructor(
+    store: Store<EditorFile>,
+    options: MemFsEditorOptions & {
+      template?:
+        | Template<TemplateTransformOptions>
+        | TemplateOptions<TemplateTransformOptions>
+        | undefined;
+    } = {},
+  ) {
     this.store = store;
     this.renderFormats = createFormatMatcher(options.renderFormats ?? {});
     this.mergeFormats = createFormatMatcher(options.mergeFormats ?? {});
+    if (options.template === undefined) {
+      // Only reachable when `template` is omitted, where
+      // `TemplateTransformOptions` defaults to `DefaultTemplateOptions`.
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+      this.template = ejs() as TemplateOptions<TemplateTransformOptions>;
+    } else if (typeof options.template === 'function') {
+      this.template = { render: options.template };
+    } else {
+      this.template = options.template;
+    }
     if (options.json === undefined) {
       this.json = DEFAULT_JSON;
     } else {
@@ -182,16 +252,7 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
     return raw ? file.contents : file.contents.toString();
   }
 
-  append(
-    to: string,
-    contents: string | Buffer,
-    options?: {
-      create?: boolean;
-      trimEnd?: boolean;
-      separator?: string;
-      metadata?: Record<string, unknown>;
-    },
-  ): void {
+  append(to: string, contents: string | Buffer, options?: AppendOptions): void {
     const opts = {
       create: false,
       trimEnd: true,
@@ -213,6 +274,33 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
       : contents;
 
     this.write(to, newContent, opts.metadata ? { metadata: opts.metadata } : undefined);
+  }
+
+  appendTpl(
+    to: string,
+    contents: string | Buffer,
+    data?: TemplateData,
+    options?: AppendOptions & { transformOptions?: TemplateTransformOptions },
+  ): void {
+    const { render } = this.template;
+    if (!render) {
+      throw new Error(
+        'mem-fs-editor: appendTpl() requires a synchronous template renderer; pass template.render to create(store, { template })',
+      );
+    }
+
+    // Inline template: no source file, and the file appended to is `to`.
+    const { contents: rendered } = render(
+      {
+        destinationPath: path.resolve(to),
+        to,
+        contents: Buffer.from(contents),
+      },
+      data,
+      options?.transformOptions,
+    );
+
+    this.append(to, rendered, options);
   }
 
   /**
@@ -248,7 +336,6 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
 
     return contents.toString();
   }
-
   /**
    * Dump the store files, modified or cleared, as relative paths to their contents and state.
    */
@@ -286,6 +373,80 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
     options: CopyAsyncOptions<TransformData, TransformOptions> = {},
   ): Promise<void> {
     return copyFilesAsync(this, from, to, options);
+  }
+
+  copyTpl(
+    from: string | string[],
+    to: string,
+    data: TemplateData = {},
+    options?: CopyTplCompatOptions & { transformOptions?: TemplateTransformOptions },
+    compatOptions?: CopyTplCompatOptions,
+  ): void {
+    const { render } = this.template;
+    if (!render) {
+      throw new Error(
+        'mem-fs-editor: copyTpl() requires a synchronous template renderer; pass template.render to create(store, { template }) or use copyTplAsync()',
+      );
+    }
+
+    const resolvedOptions = resolveCopyTplOptions(options, compatOptions);
+
+    copyFiles(this, from, to, {
+      ...resolvedOptions,
+      transformData: data,
+      fileTransform: ({
+        sourcePath,
+        destinationPath,
+        contents,
+        data: fileData,
+        options: fileOptions,
+      }) => {
+        const result = render(
+          { sourcePath, destinationPath, to, contents },
+          fileData,
+          fileOptions,
+        );
+        return { path: result.path ?? destinationPath, contents: result.contents };
+      },
+    });
+  }
+
+  async copyTplAsync(
+    from: string | string[],
+    to: string,
+    data: TemplateData = {},
+    options?: CopyTplAsyncCompatOptions & {
+      transformOptions?: TemplateTransformOptions;
+    },
+    compatOptions?: CopyTplAsyncCompatOptions,
+  ): Promise<void> {
+    const render = this.template.renderAsync ?? this.template.render;
+    if (!render) {
+      throw new Error(
+        'mem-fs-editor: copyTplAsync() requires a template renderer; pass template.renderAsync or template.render to create(store, { template })',
+      );
+    }
+
+    const resolvedOptions = resolveCopyTplOptions(options, compatOptions);
+
+    await copyFilesAsync(this, from, to, {
+      ...resolvedOptions,
+      transformData: data,
+      fileTransform: async ({
+        sourcePath,
+        destinationPath,
+        contents,
+        data: fileData,
+        options: fileOptions,
+      }) => {
+        const result = await render(
+          { sourcePath, destinationPath, to, contents },
+          fileData,
+          fileOptions,
+        );
+        return { path: result.path ?? destinationPath, contents: result.contents };
+      },
+    });
   }
 
   readJSON(filepath: string, defaults?: undefined): object | undefined;
@@ -421,21 +582,42 @@ export class MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFi
   }
 }
 
-export interface MemFsEditor<EditorFile extends MemFsEditorFile = VinylMemFsEditorFile> {
-  appendTpl: typeof appendTpl;
-  copyTpl: typeof copyTpl;
-  copyTplAsync: typeof copyTplAsync;
+// Declaration merging: this interface adds the remaining prototype actions to the
+// class above; it goes away as those actions become class methods.
+// oxlint-disable-next-line typescript/no-unsafe-declaration-merging
+export interface MemFsEditor<
+  EditorFile extends MemFsEditorFile = VinylMemFsEditorFile,
+  // oxlint-disable-next-line no-unused-vars
+  TemplateTransformOptions = DefaultTemplateOptions,
+> {
   commit: typeof commit<EditorFile>;
 }
 
-MemFsEditor.prototype.appendTpl = appendTpl;
-MemFsEditor.prototype.copyTpl = copyTpl;
-MemFsEditor.prototype.copyTplAsync = copyTplAsync;
 MemFsEditor.prototype.commit = commit;
 
 export function create<T extends MemFsEditorFile>(
   store: Store<T>,
-  options?: MemFsEditorOptions,
-): MemFsEditor<T> {
-  return new MemFsEditor<T>(store, options);
+  options?: MemFsEditorOptions & { template?: undefined },
+): MemFsEditor<T>;
+export function create<T extends MemFsEditorFile, TemplateTransformOptions = unknown>(
+  store: Store<T>,
+  options: MemFsEditorOptions & {
+    template:
+      | Template<TemplateTransformOptions>
+      | TemplateOptions<TemplateTransformOptions>;
+  },
+): MemFsEditor<T, TemplateTransformOptions>;
+export function create<
+  T extends MemFsEditorFile,
+  TemplateTransformOptions = DefaultTemplateOptions,
+>(
+  store: Store<T>,
+  options?: MemFsEditorOptions & {
+    template?:
+      | Template<TemplateTransformOptions>
+      | TemplateOptions<TemplateTransformOptions>
+      | undefined;
+  },
+): MemFsEditor<T, TemplateTransformOptions> {
+  return new MemFsEditor<T, TemplateTransformOptions>(store, options);
 }

@@ -2,6 +2,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, beforeEach, it, expect } from 'vitest';
 import { create as createMemFs } from 'mem-fs';
+import { ejs } from '@mem-fs/ejs';
 import {
   type MemFsEditor,
   type MemFsEditorFile,
@@ -269,6 +270,47 @@ describe('formats', () => {
       memFs.edit(file('missing.txt'), { ignoreNonExisting: true }, () => 'new');
 
       expect(memFs.exists(file('missing.txt'))).toBe(false);
+    });
+  });
+
+  describe('@mem-fs/ejs render format', () => {
+    it('renders .ejs templates with render() and renderAsync(), keeps non-matching and binary files as-is', async () => {
+      const ejsFs = create(createMemFs<MemFsEditorFile>(), {
+        renderFormats: { '*.ejs': ejs({ delimiter: '?' }) },
+      });
+      ejsFs.write(file('tpl/a.txt.ejs'), 'hello <?= name ?>');
+      ejsFs.write(file('tpl/plain.txt'), '<?= ignored ?>');
+      ejsFs.render(file('tpl/**'), file('out'), { name: 'world' });
+
+      expect(ejsFs.read(file('out/a.txt'))).toBe('hello world');
+      expect(ejsFs.read(file('out/plain.txt'))).toBe('<?= ignored ?>');
+
+      ejsFs.write(file('tpl/override.txt.ejs'), 'hello <%= name %>');
+      ejsFs.render(
+        file('tpl/override.txt.ejs'),
+        file('out/<%= name %>.txt'),
+        { name: 'sync' },
+        { renderOptions: { delimiter: '%' } },
+      );
+
+      expect(ejsFs.read(file('out/sync.txt'))).toBe('hello sync');
+
+      ejsFs.write(file('tpl/async.txt.ejs'), '<%= await name %>');
+      await ejsFs.renderAsync(
+        file('tpl/async.txt.ejs'),
+        file('out/kept.ejs'),
+        { name: Promise.resolve('async') },
+        { renderOptions: { delimiter: '%', async: true } },
+      );
+
+      expect(ejsFs.read(file('out/kept.ejs'))).toBe('async');
+
+      const binary = Buffer.from([0, 1, 2, 255, 60, 37, 61, 32, 120, 32, 37, 62]);
+      ejsFs.registerRenderFormat('*', ejs());
+      ejsFs.write(file('tpl/blob.bin'), binary);
+      ejsFs.render(file('tpl/blob.bin'), file('out/blob.bin'), { x: 'ignored' });
+
+      expect(ejsFs.read(file('out/blob.bin'), { raw: true })).toEqual(binary);
     });
   });
 });

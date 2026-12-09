@@ -7,7 +7,8 @@ import { assertValidGlobOptions, type GlobOptions } from './glob.ts';
 import File from 'vinyl';
 import { writeInternal } from './write.ts';
 
-import type { MemFsEditor, MemFsEditorFile, VinylMemFsEditorFile } from './index.ts';
+import type { MemFsEditorFile, VinylMemFsEditorFile } from './index.ts';
+import type { MemFsEditorBase } from './template.ts';
 import {
   resolveFromPaths,
   getCommonPath,
@@ -71,7 +72,7 @@ function copySingle<
   const TransformOptions = unknown,
   EditorFile extends MemFsEditorFile = VinylMemFsEditorFile,
 >(
-  editor: MemFsEditor<EditorFile>,
+  editor: MemFsEditorBase<EditorFile>,
   from: string,
   to: string,
   options: CopySingleOptions<TransformData, TransformOptions> = {},
@@ -136,7 +137,7 @@ export function copyFiles<
   const TransformOptions = unknown,
   EditorFile extends MemFsEditorFile = VinylMemFsEditorFile,
 >(
-  editor: MemFsEditor<EditorFile>,
+  editor: MemFsEditorBase<EditorFile>,
   from: string | string[],
   to: string,
   options: CopyOptions<TransformData, TransformOptions> = {},

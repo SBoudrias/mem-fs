@@ -1,7 +1,8 @@
 import type { CopyOptions } from './copy.ts';
 import type { CopyAsyncOptions } from './copy-async.ts';
 import { findFormat, type RenderResult } from './formats.ts';
-import type { MemFsEditor, MemFsEditorFile } from './index.ts';
+import type { MemFsEditorFile } from './index.ts';
+import type { MemFsEditorBase } from './template.ts';
 
 type TransformKeys = 'fileTransform' | 'transformData' | 'transformOptions';
 
@@ -24,7 +25,7 @@ const toTransformResult = (
 });
 
 export function renderFiles<EditorFile extends MemFsEditorFile>(
-  editor: MemFsEditor<EditorFile>,
+  editor: MemFsEditorBase<EditorFile>,
   from: string | string[],
   to: string,
   data: unknown,
@@ -53,7 +54,7 @@ export function renderFiles<EditorFile extends MemFsEditorFile>(
 }
 
 export async function renderFilesAsync<EditorFile extends MemFsEditorFile>(
-  editor: MemFsEditor<EditorFile>,
+  editor: MemFsEditorBase<EditorFile>,
   from: string | string[],
   to: string,
   data: unknown,

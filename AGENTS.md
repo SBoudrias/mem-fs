@@ -7,7 +7,7 @@ This repository is a Yarn 4 workspaces monorepo (`packages/*`, `tools/*`).
 - `packages/mem-fs` (`mem-fs`): vinyl-backed in-memory file store (`Store`, `loadFile`, `isFileTransform`, `create`).
 - `packages/mem-fs-editor` (`mem-fs-editor`): high-level file editing helpers (`MemFsEditor`, `create`, `./state`, `./transform`) built on top of `mem-fs`.
 - `packages/jsonc` (`@mem-fs/jsonc`): comment-preserving JSONC adapter (`jsonc`, `parse`, `stringify`) for `mem-fs-editor`, as its `json` option or a merge format.
-- `packages/ejs` (`@mem-fs/ejs`): EJS render format (`ejs`) for `mem-fs-editor`.
+- `packages/ejs` (`@mem-fs/ejs`): EJS template adapter and render format factory (`ejs(options)`) for `mem-fs-editor`.
 - `tools/tsconfig` (`@repo/tsconfig`): shared private TypeScript configuration extending `@sindresorhus/tsconfig`.
 - `tools/compat` (`@repo/compat`): backward-compatibility harness that tests published `mem-fs-editor` versions against packed `mem-fs` tarballs (`node tools/compat/run.ts`).
 

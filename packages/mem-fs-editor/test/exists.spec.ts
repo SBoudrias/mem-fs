@@ -19,12 +19,14 @@ describe('#exists()', () => {
 
   it('file does exist', () => {
     memFs.read(fileA);
+
     expect(memFs.exists(fileA)).toBeTruthy();
   });
 
   it("file doesn't exist after delete", () => {
     memFs.write(fileDelete, 'some content');
     memFs.delete(fileDelete);
+
     expect(memFs.exists(fileDelete)).toBeFalsy();
   });
 });

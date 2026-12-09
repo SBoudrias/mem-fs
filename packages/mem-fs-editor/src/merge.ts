@@ -1,6 +1,7 @@
 import extend from 'deep-extend';
-import type { MemFsEditor, MemFsEditorFile } from './index.ts';
+import type { MemFsEditorFile } from './index.ts';
 import type { JSONReplacer } from './json.ts';
+import type { MemFsEditorBase } from './template.ts';
 import type { WriteOptions } from './write.ts';
 
 export type MergeOptions = WriteOptions & {
@@ -11,7 +12,7 @@ export type MergeOptions = WriteOptions & {
 };
 
 export function parseFile<EditorFile extends MemFsEditorFile>(
-  editor: MemFsEditor<EditorFile>,
+  editor: MemFsEditorBase<EditorFile>,
   filepath: string,
   defaults?: unknown,
 ): unknown {
@@ -36,7 +37,7 @@ export function parseFile<EditorFile extends MemFsEditorFile>(
 }
 
 export function mergeFile<EditorFile extends MemFsEditorFile>(
-  editor: MemFsEditor<EditorFile>,
+  editor: MemFsEditorBase<EditorFile>,
   filepath: string,
   value: Record<string, unknown>,
   { replacer, space, ...writeOptions }: MergeOptions = {},

@@ -33,6 +33,7 @@ describe.each(['glob', 'globAsync'] as const)('#%s()', (method) => {
 
   it('finds the files only in the store', async () => {
     memFs.write(getFixture('file-tpl-new.txt'), 'new');
+
     await expect(run('file-tpl*.txt', { fromBasePath })).resolves.toContain(
       getFixture('file-tpl-new.txt'),
     );
@@ -42,6 +43,7 @@ describe.each(['glob', 'globAsync'] as const)('#%s()', (method) => {
     const storeOnly = path.resolve('/store-only');
     memFs.write(path.join(storeOnly, '.dot.txt'), 'dot');
     memFs.write(path.join(storeOnly, 'file.txt'), 'file');
+
     await expect(run('*.txt', { fromBasePath: storeOnly })).resolves.toEqual([
       path.join(storeOnly, 'file.txt'),
     ]);
@@ -56,6 +58,7 @@ describe.each(['glob', 'globAsync'] as const)('#%s()', (method) => {
   it('matches the files only in the store ignoring case', async () => {
     const storeOnly = path.resolve('/store-only');
     memFs.write(path.join(storeOnly, 'FILE.TXT'), 'file');
+
     await expect(run('*.txt', { fromBasePath: storeOnly })).resolves.toEqual([]);
     await expect(
       run('*.txt', {
@@ -67,6 +70,7 @@ describe.each(['glob', 'globAsync'] as const)('#%s()', (method) => {
 
   it('leaves out the files deleted in the store', async () => {
     memFs.delete(getFixture('file-tpl.txt'));
+
     await expect(run('file-tpl*.txt', { fromBasePath })).resolves.not.toContain(
       getFixture('file-tpl.txt'),
     );
@@ -74,6 +78,7 @@ describe.each(['glob', 'globAsync'] as const)('#%s()', (method) => {
 
   it('excludes negated patterns', async () => {
     memFs.write(getFixture('file-tpl-new.txt'), 'new');
+
     await expect(
       run(['file-tpl*.txt', '!file-tpl-*.txt'], { fromBasePath }),
     ).resolves.toEqual([getFixture('file-tpl.txt')]);
@@ -81,6 +86,7 @@ describe.each(['glob', 'globAsync'] as const)('#%s()', (method) => {
 
   it('applies the negated patterns to the disk and the store alike, whatever their order', async () => {
     memFs.write(getFixture('file-tpl-new.txt'), 'new');
+
     await expect(
       run(['file-tpl*.txt', '!file-tpl*.txt', 'file-tpl-*.txt'], { fromBasePath }),
     ).resolves.toEqual([]);
@@ -89,6 +95,7 @@ describe.each(['glob', 'globAsync'] as const)('#%s()', (method) => {
   it('throws on the removed globOptions.cwd', async () => {
     // `cwd` is no longer typed, as JavaScript callers could still pass it.
     const globOptions = { cwd: fromBasePath, dot: false };
+
     await expect(run('*.txt', { fromBasePath, globOptions })).rejects.toThrow(
       '`globOptions.cwd` was removed, pass `fromBasePath` instead',
     );
@@ -97,6 +104,7 @@ describe.each(['glob', 'globAsync'] as const)('#%s()', (method) => {
   it('throws on the removed storeMatchOptions', async () => {
     // `storeMatchOptions` is no longer typed, as JavaScript callers could still pass it.
     const options = { fromBasePath, storeMatchOptions: { dot: true } };
+
     await expect(run('*.txt', options)).rejects.toThrow(
       '`storeMatchOptions` was removed, pass the matching options in `globOptions`',
     );
@@ -104,6 +112,7 @@ describe.each(['glob', 'globAsync'] as const)('#%s()', (method) => {
 
   it('returns each file once', async () => {
     memFs.write(getFixture('file-a.txt'), 'changed');
+
     await expect(run('file-a.txt', { fromBasePath })).resolves.toEqual([
       getFixture('file-a.txt'),
     ]);

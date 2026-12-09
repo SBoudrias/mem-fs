@@ -1,7 +1,7 @@
 {
   "name": "@mem-fs/ejs",
   "version": "0.1.0",
-  "description": "EJS render format for mem-fs-editor",
+  "description": "EJS template adapter for mem-fs-editor",
   "license": "MIT",
   "author": "Simon Boudrias <admin@simonboudrias.com>",
   "repository": {
@@ -34,18 +34,11 @@
   },
   "dependencies": {
     "@types/ejs": "^3.1.5",
-    "binaryextensions": "^6.11.0",
     "ejs": "^7.0.2",
-    "isbinaryfile": "5.0.7",
-    "textextensions": "^6.11.0"
-  },
-  "devDependencies": {
-    "mem-fs": "workspace:*",
-    "mem-fs-editor": "workspace:*"
+    "isbinaryfile": "5.0.7"
   },
   "peerDependencies": {
-    "@types/node": ">=20",
-    "mem-fs-editor": ">=12.2.0"
+    "@types/node": ">=20"
   },
   "peerDependenciesMeta": {
     "@types/node": {

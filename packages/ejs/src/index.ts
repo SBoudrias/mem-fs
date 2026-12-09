@@ -1,90 +1,110 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import binaryextensions from 'binaryextensions';
-import { render, type Data, type Options } from 'ejs';
+import ejsEngine from 'ejs';
 import { isBinaryFileSync } from 'isbinaryfile';
-import type { RenderFile, RenderFormat, RenderResult } from 'mem-fs-editor';
-import textextensions from 'textextensions';
 
-export type EjsData = Data;
-export type EjsOptions = Options;
+// Structural types matching mem-fs-editor's template/render format contract so
+// @mem-fs/ejs stays self-contained with no runtime dependency on mem-fs-editor.
+// oxlint-disable-next-line typescript/no-explicit-any
+type TemplateData = Record<string, any>;
 
-const isBinary = (filePath: string, contents: Buffer): boolean => {
-  const extension = path.extname(filePath).slice(1) || path.basename(filePath);
-  if (binaryextensions.includes(extension)) {
-    return true;
-  }
-
-  return (
-    !textextensions.includes(extension) &&
-    ((fs.existsSync(filePath) && isBinaryFileSync(filePath)) ||
-      isBinaryFileSync(contents))
-  );
+type RenderFile = {
+  sourcePath?: string;
+  destinationPath: string;
+  to: string;
+  contents: Buffer;
 };
 
-/** A file copied as it is, or the text EJS renders with its options. */
-type Prepared = { path: string; contents?: Buffer; text: string; options: Options };
+type RenderResult = {
+  path?: string;
+  contents: string | Buffer;
+};
+
+type EjsAdapter = {
+  render: (
+    file: RenderFile,
+    data?: TemplateData,
+    options?: ejsEngine.Options,
+  ) => RenderResult;
+  renderAsync: (
+    file: RenderFile,
+    data?: TemplateData,
+    options?: ejsEngine.Options,
+  ) => Promise<RenderResult>;
+};
+
+function stripEjsSuffix(renderedPath: string, to: string): string {
+  return to.endsWith('.ejs') ? renderedPath : renderedPath.replace(/\.ejs$/v, '');
+}
+
+function shouldSkipBinary(file: RenderFile): boolean {
+  return file.sourcePath !== undefined && isBinaryFileSync(file.contents);
+}
 
 /**
- * EJS render format for `create(store, { renderFormats: { '*.ejs': ejs() } })`, rendering as
- * `copyTpl()` of mem-fs-editor does:
- * - the template is the `filename`, so includes are relative to it;
- * - the destination path is rendered too, and loses its `.ejs` extension, unless the destination
- *   given to `render()` ends with `.ejs`;
- * - a binary file is copied as it is.
+ * Create an EJS template adapter for `create(store, { template: ejs() })`
+ * (and compatible with `RenderFormat`: `{ render, renderAsync }` taking
+ * `(file, data?, options?)` and returning `{ contents, path? }`).
  *
- * `defaultOptions` are the EJS options of every render, under the `renderOptions` of each call.
+ * `defaultOptions` apply to every render and can be overridden per call.
  */
-export function ejs(defaultOptions: Options = {}): RenderFormat<Data, Options> {
-  const prepare = (
-    { sourcePath, destinationPath, to, contents }: RenderFile,
-    data: Data = {},
-    renderOptions?: Options,
-  ): Prepared => {
-    const options = { filename: sourcePath, ...defaultOptions, ...renderOptions };
-    // The cache uses the filename as key, and the path is not the template.
-    const renderedPath = render(destinationPath, data, {
-      ...options,
-      cache: false,
-      async: false,
-    });
-    return {
-      // If the destination ends with .ejs, the output is expected to be an .ejs file.
-      path: to.endsWith('.ejs') ? renderedPath : renderedPath.replace(/\.ejs$/v, ''),
-      ...(isBinary(sourcePath, contents) ? { contents } : {}),
-      text: contents.toString(),
-      options,
-    };
-  };
+export function ejs(defaultOptions: ejsEngine.Options = {}): EjsAdapter {
+  const resolveOptions = (
+    file: RenderFile,
+    options?: ejsEngine.Options,
+  ): ejsEngine.Options => ({
+    filename: file.sourcePath ?? file.destinationPath,
+    ...defaultOptions,
+    ...options,
+  });
 
   return {
-    render(file, data, renderOptions): RenderResult {
-      const {
-        path: renderedPath,
-        contents,
-        text,
-        options,
-      } = prepare(file, data, renderOptions);
-      if (options.async === true) {
-        throw new Error('Async EJS rendering is not supported, use renderAsync()');
+    render(file, data, options) {
+      const merged = resolveOptions(file, options);
+      if (merged.async === true) {
+        throw new Error(
+          '@mem-fs/ejs: render() does not support async EJS rendering; use renderAsync() (or copyTplAsync()) instead',
+        );
       }
 
-      return {
-        path: renderedPath,
-        contents: contents ?? render(text, data, { ...options, async: false }),
-      };
+      const outputPath =
+        file.sourcePath === undefined
+          ? file.destinationPath
+          : stripEjsSuffix(
+              ejsEngine.render(file.destinationPath, data, {
+                ...merged,
+                cache: false,
+                async: false,
+              }),
+              file.to,
+            );
+
+      const outputContents = shouldSkipBinary(file)
+        ? file.contents
+        : ejsEngine.render(file.contents.toString(), data, {
+            ...merged,
+            async: false,
+          });
+
+      return { path: outputPath, contents: outputContents };
     },
-    async renderAsync(file, data, renderOptions): Promise<RenderResult> {
-      const {
-        path: renderedPath,
-        contents,
-        text,
-        options,
-      } = prepare(file, data, renderOptions);
-      return {
-        path: renderedPath,
-        contents: contents ?? (await render(text, data, options)),
-      };
+
+    async renderAsync(file, data, options) {
+      const merged = resolveOptions(file, options);
+      const outputPath =
+        file.sourcePath === undefined
+          ? file.destinationPath
+          : stripEjsSuffix(
+              await ejsEngine.render(file.destinationPath, data, {
+                ...merged,
+                cache: false,
+              }),
+              file.to,
+            );
+
+      const outputContents = shouldSkipBinary(file)
+        ? file.contents
+        : await ejsEngine.render(file.contents.toString(), data, merged);
+
+      return { path: outputPath, contents: outputContents };
     },
   };
 }
