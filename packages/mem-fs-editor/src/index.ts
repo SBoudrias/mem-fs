@@ -378,7 +378,8 @@ export class MemFsEditor<
   }
 
   readJSON(filepath: string, defaults?: undefined): object | undefined;
-  readJSON<T>(filepath: string, defaults: T): object | T;
+  readJSON<T>(filepath: string, defaults: T): T;
+  readJSON<T>(filepath: string, defaults?: T): T | undefined;
   readJSON(filepath: string, defaults?: unknown): unknown {
     if (this.exists(filepath)) {
       const content = this.read(filepath);
