@@ -1,4 +1,12 @@
 import type { ejs as createDefaultEjs } from '@mem-fs/ejs';
+import type { MemFsEditor, MemFsEditorFile, VinylMemFsEditorFile } from './index.ts';
+
+/**
+ * Internal supertype accepting any `MemFsEditor<EditorFile, T>` regardless of
+ * its configured template options type. Used by non-template helpers.
+ */
+export type MemFsEditorBase<EditorFile extends MemFsEditorFile = VinylMemFsEditorFile> =
+  MemFsEditor<EditorFile, never>;
 
 /**
  * The template context: the variable names available inside the template.

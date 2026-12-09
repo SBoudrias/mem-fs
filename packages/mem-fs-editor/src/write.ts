@@ -51,13 +51,6 @@ export type WriteOptions = {
   metadata?: Record<string, unknown>;
 };
 
-export type AppendOptions = {
-  create?: boolean;
-  trimEnd?: boolean;
-  separator?: string;
-  metadata?: Record<string, unknown>;
-};
-
 export function resolveWriteOptions(options?: fs.Stats | WriteOptions): WriteOptions {
   if (!options) {
     return {};

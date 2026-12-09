@@ -12,12 +12,7 @@ import commit from './actions/commit.ts';
 import { globFiles, globFilesAsync, type GlobOptions } from './glob.ts';
 import { dumpFiles, type MemFsEditorFileDump } from './dump.ts';
 import { deleteFiles } from './delete.ts';
-import {
-  writeInternal,
-  resolveWriteOptions,
-  type AppendOptions,
-  type WriteOptions,
-} from './write.ts';
+import { writeInternal, resolveWriteOptions, type WriteOptions } from './write.ts';
 import { ejs } from '@mem-fs/ejs';
 import { DEFAULT_JSON, type JSONOptions, type JSONReplacer } from './json.ts';
 import type {
@@ -26,6 +21,13 @@ import type {
   TemplateData,
   TemplateOptions,
 } from './template.ts';
+
+type AppendOptions = {
+  create?: boolean;
+  trimEnd?: boolean;
+  separator?: string;
+  metadata?: Record<string, unknown>;
+};
 
 type CopyTplCompatOptions = Omit<
   CopyOptions,

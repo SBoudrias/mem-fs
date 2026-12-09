@@ -8,9 +8,9 @@ import { isDynamicPattern } from 'tinyglobby';
 import File from 'vinyl';
 
 import { assertValidGlobOptions, type GlobOptions } from './glob.ts';
-import type { FileCopyCapabilities } from './copy.ts';
 
-import type { MemFsEditorFile, VinylMemFsEditorFile } from './index.ts';
+import type { MemFsEditor, MemFsEditorFile, VinylMemFsEditorFile } from './index.ts';
+import type { MemFsEditorBase } from './template.ts';
 import {
   resolveFromPaths,
   getCommonPath,
@@ -19,7 +19,7 @@ import {
   resolveGlobOptions,
   type ResolvedFrom,
 } from './util.ts';
-import { writeInternal, type AppendOptions } from './write.ts';
+import { writeInternal } from './write.ts';
 
 const debug = createDebug('mem-fs-editor:copy-async');
 
@@ -36,7 +36,7 @@ async function getOneFile(filepath: string): Promise<string | undefined> {
 type CopySingleAsyncOptions<
   TransformData = unknown,
   TransformOptions = unknown,
-> = AppendOptions & {
+> = Parameters<MemFsEditor['append']>[2] & {
   append?: boolean;
 
   /**
@@ -85,18 +85,12 @@ const defaultFileTransform: NonNullable<CopyAsyncOptions['fileTransform']> = ({
   contents,
 });
 
-interface AsyncCopyCapabilities<
-  EditorFile extends MemFsEditorFile,
-> extends FileCopyCapabilities<EditorFile> {
-  globAsync: (patterns: string | string[], options?: GlobOptions) => Promise<string[]>;
-}
-
 async function copySingleAsync<
   const TransformData = unknown,
   const TransformOptions = unknown,
   EditorFile extends MemFsEditorFile = VinylMemFsEditorFile,
 >(
-  editor: AsyncCopyCapabilities<EditorFile>,
+  editor: MemFsEditorBase<EditorFile>,
   from: string,
   to: string,
   options: CopySingleAsyncOptions<TransformData, TransformOptions> = {},
@@ -155,7 +149,7 @@ export async function copyFilesAsync<
   const TransformOptions = unknown,
   EditorFile extends MemFsEditorFile = VinylMemFsEditorFile,
 >(
-  editor: AsyncCopyCapabilities<EditorFile>,
+  editor: MemFsEditorBase<EditorFile>,
   from: string | string[],
   to: string,
   options: CopyAsyncOptions<TransformData, TransformOptions> = {},

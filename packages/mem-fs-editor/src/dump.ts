@@ -1,9 +1,9 @@
 import path from 'node:path';
-import type { Store } from 'mem-fs';
 import picomatch from 'picomatch';
 
 import { hasClearedState, hasState } from 'mem-fs/state';
 import type { MemFsEditorFile } from './index.ts';
+import type { MemFsEditorBase } from './template.ts';
 import { normalizePath } from './util.ts';
 
 const defaultDumpFilter = (file: MemFsEditorFile): boolean =>
@@ -24,7 +24,7 @@ export type MemFsEditorFileDump = {
 };
 
 export function dumpFiles<EditorFile extends MemFsEditorFile>(
-  editor: { store: Store<EditorFile> },
+  editor: MemFsEditorBase<EditorFile>,
   cwd = process.cwd(),
   filter?: string | ((file: EditorFile, cwd: string) => boolean),
 ): Record<string, MemFsEditorFileDump> {
