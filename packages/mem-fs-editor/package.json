@@ -42,6 +42,7 @@
     "tsc": "tsc"
   },
   "dependencies": {
+    "@mem-fs/core": "workspace:*",
     "@mem-fs/ejs": "workspace:*",
     "debug": "^4.4.3",
     "deep-extend": "^0.6.0",
@@ -58,8 +59,7 @@
     "mem-fs": "workspace:*"
   },
   "peerDependencies": {
-    "@types/node": ">=20",
-    "mem-fs": ">=6.1.0"
+    "@types/node": ">=20"
   },
   "peerDependenciesMeta": {
     "@types/node": {

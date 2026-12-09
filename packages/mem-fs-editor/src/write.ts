@@ -1,6 +1,6 @@
 import type fs from 'node:fs';
-import { setFileState } from 'mem-fs/state';
-import type { Store } from 'mem-fs';
+import { setFileState } from '@mem-fs/core/state';
+import type { Store } from '@mem-fs/core';
 
 import type { MemFsEditorFile } from './index.ts';
 

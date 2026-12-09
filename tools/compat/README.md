@@ -4,9 +4,9 @@ Backward compatibility tests: runs the pinned **published** versions of
 mem-fs-editor (see [`matrix.json`](./matrix.json)) against a tarball of mem-fs
 packed from the current repository head.
 
-This guards the `mem-fs: >=4.0.0` peer dependency promise made by
-mem-fs-editor: a new mem-fs release must not break the older mem-fs-editor
-versions that consumers (e.g. yeoman-generator) still pin.
+This guards the editors already published, which declare `mem-fs: >=4.0.0` as a
+peer and take the mem-fs of their host: a new mem-fs release must not break the
+older mem-fs-editor versions that consumers (e.g. yeoman-generator) still pin.
 
 ## Run
 
@@ -21,13 +21,16 @@ Requires a Node.js runtime with native type stripping (`>= 22.18`) —
 
 ## How it works
 
-1. Builds `packages/mem-fs` (`dist/`) and packs it with `npm pack`.
-2. Patches the packed manifest to apply `publishConfig` — `npm pack` doesn't do
-   it, but lerna does at publish time; the resulting tarball matches the
+1. Builds `packages/core` and `packages/mem-fs` (`dist/`) and packs each with
+   `npm pack`: mem-fs depends on `@mem-fs/core`, whose version of head may not
+   be published.
+2. Patches the packed manifests to apply `publishConfig` and to resolve the
+   `workspace:` protocol — `npm pack` does neither, but lerna does at publish
+   time; the resulting tarball matches the
    published artifact.
 3. For each `matrix.json` entry, scaffolds a throwaway project in the OS
    temp dir (outside the repo, so workspaces can't influence resolution) that
-   depends on the mem-fs tarball plus the pinned published packages, then runs
+   depends on the two tarballs plus the pinned published packages, then runs
    the shared suite in `tests/`.
 
    `npm install --legacy-peer-deps` is essential: older published editors

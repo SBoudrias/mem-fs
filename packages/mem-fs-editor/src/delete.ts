@@ -1,6 +1,6 @@
 import path from 'node:path';
 
-import { setFileState } from 'mem-fs/state';
+import { setFileState } from '@mem-fs/core/state';
 import type { MemFsEditorFile } from './index.ts';
 import type { MemFsEditorBase } from './template.ts';
 import { globify } from './util.ts';
