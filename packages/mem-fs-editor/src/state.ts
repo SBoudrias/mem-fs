@@ -19,8 +19,6 @@ export {
   /** @deprecated Import from `mem-fs/state` instead. */
   isFileStateModified,
   /** @deprecated Import from `mem-fs/state` instead. */
-  markCommitted,
-  /** @deprecated Import from `mem-fs/state` instead. */
   resetFile,
   /** @deprecated Import from `mem-fs/state` instead. */
   resetFileCommitStates,
@@ -34,8 +32,6 @@ export {
   setFileState,
   /** @deprecated Import from `mem-fs/state` instead. */
   setModifiedFileState,
-  /** @deprecated Import from `mem-fs/state` instead. */
-  type FileOriginal,
   /** @deprecated Import from `mem-fs/state` instead. */
   type FileState,
   /** @deprecated Import from `mem-fs/state` instead. */

@@ -5,10 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { create as createMemFs } from 'mem-fs';
 import {
   create,
-  type FileChange,
+  type getChange,
   type MemFsEditor,
   type MemFsEditorFile,
-  type StreamOptions,
 } from '../src/index.ts';
 import { getFixture } from './fixtures.ts';
 
@@ -35,16 +34,18 @@ function diffLines(a: string, b: string): string[] {
  * Run `stream()` in inspection mode: collect every change and leave all files
  * pending (`'pending'`), so a test can assert on what the handler received.
  */
+type Change = NonNullable<Awaited<ReturnType<typeof getChange>>>;
+
 async function collectChanges(
   memFs: MemFsEditor<MemFsEditorFile>,
-  options?: StreamOptions<MemFsEditorFile>,
-): Promise<FileChange[]> {
-  const changes: FileChange[] = [];
+  options?: { filter?: (file: MemFsEditorFile) => boolean },
+): Promise<Change[]> {
+  const changes: Change[] = [];
   await memFs.stream((change) => {
     changes.push(change);
     return 'pending';
   }, options);
-  return changes;
+  return changes.toSorted((a, b) => a.path.localeCompare(b.path));
 }
 
 describe('#stream()', () => {
@@ -280,7 +281,7 @@ describe('#stream()', () => {
     fs.writeFileSync(file, 'to delete');
     memFs.delete(file);
 
-    const changes: FileChange[] = [];
+    const changes: Change[] = [];
     await memFs.stream((change) => {
       changes.push(change);
       // The consumer removes the file itself.
@@ -732,46 +733,33 @@ describe('#stream()', () => {
       ).rejects.toThrow(/requires a handler function/v);
     });
 
-    it('throws on an invalid status, leaving the current and remaining files pending', async () => {
+    it('throws on an invalid status, leaving the offending file pending', async () => {
       const memFs = create(createMemFs<MemFsEditorFile>());
 
       const first = path.join(output, 'a.txt');
       const second = path.join(output, 'b.txt');
-      const third = path.join(output, 'c.txt');
       fs.writeFileSync(first, 'disk a');
       fs.writeFileSync(second, 'disk b');
-      fs.writeFileSync(third, 'disk c');
       memFs.write(first, 'new a');
       memFs.write(second, 'new b');
-      memFs.write(third, 'new c');
-
-      const seen: string[] = [];
 
       await expect(
         memFs.stream(
           // @ts-expect-error - testing the runtime validation of an invalid status
-          (change) => {
-            seen.push(path.basename(change.path));
-            // The first file settles; the second returns an invalid status.
-            return change.path === second ? 'bogus' : 'committed';
-          },
+          (change) => (change.path === second ? 'bogus' : 'committed'),
         ),
-      ).rejects.toThrow(/Invalid stream status for .*b\.txt/v);
-
-      // The run stops at the offending file: the third is never visited.
-      expect(seen).toEqual(['a.txt', 'b.txt']);
+      ).rejects.toThrow(
+        /mem-fs-editor: stream\(\) handler for .*b\.txt returned bogus; return 'committed', 'discarded', or 'pending' from the handler/v,
+      );
 
       const settled = memFs.store.get(first);
-      const current = memFs.store.get(second);
-      const remaining = memFs.store.get(third);
+      const offending = memFs.store.get(second);
 
-      // The earlier file stays settled; the current and remaining stay pending.
       expect([settled.committed, settled.state]).toEqual([true, undefined]);
-      expect([current.state, current.committed]).toEqual(['modified', undefined]);
-      expect([remaining.state, remaining.committed]).toEqual(['modified', undefined]);
+      expect([offending.state, offending.committed]).toEqual(['modified', undefined]);
     });
 
-    it('names the path and the received status in the error', async () => {
+    it('names the method, path, received status, and fix in the error', async () => {
       const memFs = create(createMemFs<MemFsEditorFile>());
 
       const file = path.join(output, 'bad-status.txt');
@@ -781,36 +769,19 @@ describe('#stream()', () => {
         // @ts-expect-error - testing the runtime validation of an invalid status
         memFs.stream(() => 'nope'),
       ).rejects.toThrow(
-        `Invalid stream status for ${file}: expected 'committed', 'discarded', or 'pending', got nope`,
+        `mem-fs-editor: stream() handler for ${file} returned nope; return 'committed', 'discarded', or 'pending' from the handler`,
       );
     });
 
-    it('aborts on a thrown handler, without reading the remaining files from disk', async () => {
+    it('propagates a thrown sync handler, leaving the offending file pending', async () => {
       const memFs = create(createMemFs<MemFsEditorFile>());
 
       const first = path.join(output, 'a.txt');
       const second = path.join(output, 'b.txt');
-      const third = path.join(output, 'c.txt');
       fs.writeFileSync(first, 'disk a');
       fs.writeFileSync(second, 'disk b');
-      fs.writeFileSync(third, 'disk c');
       memFs.write(first, 'new a');
       memFs.write(second, 'new b');
-      memFs.write(third, 'new c');
-
-      const reads = new Set<string>();
-      const { readFile } = fs.promises;
-      vi.spyOn(fs.promises, 'readFile').mockImplementation((...args) => {
-        if (args[0] === first) {
-          reads.add('first');
-        } else if (args[0] === second) {
-          reads.add('second');
-        } else if (args[0] === third) {
-          reads.add('third');
-        }
-
-        return readFile(...args);
-      });
 
       await expect(
         memFs.stream((change) => {
@@ -822,16 +793,11 @@ describe('#stream()', () => {
         }),
       ).rejects.toThrow(/handler exploded/v);
 
-      // The remaining file is never read from disk.
-      expect([...reads]).toEqual(['first', 'second']);
-
       const settled = memFs.store.get(first);
-      const current = memFs.store.get(second);
-      const remaining = memFs.store.get(third);
+      const offending = memFs.store.get(second);
 
       expect([settled.committed, settled.state]).toEqual([true, undefined]);
-      expect([current.state, current.committed]).toEqual(['modified', undefined]);
-      expect([remaining.state, remaining.committed]).toEqual(['modified', undefined]);
+      expect([offending.state, offending.committed]).toEqual(['modified', undefined]);
     });
 
     it('propagates a rejected async handler, leaving the file pending', async () => {
@@ -862,7 +828,7 @@ describe('#stream()', () => {
         }
 
         await fs.promises.writeFile(change.path, change.contents);
-        return 'committed' as const;
+        return 'committed';
       });
 
       // The handler completed before the file was settled.
@@ -882,6 +848,336 @@ describe('#stream()', () => {
       });
 
       expect(calls).toEqual([]);
+    });
+  });
+
+  describe('concurrency', () => {
+    it('runs handlers concurrently and settles each file as its handler resolves', async () => {
+      const memFs = create(createMemFs<MemFsEditorFile>());
+
+      const first = path.join(output, 'a.txt');
+      const second = path.join(output, 'b.txt');
+      const third = path.join(output, 'c.txt');
+      memFs.write(first, 'a');
+      memFs.write(second, 'b');
+      memFs.write(third, 'c');
+
+      const gates = new Map<string, () => void>();
+      const started = new Map<string, () => void>();
+      const startedPromises = new Map<string, Promise<void>>();
+      for (const file of [first, second, third]) {
+        startedPromises.set(
+          file,
+          new Promise<void>((resolve) => {
+            started.set(file, resolve);
+          }),
+        );
+      }
+
+      let inFlight = 0;
+      let maxInFlight = 0;
+
+      const run = memFs.stream(async (change) => {
+        inFlight += 1;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        started.get(change.path)?.();
+
+        await new Promise<void>((resolve) => {
+          gates.set(change.path, resolve);
+        });
+
+        inFlight -= 1;
+        return change.path === second ? 'discarded' : 'committed';
+      });
+
+      // All three handlers overlap in flight at once.
+      await Promise.all([
+        startedPromises.get(first),
+        startedPromises.get(second),
+        startedPromises.get(third),
+      ]);
+
+      expect(maxInFlight).toBe(3);
+
+      // Resolving second settles it immediately while first and third remain in flight.
+      gates.get(second)?.();
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect([
+        memFs.store.get(second).state,
+        memFs.store.get(second).committed,
+        memFs.store.get(first).state,
+        memFs.store.get(third).state,
+      ]).toEqual([undefined, undefined, 'modified', 'modified']);
+
+      gates.get(first)?.();
+      gates.get(third)?.();
+      await run;
+
+      expect([
+        memFs.store.get(first).committed,
+        memFs.store.get(second).committed,
+        memFs.store.get(third).committed,
+      ]).toEqual([true, undefined, true]);
+    });
+
+    it('bounds concurrency with a fixed pool and starts queued files as slots free', async () => {
+      const memFs = create(createMemFs<MemFsEditorFile>());
+
+      const files = Array.from({ length: 10 }, (_, index) =>
+        path.join(output, `file-${String(index)}.txt`),
+      );
+      for (const file of files) {
+        memFs.write(file, 'content');
+      }
+
+      let inFlight = 0;
+      let maxInFlight = 0;
+      let startedCount = 0;
+      const releases: (() => void)[] = [];
+
+      await memFs.stream(async () => {
+        inFlight += 1;
+        startedCount += 1;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        if (startedCount < 8) {
+          await new Promise<void>((resolve) => {
+            releases.push(resolve);
+          });
+        } else {
+          for (const release of releases.splice(0)) {
+            release();
+          }
+        }
+
+        inFlight -= 1;
+        return 'committed';
+      });
+
+      expect(maxInFlight).toBe(8);
+      expect(files.every((file) => memFs.store.get(file).committed === true)).toBe(true);
+    });
+
+    it('stops starting queued files on error while settling in-flight files individually', async () => {
+      const memFs = create(createMemFs<MemFsEditorFile>());
+
+      const files = Array.from({ length: 10 }, (_, index) =>
+        path.join(output, `file-${String(index)}.txt`),
+      );
+      for (const file of files) {
+        fs.writeFileSync(file, `disk:${path.basename(file)}`);
+        memFs.write(file, `new:${path.basename(file)}`);
+      }
+
+      const [failing, ...rest] = files;
+      const inFlightPeers = rest.slice(0, 7);
+      const queued = rest.slice(7);
+
+      const reads = new Set<string>();
+      const { readFile } = fs.promises;
+      vi.spyOn(fs.promises, 'readFile').mockImplementation((...args) => {
+        for (const file of files) {
+          if (args[0] === file) {
+            reads.add(file);
+          }
+        }
+
+        return readFile(...args);
+      });
+
+      const peerReleases: (() => void)[] = [];
+      let activePeers = 0;
+      let allStarted!: () => void;
+      const allStartedPromise = new Promise<void>((resolve) => {
+        allStarted = resolve;
+      });
+      let failFirst!: () => void;
+      const failFirstGate = new Promise<void>((resolve) => {
+        failFirst = resolve;
+      });
+      let firstThrew!: () => void;
+      const firstThrewPromise = new Promise<void>((resolve) => {
+        firstThrew = resolve;
+      });
+
+      const run = memFs.stream(async (change) => {
+        if (change.path === failing) {
+          activePeers += 1;
+          if (activePeers === 8) {
+            allStarted();
+          }
+
+          await failFirstGate;
+          try {
+            throw new Error('first failed');
+          } finally {
+            firstThrew();
+          }
+        }
+
+        if (inFlightPeers.includes(change.path)) {
+          activePeers += 1;
+          if (activePeers === 8) {
+            allStarted();
+          }
+
+          await new Promise<void>((resolve) => {
+            peerReleases.push(resolve);
+          });
+        }
+
+        return 'committed';
+      });
+
+      // Fill all 8 slots, abort via the first file, then let the other 7 finish.
+      await allStartedPromise;
+      failFirst();
+      await firstThrewPromise;
+      await Promise.resolve();
+      await Promise.resolve();
+      for (const release of peerReleases) {
+        release();
+      }
+
+      await expect(run).rejects.toThrow(/first failed/v);
+
+      // Queued files were never read from disk and stay pending.
+      expect(queued.some((file) => reads.has(file))).toBe(false);
+      expect(queued.map((file) => memFs.store.get(file).state)).toEqual([
+        'modified',
+        'modified',
+      ]);
+
+      // Failed file stays pending; every other in-flight file settled individually.
+      expect([
+        failing === undefined ? undefined : memFs.store.get(failing).state,
+        inFlightPeers.every((file) => memFs.store.get(file).committed === true),
+      ]).toEqual(['modified', true]);
+    });
+
+    it('propagates the first error cleanly when multiple in-flight handlers fail', async () => {
+      const memFs = create(createMemFs<MemFsEditorFile>());
+
+      const first = path.join(output, 'a.txt');
+      const second = path.join(output, 'b.txt');
+      memFs.write(first, 'a');
+      memFs.write(second, 'b');
+
+      let releaseSecond!: () => void;
+      let secondStarted!: () => void;
+      const secondStartedPromise = new Promise<void>((resolve) => {
+        secondStarted = resolve;
+      });
+      let firstThrew!: () => void;
+      const firstThrewPromise = new Promise<void>((resolve) => {
+        firstThrew = resolve;
+      });
+
+      const run = memFs.stream(async (change) => {
+        if (change.path === first) {
+          await secondStartedPromise;
+          try {
+            throw new Error('first boom');
+          } finally {
+            firstThrew();
+          }
+        }
+
+        secondStarted();
+        await new Promise<void>((resolve) => {
+          releaseSecond = resolve;
+        });
+        throw new Error('second boom');
+      });
+
+      await firstThrewPromise;
+      await Promise.resolve();
+      await Promise.resolve();
+      releaseSecond();
+
+      await expect(run).rejects.toThrow(/first boom/v);
+      expect([memFs.store.get(first).state, memFs.store.get(second).state]).toEqual([
+        'modified',
+        'modified',
+      ]);
+    });
+
+    it('throws naming the file on invalid status while settling in-flight files', async () => {
+      const memFs = create(createMemFs<MemFsEditorFile>());
+
+      const files = Array.from({ length: 10 }, (_, index) =>
+        path.join(output, `status-${String(index)}.txt`),
+      );
+      for (const file of files) {
+        memFs.write(file, 'content');
+      }
+
+      const [offending, ...rest] = files;
+      const inFlightPeers = rest.slice(0, 7);
+      const queued = rest.slice(7);
+
+      const peerReleases: (() => void)[] = [];
+      let active = 0;
+      let allStarted!: () => void;
+      const allStartedPromise = new Promise<void>((resolve) => {
+        allStarted = resolve;
+      });
+      let failGate!: () => void;
+      const failGatePromise = new Promise<void>((resolve) => {
+        failGate = resolve;
+      });
+      let offendingReturned!: () => void;
+      const offendingReturnedPromise = new Promise<void>((resolve) => {
+        offendingReturned = resolve;
+      });
+
+      const run = memFs.stream(
+        // @ts-expect-error - testing runtime invalid status under concurrency
+        async (change) => {
+          if (change.path === offending) {
+            active += 1;
+            if (active === 8) {
+              allStarted();
+            }
+
+            await failGatePromise;
+            offendingReturned();
+            return 'bogus';
+          }
+
+          if (inFlightPeers.includes(change.path)) {
+            active += 1;
+            if (active === 8) {
+              allStarted();
+            }
+
+            await new Promise<void>((resolve) => {
+              peerReleases.push(resolve);
+            });
+          }
+
+          return 'committed';
+        },
+      );
+
+      await allStartedPromise;
+      failGate();
+      await offendingReturnedPromise;
+      await Promise.resolve();
+      await Promise.resolve();
+      for (const release of peerReleases) {
+        release();
+      }
+
+      await expect(run).rejects.toThrow(
+        `mem-fs-editor: stream() handler for ${String(offending)} returned bogus; return 'committed', 'discarded', or 'pending' from the handler`,
+      );
+      expect([
+        offending === undefined ? undefined : memFs.store.get(offending).state,
+        inFlightPeers.every((file) => memFs.store.get(file).committed === true),
+        queued.every((file) => memFs.store.get(file).state === 'modified'),
+      ]).toEqual(['modified', true, true]);
     });
   });
 

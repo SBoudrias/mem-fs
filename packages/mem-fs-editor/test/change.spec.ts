@@ -5,22 +5,18 @@ import { Duplex } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { create as createMemFs } from 'mem-fs';
 import File from 'vinyl';
-import { create, getChange, markCommitted, type MemFsEditorFile } from '../src/index.ts';
+import { create, getChange, type MemFsEditorFile } from '../src/index.ts';
 import {
   clearFileState,
   isFilePending,
+  markCommitted,
   setDeletedFileState,
   setModifiedFileState,
 } from 'mem-fs/state';
 import { getFixture } from './fixtures.ts';
 
-/**
- * Whether a resolved baseline is the vinyl of a directory. `File.isVinyl`
- * narrows the value to a `File`, whose `isDirectory()` is otherwise reachable
- * only through vinyl's index signature.
- */
-function isDirectoryOriginal(file: unknown): boolean {
-  return File.isVinyl(file) && file.isDirectory();
+function isDirectoryStat(stat: MemFsEditorFile['stat'] | fs.Stats): boolean {
+  return stat != null && 'isDirectory' in stat && stat.isDirectory();
 }
 
 describe('getChange()', () => {
@@ -95,8 +91,8 @@ describe('getChange()', () => {
     const change = await getChange(memFs.store.get(file));
 
     expect(change).toMatchObject({ path: file, state: 'modified', changed: true });
-    // The original is the on-disk vinyl, shared with the store file.
-    expect(File.isVinyl(change?.original)).toBe(true);
+    // The original is a plain baseline object (never a vinyl File), shared with the store file.
+    expect(File.isVinyl(change?.original)).toBe(false);
     expect(change?.original).toBe(memFs.store.get(file).original);
     expect([
       change?.contents?.toString(),
@@ -120,7 +116,6 @@ describe('getChange()', () => {
     expect(change).toMatchObject({ state: 'modified', changed: false });
     expect(change?.original?.contents?.toString()).toBe('same contents');
     expect(change?.original?.stat).not.toBeNull();
-    expect(File.isVinyl(change?.original)).toBe(true);
   });
 
   it('reports a mode-only change as changed', async () => {
@@ -176,7 +171,6 @@ describe('getChange()', () => {
 
     expect(change).toMatchObject({ state: 'modified', changed: true });
     expect(change?.original?.stat).toBeNull();
-    expect(File.isVinyl(change?.original)).toBe(true);
   });
 
   it('resolves the deletion of a file existing on the disk', async () => {
@@ -197,7 +191,6 @@ describe('getChange()', () => {
     });
     expect(change?.original?.contents?.toString()).toBe('to delete');
     expect(change?.original?.stat).not.toBeNull();
-    expect(File.isVinyl(change?.original)).toBe(true);
     expect(change?.original).toBe(memFs.store.get(file).original);
   });
 
@@ -222,9 +215,7 @@ describe('getChange()', () => {
     });
     expect(change?.original?.contents).toBeNull();
     expect(change?.original?.stat?.mode).toBeTypeOf('number');
-    // The original is a vinyl File that knows it is a directory.
-    expect(File.isVinyl(change?.original)).toBe(true);
-    expect(isDirectoryOriginal(change?.original)).toBe(true);
+    expect(isDirectoryStat(change?.original?.stat)).toBe(true);
   });
 
   it('throws for a modified file holding no contents', async () => {
@@ -251,9 +242,8 @@ describe('getChange()', () => {
       path: output,
     });
     // The resolved original is kept on the file, so callers can inspect what
-    // was on the disk: here the directory vinyl, contents-less.
-    expect(File.isVinyl(storeFile.original)).toBe(true);
-    expect(isDirectoryOriginal(storeFile.original)).toBe(true);
+    // was on the disk: here a contents-less directory stat.
+    expect(isDirectoryStat(storeFile.original?.stat)).toBe(true);
     expect(storeFile.original?.contents).toBeNull();
   });
 
@@ -761,11 +751,10 @@ describe('getChange()', () => {
       // Both calls share the one in-flight load.
       expect([asyncStats, asyncReads]).toEqual([1, 1]);
       expect(second?.original).toBe(first?.original);
-      expect([
-        File.isVinyl(second?.original),
-        second?.original?.contents?.toString(),
-        second?.changed,
-      ]).toEqual([true, 'on disk', true]);
+      expect([second?.original?.contents?.toString(), second?.changed]).toEqual([
+        'on disk',
+        true,
+      ]);
     });
   });
 
@@ -1233,50 +1222,13 @@ describe('getChange()', () => {
       const first = await getChange(storeFile);
       const second = await getChange(storeFile);
 
-      // Both report a new file, but the absent baseline is memoized on the
-      // store file as a contents-less vinyl, so the disk is stat'ed once.
+      // Both report a new file, and the absent baseline is memoized on the
+      // store file as a plain { path, contents: null, stat: null } object, so
+      // the disk is stat'ed once.
       expect([first?.state, second?.state]).toEqual(['added', 'added']);
       expect([first?.original, second?.original]).toEqual([undefined, undefined]);
-      expect(File.isVinyl(storeFile.original)).toBe(true);
-      expect([storeFile.original?.contents, asyncStats, asyncReads]).toEqual([
-        null,
-        1,
-        0,
-      ]);
-    });
-
-    it('copies the file cwd and base onto the resolved baseline', async () => {
-      const memFs = create(createMemFs<MemFsEditorFile>());
-
-      const file = path.join(output, 'relative.txt');
-      fs.writeFileSync(file, 'disk');
-      memFs.write(file, 'pending');
-      const storeFile = memFs.store.get(file);
-      storeFile.cwd = output;
-      storeFile.base = output;
-
-      const change = await getChange(storeFile);
-
-      expect([change?.original?.cwd, change?.original?.base]).toEqual([output, output]);
-      // The baseline measures its relative path against the same base.
-      expect(change?.original?.relative).toBe(path.relative(output, file));
-    });
-
-    it('falls back to process.cwd() for a file carrying no cwd or base', async () => {
-      const file: MemFsEditorFile = {
-        path: path.join(output, 'no-cwd.txt'),
-        contents: Buffer.from('pending'),
-        stat: null,
-        state: 'modified',
-      };
-      fs.writeFileSync(file.path, 'disk');
-
-      const change = await getChange(file);
-
-      expect([change?.original?.cwd, change?.original?.base]).toEqual([
-        process.cwd(),
-        process.cwd(),
-      ]);
+      expect(storeFile.original).toEqual({ path: file, contents: null, stat: null });
+      expect([asyncStats, asyncReads]).toEqual([1, 0]);
     });
 
     it('throws an EINVAL error when writing over another non-regular file', async () => {

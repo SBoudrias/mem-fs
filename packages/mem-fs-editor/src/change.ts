@@ -1,20 +1,19 @@
 import fs from 'node:fs/promises';
-import File from 'vinyl';
 import {
   hasState,
   isFileStateDeleted,
   markCommitted,
   resetFileState,
-  type FileOriginal,
+  type StatefulFile,
 } from 'mem-fs/state';
 import type { MemFsEditorFile } from './index.ts';
 
-type DiskOriginal = File.BufferFile | File.NullFile;
+type FileOriginal = NonNullable<StatefulFile['original']>;
 
 type PendingOriginalLoad = {
   path: string;
   cycle: number;
-  promise: Promise<DiskOriginal>;
+  promise: Promise<FileOriginal>;
 };
 
 const STATE_CYCLE = Symbol.for('mem-fs.state.cycle');
@@ -63,17 +62,13 @@ function createNotAFileError(
 }
 
 /**
- * Load the on-disk original as a vinyl `File` asynchronously. A missing path
- * resolves to a contents-less, stat-less vinyl `File` (representing an absent
- * baseline so repeated calls do not re-stat disk); anything else (permissions,
- * ...) propagates, as persisting through any channel would fail the same way
- * `commit()` does.
+ * Load the on-disk original asynchronously as a plain `FileOriginal` object. A
+ * missing path resolves to `{ path, contents: null, stat: null }` (representing
+ * an absent baseline so repeated calls do not re-stat disk); anything else
+ * (permissions, ...) propagates, as persisting through any channel would fail
+ * the same way `commit()` does.
  */
-async function loadOriginalFromDisk(
-  filepath: string,
-  cwd: string,
-  base: string,
-): Promise<DiskOriginal> {
+async function loadOriginalFromDisk(filepath: string): Promise<FileOriginal> {
   try {
     const stat = await fs.stat(filepath);
 
@@ -81,30 +76,25 @@ async function loadOriginalFromDisk(
     // real stat: deleting them is a legitimate pending change, while writing
     // over them fails with EISDIR (directory) or EINVAL (other non-files).
     if (!stat.isFile()) {
-      return new File({
-        cwd,
-        base,
+      return {
         path: filepath,
         stat,
         contents: null,
-      });
+      };
     }
 
-    return new File({
-      cwd,
-      base,
+    return {
       path: filepath,
       stat,
       contents: await fs.readFile(filepath),
-    });
+    };
   } catch (error) {
     if (isMissingPathError(error)) {
-      return new File({
-        cwd,
-        base,
+      return {
         path: filepath,
+        stat: null,
         contents: null,
-      });
+      };
     }
 
     throw error;
@@ -125,11 +115,9 @@ async function resolveOriginal(file: MemFsEditorFile): Promise<FileOriginal | un
 
   const loadPath = file.path;
   const loadCycle = getStateCycle(file);
-  const cwd = file.cwd ?? process.cwd();
-  const base = file.base ?? cwd;
   let entry = pendingOriginalLoads.get(file);
   if (entry?.path !== loadPath || entry.cycle !== loadCycle) {
-    const promise = loadOriginalFromDisk(loadPath, cwd, base).finally(() => {
+    const promise = loadOriginalFromDisk(loadPath).finally(() => {
       if (pendingOriginalLoads.get(file)?.promise === promise) {
         pendingOriginalLoads.delete(file);
       }
@@ -276,13 +264,14 @@ export type FileChange<EditorFile extends MemFsEditorFile = MemFsEditorFile> =
  * the disk.
  *
  * Usable directly inside concurrent `commit()` / `store.pipeline()` transforms:
- * the on-disk baseline is resolved lazily once via `fs/promises` as a vinyl
- * `File` (deduplicated across concurrent calls in the same modification cycle)
- * and memoized on `file.original` (with `contents: null` and `stat: null` when
- * absent from disk). Setting `file.original` manually before calling
- * `getChange()` supplies a custom baseline without reading disk. If a
- * transform renames `file.path`, `file.original.path !== file.path` treats it
- * as stale and re-resolves for the new path.
+ * the on-disk baseline is resolved lazily once via `fs/promises` as a plain
+ * `{ path, contents, stat }` object with an absolute `path` (deduplicated
+ * across concurrent calls in the same modification cycle) and memoized on
+ * `file.original` (`{ path, contents: null, stat: null }` when absent from
+ * disk). Setting `file.original` manually before calling `getChange()` supplies
+ * a custom baseline without reading disk. If a transform renames `file.path`,
+ * `file.original.path !== file.path` treats it as stale and re-resolves for the
+ * new path.
  *
  * Returns `undefined` when the file has no pending change to persist (no
  * staged state, or a deletion of a path that does not exist on the disk).

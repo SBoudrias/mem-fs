@@ -2,15 +2,6 @@ import fs from 'node:fs';
 
 export type FileState = 'modified' | 'deleted';
 
-export interface FileOriginal {
-  path: string;
-  contents: Buffer | null;
-  stat?: fs.Stats | { mode?: number } | null;
-  cwd?: string;
-  base?: string;
-  readonly relative?: string;
-}
-
 export interface StatefulFile {
   path: string;
   committed?: boolean;
@@ -19,13 +10,17 @@ export interface StatefulFile {
   stateCleared?: FileState;
 
   /**
-   * Baseline snapshot for the current modification cycle (built lazily from
-   * disk as a vinyl `File`, or set manually for a custom baseline). Absent
-   * (`undefined`) before resolution or after state is reset
+   * Baseline snapshot for the current modification cycle (`{ path, contents, stat }`
+   * with an absolute `path`, built lazily from disk or set manually for a custom
+   * baseline). Absent (`undefined`) before resolution or after state is reset
    * (`clearFileState()`, `resetFile()`, `markCommitted()`). An absent baseline
-   * on disk is represented by `contents: null` with `stat: null`.
+   * on disk is represented by `{ path, contents: null, stat: null }`.
    */
-  original?: FileOriginal;
+  original?: {
+    path: string;
+    contents: Buffer | null;
+    stat?: fs.Stats | { mode?: number } | null;
+  };
 }
 
 const STATE_CYCLE = Symbol.for('mem-fs.state.cycle');

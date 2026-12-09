@@ -197,7 +197,7 @@ returns promise that is resolved once the pipeline is finished.
 
 ### `#stream(handler[, options])`
 
-Persist or inspect pending changes yourself instead of calling `#commit()`. `stream()` walks through the staged files one by one, passes each change to `handler`, and settles the file based on the status you return:
+Persist or inspect pending changes yourself instead of calling `#commit()`. `stream()` passes each staged file to `handler` concurrently and settles each file as its handler resolves:
 
 ```js
 import { create as createMemFs } from 'mem-fs';
@@ -228,14 +228,14 @@ Your handler (sync or async) must return one of three statuses for each file:
 - `'discarded'` — put the file back to what is on disk and drop the pending change. Use this when you skip a _changed_ file you do not want to persist (such as a conflict you keep as-is).
 - `'pending'` — leave the file in the store as pending for a later `#stream()` or `#commit()`.
 
-Returning anything else (or forgetting to return) throws an error naming the file and stops the stream. If your handler throws, the stream stops too; files already settled stay settled, and the current and remaining files stay pending.
+Handlers run concurrently; a failed handler (thrown error or invalid return value) stops new files, files already being processed are settled individually, and the error is rethrown.
 
 Each `file` passed to `handler` is a `FileChange` snapshot:
 
 - `path`: absolute file path
 - `contents`: pending contents (`Buffer`, or `null` for deletions)
 - `stat`: pending stat (e.g. `mode`), or `null`/`undefined` if none was staged
-- `original`: the baseline file (`path`, `contents`, `stat`), or `undefined` when `state` is `'added'`
+- `original`: plain `{ path, contents, stat }` baseline snapshot (`original.path` is always absolute — use `path.relative(base, original.path)` if you need a relative path), or `undefined` when `state` is `'added'`
 - `state`: `'added'`, `'modified'`, or `'deleted'` (a discriminated union narrowing `contents`, `original`, and `changed`)
 - `changed`: `false` when pending contents (byte-for-byte) and mode (`& 0o777`) match `original`, `true` otherwise
 - `file`: the underlying store file
@@ -272,9 +272,9 @@ await fs.commit(
 
 #### Custom baselines (`file.original`)
 
-By default, `getChange()` (and `#stream()`) loads the on-disk baseline lazily once per modification cycle as a vinyl `File` on `file.original` (preserving the file's `cwd` and `base`). Concurrent calls share one read, renaming `file.path` marks a prior `file.original` stale, and resetting state (`commit()`, `markCommitted()`, `clearFileState()`, `resetFile()`, `discard()`) clears `file.original`.
+By default, `getChange()` (and `#stream()`) loads the on-disk baseline lazily once per modification cycle as a plain `{ path, contents, stat }` object on `file.original` (`path` is always absolute; derive any relative path with `path.relative(base, original.path)`). Concurrent calls share one read, renaming `file.path` marks a prior `file.original` stale, and resetting state (`commit()`, `markCommitted()`, `clearFileState()`, `resetFile()`, `discard()`) clears `file.original`.
 
-Setting `file.original` by hand before calling `getChange()` is supported for custom baselines (such as a git tree or archive) and skips disk reads — either a vinyl `File` or a plain `{ path, contents, stat }` object works:
+Setting `file.original` by hand before calling `getChange()` is supported for custom baselines (such as a git tree or archive) and skips disk reads:
 
 ```js
 const file = fs.store.get(filepath);
@@ -284,16 +284,16 @@ file.original = { path: file.path, contents: Buffer.from('previous'), stat: null
 
 ### `markCommitted(file)`
 
-Mark a store file as committed directly without resolving a `FileChange` or writing to disk (also exported from `mem-fs/state`). Useful when adopting a file created outside the editor so subsequent writes diff against it:
+Mark a store file as committed directly without resolving a `FileChange` or writing to disk (exported from `mem-fs/state`). Useful when adopting a file created outside the editor so subsequent writes diff against it:
 
 ```js
-import { markCommitted } from 'mem-fs-editor';
+import { markCommitted } from 'mem-fs/state';
 
 writeFileDirectly(filepath, contents);
 markCommitted(fs.store.get(filepath));
 ```
 
-It sets `committed` and `stateCleared` (defaulting to `'modified'` when no pending state is set), clears pending state and `file.original`, and emits no `'change'` event.
+`setCommittedFile()` (from `mem-fs/state`) is the raw primitive that just sets the `committed` flag for your own commit pipeline. `markCommitted()` settles a file in full — it delegates to `setCommittedFile()`, clears pending state and `file.original` (defaulting `stateCleared` to `'modified'`), emits no `'change'` event, and on a `FileChange` from `getChange()` guards against newer writes.
 
 ## File metadata
 
