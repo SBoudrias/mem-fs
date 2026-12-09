@@ -15,6 +15,20 @@ import { deleteFiles } from './delete.ts';
 import { writeInternal, resolveWriteOptions, type WriteOptions } from './write.ts';
 import { ejs } from '@mem-fs/ejs';
 import { DEFAULT_JSON, type JSONOptions, type JSONReplacer } from './json.ts';
+import {
+  createFormatMatcher,
+  findFormat,
+  type FormatMatcher,
+  type MergeFormat,
+  type RenderFormat,
+} from './formats.ts';
+import {
+  renderFiles,
+  renderFilesAsync,
+  type RenderAsyncOptions,
+  type RenderOptions,
+} from './render.ts';
+import { mergeFile, parseFile, type MergeOptions } from './merge.ts';
 import type {
   DefaultTemplateOptions,
   Template,
@@ -64,6 +78,36 @@ function resolveCopyTplOptions<
 
 export type { PipelineOptions, FileTransform } from 'mem-fs';
 export type { GlobOptions } from './glob.ts';
+export type { MergeFormat, RenderFile, RenderFormat, RenderResult } from './formats.ts';
+export type { RenderAsyncOptions, RenderOptions } from './render.ts';
+export type { MergeOptions } from './merge.ts';
+
+// A render format is typed by its own data and options, which the editor passes through.
+// oxlint-disable-next-line typescript/no-explicit-any
+type AnyRenderFormat = RenderFormat<any, any>;
+
+export type MemFsEditorOptions = {
+  json?: JSONOptions;
+  /** The render formats by the file name pattern of the template, as `*.ejs`. */
+  renderFormats?: Record<string, AnyRenderFormat>;
+  /**
+   * The merge formats by the file name pattern of the file, as `*.yml` or `tsconfig.*.json`.
+   * `*.json` files without one use the `json` option.
+   */
+  mergeFormats?: Record<string, MergeFormat>;
+};
+
+/**
+ * Edit the contents of a file: gets the current contents, returns the new ones.
+ */
+export type EditCallback = (contents: string, filepath: string) => string;
+
+export type EditOptions = {
+  /** Edit an empty file when the file doesn't exist. */
+  create?: boolean;
+  /** Do nothing when the file doesn't exist, instead of throwing. */
+  ignoreNonExisting?: boolean;
+};
 
 export interface MemFsEditorFile extends StatefulFile {
   stat?: { mode?: number } | null;
@@ -84,6 +128,8 @@ export class MemFsEditor<
 > {
   store: Store<EditorFile>;
   readonly json: JSONOptions;
+  readonly renderFormats: FormatMatcher<AnyRenderFormat>;
+  readonly mergeFormats: FormatMatcher<MergeFormat>;
   /**
    * Template renderer(s) used by `copyTpl()`, `copyTplAsync()` and
    * `appendTpl()`, set at construction time via `create(store, { template })`.
@@ -92,8 +138,7 @@ export class MemFsEditor<
 
   constructor(
     store: Store<EditorFile>,
-    options: {
-      json?: JSONOptions;
+    options: MemFsEditorOptions & {
       template?:
         | Template<TemplateTransformOptions>
         | TemplateOptions<TemplateTransformOptions>
@@ -101,6 +146,8 @@ export class MemFsEditor<
     } = {},
   ) {
     this.store = store;
+    this.renderFormats = createFormatMatcher(options.renderFormats ?? {});
+    this.mergeFormats = createFormatMatcher(options.mergeFormats ?? {});
     if (options.template === undefined) {
       // Only reachable when `template` is omitted, where
       // `TemplateTransformOptions` defaults to `DefaultTemplateOptions`.
@@ -111,7 +158,6 @@ export class MemFsEditor<
     } else {
       this.template = options.template;
     }
-
     if (options.json === undefined) {
       this.json = DEFAULT_JSON;
     } else {
@@ -126,6 +172,32 @@ export class MemFsEditor<
 
       this.json = options.json;
     }
+  }
+
+  /** Register a render format for the templates matching a file name pattern. */
+  registerRenderFormat(pattern: string, format: AnyRenderFormat): this {
+    this.renderFormats.push(...createFormatMatcher({ [pattern]: format }));
+    return this;
+  }
+
+  /** Register a merge format for the files matching a file name pattern. */
+  registerMergeFormat(pattern: string, format: MergeFormat): this {
+    this.mergeFormats.push(...createFormatMatcher({ [pattern]: format }));
+    return this;
+  }
+
+  /** The merge format of a file: the registered one, or the `json` option for a `*.json` file. */
+  mergeFormatFor(filepath: string): MergeFormat {
+    const format = findFormat(this.mergeFormats, filepath);
+    if (format !== undefined) {
+      return format;
+    }
+
+    if (filepath.endsWith('.json')) {
+      return this.json;
+    }
+
+    throw new Error(`No merge format for ${filepath}`);
   }
 
   /** Check if a file exists in the store or on disk. */
@@ -429,6 +501,85 @@ export class MemFsEditor<
 
     this.writeJSON(filepath, newContent, replacer, space, options);
   }
+
+  /**
+   * Copy templates to `to`, each rendered by the render format of its file name. A template
+   * without a render format is copied as it is.
+   */
+  render(
+    from: string | string[],
+    to: string,
+    data?: unknown,
+    options?: RenderOptions,
+  ): void {
+    renderFiles(this, from, to, data, options);
+  }
+
+  /**
+   * `render()` with the `renderAsync` of each render format, or its `render`.
+   */
+  renderAsync(
+    from: string | string[],
+    to: string,
+    data?: unknown,
+    options?: RenderAsyncOptions,
+  ): Promise<void> {
+    return renderFilesAsync(this, from, to, data, options);
+  }
+
+  /**
+   * The value of a file, parsed by the merge format of its file name, or `defaults` when the file
+   * doesn't exist.
+   */
+  parse(filepath: string, defaults?: unknown): unknown {
+    return parseFile(this, filepath, defaults);
+  }
+
+  /**
+   * Merge a value into a file with the merge format of its file name, into its current contents
+   * (pending in-memory changes included), and create the file from the value when it doesn't exist.
+   */
+  merge(
+    filepath: string,
+    value: Record<string, unknown>,
+    options?: MergeOptions,
+  ): string {
+    return mergeFile(this, filepath, value, options);
+  }
+
+  edit(filepath: string, ...callbacks: [EditCallback, ...EditCallback[]]): void;
+  edit(
+    filepath: string,
+    options: EditOptions,
+    ...callbacks: [EditCallback, ...EditCallback[]]
+  ): void;
+  /**
+   * Edit a file with callbacks, each getting the contents the previous one returned, starting from
+   * the current contents (pending in-memory changes included), and write the result once. Throws
+   * when the file doesn't exist, unless `create` or `ignoreNonExisting` is set.
+   */
+  edit(filepath: string, ...optionsAndCallbacks: (EditOptions | EditCallback)[]): void {
+    const callbacks = optionsAndCallbacks.filter(
+      (argument) => typeof argument === 'function',
+    );
+    const options: EditOptions =
+      optionsAndCallbacks.find((argument) => typeof argument !== 'function') ?? {};
+    const current = this.read(filepath, { defaults: undefined });
+    if (current === undefined && options.create !== true) {
+      if (options.ignoreNonExisting === true) {
+        return;
+      }
+
+      throw new Error(`${filepath} doesn't exist`);
+    }
+
+    let contents = current ?? '';
+    for (const callback of callbacks) {
+      contents = callback(contents, filepath);
+    }
+
+    this.write(filepath, contents);
+  }
 }
 
 // Declaration merging: this interface adds the remaining prototype actions to the
@@ -446,12 +597,11 @@ MemFsEditor.prototype.commit = commit;
 
 export function create<T extends MemFsEditorFile>(
   store: Store<T>,
-  options?: { json?: JSONOptions; template?: undefined },
+  options?: MemFsEditorOptions & { template?: undefined },
 ): MemFsEditor<T>;
 export function create<T extends MemFsEditorFile, TemplateTransformOptions = unknown>(
   store: Store<T>,
-  options: {
-    json?: JSONOptions;
+  options: MemFsEditorOptions & {
     template:
       | Template<TemplateTransformOptions>
       | TemplateOptions<TemplateTransformOptions>;
@@ -462,8 +612,7 @@ export function create<
   TemplateTransformOptions = DefaultTemplateOptions,
 >(
   store: Store<T>,
-  options?: {
-    json?: JSONOptions;
+  options?: MemFsEditorOptions & {
     template?:
       | Template<TemplateTransformOptions>
       | TemplateOptions<TemplateTransformOptions>

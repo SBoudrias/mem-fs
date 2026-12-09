@@ -7,6 +7,7 @@ import {
   type JSONPath,
   type ParseError,
 } from 'jsonc-parser';
+import type { MergeFormat } from 'mem-fs-editor';
 
 type JSONReplacer =
   | ((this: unknown, key: string, value: unknown) => unknown)
@@ -130,9 +131,11 @@ export function stringify(value: unknown, context: JSONStringifyContext): string
 }
 
 /**
- * Ready-to-use `json` option for `create(store, { json: jsonc })`.
+ * JSONC format for `mem-fs-editor`:
+ * - a merge format, by file name pattern: `create(store, { mergeFormats: { 'tsconfig.*.json': jsonc } })`;
+ * - or the `json` option, for every JSON file: `create(store, { json: jsonc })`.
  */
 export const jsonc = {
   parse,
   stringify,
-};
+} satisfies MergeFormat;

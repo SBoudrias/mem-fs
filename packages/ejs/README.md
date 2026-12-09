@@ -1,9 +1,10 @@
 # @mem-fs/ejs
 
-Default [EJS](https://ejs.co/) template engine for [mem-fs-editor](../mem-fs-editor/README.md).
+Default [EJS](https://ejs.co/) template engine and render format for [mem-fs-editor](../mem-fs-editor/README.md).
 
-`mem-fs-editor` already includes `@mem-fs/ejs`, so `copyTpl()`, `copyTplAsync()`, and `appendTpl()` work with EJS out of the box. Install `@mem-fs/ejs` directly only when you want to:
+`mem-fs-editor` already includes `@mem-fs/ejs`, so `copyTpl()`, `copyTplAsync()`, and `appendTpl()` work with EJS out of the box. Install `@mem-fs/ejs` directly when you want to:
 
+- register EJS as a render format for `render()` and `renderAsync()`,
 - set default EJS options for every render,
 - pin your own `ejs` version, or
 - use [`src/index.ts`](./src/index.ts) as a reference to write your own template engine.
@@ -15,6 +16,27 @@ npm install mem-fs mem-fs-editor @mem-fs/ejs
 ```
 
 ## Usage
+
+### As a render format (`render()` / `renderAsync()`)
+
+Register `ejs(defaultOptions)` under `renderFormats` so `.ejs` files are rendered with EJS and other files are copied as they are:
+
+```js
+import { create as createStore } from 'mem-fs';
+import { create as createEditor } from 'mem-fs-editor';
+import { ejs } from '@mem-fs/ejs';
+
+const fs = createEditor(createStore(), {
+  renderFormats: { '*.ejs': ejs({ delimiter: '?' }) },
+});
+
+fs.render('templates/**', 'app', { name: 'app' });
+await fs.renderAsync('templates/**', 'app', { name: 'app' });
+```
+
+Per-call `renderOptions` override `defaultOptions`.
+
+### With `copyTpl()` / `copyTplAsync()` / `appendTpl()`
 
 Pass `ejs(defaultOptions)` to `create(store, { template })` to apply EJS options to every render:
 
@@ -43,7 +65,7 @@ await fs.copyTplAsync(
 
 ## Write your own template engine
 
-Pass a sync function (`{ template: render }`) or an object (`{ template: { render, renderAsync } }`) to `create(store, options)`. A single function handles `copyTpl()`, `appendTpl()`, and `copyTplAsync()`. Add `renderAsync` only if you need async rendering in `copyTplAsync()`.
+Pass a sync function (`{ template: render }`) or an object (`{ template: { render, renderAsync } }`) to `create(store, options)`, or register the object under `renderFormats`. A single function handles `copyTpl()`, `appendTpl()`, and `copyTplAsync()`. Add `renderAsync` only if you need async rendering in `copyTplAsync()` or `renderAsync()`.
 
 Each function takes `(file, data, options)` and returns `{ contents, path? }`:
 
@@ -52,7 +74,7 @@ Each function takes `(file, data, options)` and returns `{ contents, path? }`:
 - `file.destinationPath`: destination path before rendering.
 - `file.to`: the `to` argument passed to the method (so you can keep an extension like `.hbs` when `to` ends with it).
 - `data`: template variables.
-- `options`: caller's `options.transformOptions` (TypeScript infers its type from your function).
+- `options`: caller's `options.transformOptions` / `options.renderOptions` (TypeScript infers its type from your function).
 
 `path` is optional in the return value and defaults to `file.destinationPath`.
 

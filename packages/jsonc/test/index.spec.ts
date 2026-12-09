@@ -209,4 +209,43 @@ describe('@mem-fs/jsonc', () => {
       '{ /* ok */ "a": 2 }',
     );
   });
+
+  describe('as a merge format', () => {
+    beforeEach(() => {
+      fs = createEditor(createMemFs<MemFsEditorFile>(), {
+        mergeFormats: { 'tsconfig.json': jsonc },
+      });
+    });
+
+    it('merge() patches the file and keeps its comments', () => {
+      fs.write(tsconfigPath, tsconfigJSONC);
+      fs.merge(tsconfigPath, { compilerOptions: { module: 'nodenext', strict: true } });
+
+      expect(fs.read(tsconfigPath)).toBe(`{
+  // compiler options
+  "compilerOptions": {
+    /* base options */
+    "target": "ES2022",
+    "module": "nodenext",
+    "strict": true
+  }
+}
+`);
+    });
+
+    it('parse() reads the file with comments', () => {
+      fs.write(tsconfigPath, tsconfigJSONC);
+
+      expect(fs.parse(tsconfigPath)).toEqual({
+        compilerOptions: { target: 'ES2022', module: 'commonjs' },
+      });
+    });
+
+    it('other json files are plain JSON', () => {
+      const packagePath = path.join(path.dirname(tsconfigPath), 'package.json');
+      fs.write(packagePath, '// comment\n{}');
+
+      expect(() => fs.parse(packagePath)).toThrow(/Could not parse file/v);
+    });
+  });
 });

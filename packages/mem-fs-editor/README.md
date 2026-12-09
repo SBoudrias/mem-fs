@@ -305,6 +305,63 @@ To plug in a different parser, pass `{ json: { parse, stringify } }` to `create(
 - `parse(text)`: returns the parsed value and throws on invalid input.
 - `stringify(value, { originalText, replacer, space })`: returns the text to write as-is. `originalText` is the current file text (or `undefined` for a new file), and `replacer` / `space` come from `writeJSON()` and `extendJSON()`.
 
+## Formats
+
+Formats tell the editor how the files matching a file name pattern are rendered or merged, so the libraries of each format (a template engine, a JSONC or YAML parser) stay outside of `mem-fs-editor`:
+
+```js
+import { create as createStore } from 'mem-fs';
+import { create as createEditor } from 'mem-fs-editor';
+import { ejs } from '@mem-fs/ejs';
+import { jsonc } from '@mem-fs/jsonc';
+
+const fs = createEditor(createStore(), {
+  renderFormats: { '*.ejs': ejs() }, // matched by the template
+  mergeFormats: { 'tsconfig.*.json': jsonc }, // matched by the file
+});
+
+fs.render('templates/**', 'app', { name: 'app' }); // `.ejs` rendered with EJS, other files copied as they are
+await fs.renderAsync('templates/**', 'app', { name: 'app' });
+fs.merge('package.json', { scripts: { test: 'vitest' } });
+const config = fs.parse('tsconfig.app.json');
+fs.edit('README.md', (contents) => `${contents}\n## Usage\n`);
+```
+
+A pattern is a glob matched against the name of the file, without its folder, as `*.ejs`, `*.yml` or `tsconfig.*.json`. When several patterns match, the most specific one (the most characters other than `*`) is used, the first registered among equals. Formats can be registered later with `#registerRenderFormat(pattern, format)` and `#registerMergeFormat(pattern, format)`.
+
+A render format is `{ render, renderAsync }`:
+
+- `render(file, data, options)`: returns `{ contents, path }` for the template `file` (`{ sourcePath, destinationPath, to, contents }`). `path` defaults to `destinationPath`.
+- `renderAsync(file, data, options)`: the same for `renderAsync()`, which uses `render` without it.
+
+A merge format is `{ parse, stringify, merge }`:
+
+- `parse(text)`: returns the parsed value and throws on invalid input.
+- `stringify(value, { originalText, replacer, space })`: returns the text to write as-is, as the [`json` option](#custom-json-handling-jsonc).
+- `merge(originalText, value)`: returns the text of the file with the value merged, for a format which merges on the text. Without it, the value is deeply merged into the parsed one, and written with `stringify`.
+
+`*.json` files without a merge format use the `json` option.
+
+### `#render(from, to, data[, options])`
+
+Copy the `from` files to `to` as [`#copy()`](#copyfrom-to-options) does, each rendered by the render format of its file name. A file without a render format is copied as it is. `options` are the options of `copy()`, and `renderOptions`, given to the formats.
+
+### `#renderAsync(from, to, data[, options])`
+
+Async version of `render()`, with the `renderAsync` of each format, or its `render`.
+
+### `#merge(filepath, value[, options])`
+
+Merge `value` into the file with the merge format of its file name, into its current contents (pending changes included). The file is created from the value when it doesn't exist. `options` are the options of `write()`, and the `replacer` and `space` given to `stringify`.
+
+### `#parse(filepath[, defaults])`
+
+Return the value of the file, parsed by the merge format of its file name, or `defaults` when the file doesn't exist.
+
+### `#edit(filepath[, options], ...callbacks)`
+
+Edit the file with callbacks `(contents, filepath) => contents`, each getting the contents the previous one returned, and write the result once. Throws when the file doesn't exist, unless `options.create` (edits an empty file) or `options.ignoreNonExisting` (does nothing) is set.
+
 ## File state
 
 File-state helpers (`setFileState`, `isFilePending`, `clearFileState`, `markCommitted`, `resetFile`) live in [`mem-fs/state`](../mem-fs/README.md#file-state-mem-fsstate). The `mem-fs-editor/state` subpath is deprecated and kept for backwards compatibility — import directly from `mem-fs/state` instead.
