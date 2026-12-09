@@ -212,7 +212,7 @@ type FileChangeBase<EditorFile extends MemFsEditorFile> = {
 
 /**
  * A pending change snapshot staged in the editor, as returned by `getChange()`
- * and passed to the `editor.stream()` handler.
+ * and passed to the `editor.processChanges()` handler.
  *
  * Narrowing on `state` refines `contents`, `original`, and `changed`.
  * `changed` is derived by comparing the file against `original` in memory:
@@ -259,6 +259,104 @@ export type FileChange<EditorFile extends MemFsEditorFile = MemFsEditorFile> =
         }
     );
 
+export type FileChangeError<EditorFile extends MemFsEditorFile = MemFsEditorFile> =
+  FileChangeBase<EditorFile> & {
+    /**
+     * Resolving the change failed (e.g. `EISDIR` when writing over a directory,
+     * `EINVAL` for another non-regular file, a disk read/stat error, or empty
+     * contents).
+     */
+    state: 'error';
+    contents: EditorFile['contents'];
+    original: FileOriginal | undefined;
+    error: NodeJS.ErrnoException;
+  };
+
+function createChangeSnapshot<EditorFile extends MemFsEditorFile>(
+  file: EditorFile,
+  original: FileOriginal | undefined,
+): {
+  snapshotPath: string;
+  snapshotContents: EditorFile['contents'];
+  snapshotStat: EditorFile['stat'] | undefined;
+  markCommitted: () => boolean;
+  discard: () => boolean;
+} {
+  const snapshotPath = file.path;
+  const snapshotState = file.state;
+  const snapshotContents = file.contents;
+  const snapshotStat = file.stat;
+
+  const isCurrent = (): boolean =>
+    file.path === snapshotPath &&
+    file.state === snapshotState &&
+    file.contents === snapshotContents &&
+    file.stat === snapshotStat;
+
+  const markChangeCommitted = (): boolean => {
+    if (!isCurrent()) {
+      return false;
+    }
+
+    markCommitted(file);
+    return true;
+  };
+
+  const discard = (): boolean => {
+    if (!isCurrent()) {
+      return false;
+    }
+
+    file.contents = original?.contents ?? null;
+    file.stat = original?.stat ?? null;
+    resetFileState(file);
+    delete file.isNew;
+    delete file.original;
+    return true;
+  };
+
+  return {
+    snapshotPath,
+    snapshotContents,
+    snapshotStat,
+    markCommitted: markChangeCommitted,
+    discard,
+  };
+}
+
+export function createErrorChange<EditorFile extends MemFsEditorFile>(
+  file: EditorFile,
+  error: unknown,
+): FileChangeError<EditorFile> | undefined {
+  if (!hasState(file)) {
+    return undefined;
+  }
+
+  const { original } = file;
+  const {
+    snapshotPath,
+    snapshotContents,
+    snapshotStat,
+    markCommitted: markChangeCommitted,
+    discard,
+  } = createChangeSnapshot(file, original);
+
+  const normalizedError: NodeJS.ErrnoException =
+    error instanceof Error ? error : new Error(String(error));
+
+  return {
+    path: snapshotPath,
+    contents: snapshotContents,
+    stat: snapshotStat,
+    original,
+    state: 'error',
+    error: normalizedError,
+    file,
+    markCommitted: markChangeCommitted,
+    discard,
+  };
+}
+
 /**
  * Resolve a snapshot of the pending change for a store file without touching
  * the disk.
@@ -292,38 +390,13 @@ export async function getChange<EditorFile extends MemFsEditorFile>(
     return undefined;
   }
 
-  const snapshotPath = file.path;
-  const snapshotState = file.state;
-  const snapshotContents = file.contents;
-  const snapshotStat = file.stat;
-
-  const isCurrent = (): boolean =>
-    file.path === snapshotPath &&
-    file.state === snapshotState &&
-    file.contents === snapshotContents &&
-    file.stat === snapshotStat;
-
-  const markChangeCommitted = (): boolean => {
-    if (!isCurrent()) {
-      return false;
-    }
-
-    markCommitted(file);
-    return true;
-  };
-
-  const discard = (): boolean => {
-    if (!isCurrent()) {
-      return false;
-    }
-
-    file.contents = original.contents;
-    file.stat = original.stat ?? null;
-    resetFileState(file);
-    delete file.isNew;
-    delete file.original;
-    return true;
-  };
+  const {
+    snapshotPath,
+    snapshotContents,
+    snapshotStat,
+    markCommitted: markChangeCommitted,
+    discard,
+  } = createChangeSnapshot(file, original);
 
   if (isFileStateDeleted(file)) {
     // Deleting a path that doesn't exist on the disk (e.g. written then

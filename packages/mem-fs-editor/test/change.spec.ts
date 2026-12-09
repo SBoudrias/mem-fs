@@ -356,8 +356,8 @@ describe('getChange()', () => {
 
     // Nothing is pending anymore, and commit() leaves the disk untouched.
     const pending: string[] = [];
-    await memFs.stream((streamed) => {
-      pending.push(streamed.path);
+    await memFs.processChanges((entry) => {
+      pending.push(entry.path);
       return 'pending';
     });
 

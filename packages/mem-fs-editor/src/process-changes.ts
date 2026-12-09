@@ -1,30 +1,45 @@
 import { hasState } from 'mem-fs/state';
 import type { MemFsEditorFile } from './index.ts';
 import type { MemFsEditorBase } from './template.ts';
-import { getChange, type FileChange } from './change.ts';
+import {
+  createErrorChange,
+  getChange,
+  type FileChange,
+  type FileChangeError,
+} from './change.ts';
 
-type StreamStatus = 'committed' | 'discarded' | 'pending';
+type ProcessChangesStatus = 'committed' | 'discarded' | 'pending';
 
-type StreamHandler<
+type ProcessChange<EditorFile extends MemFsEditorFile = MemFsEditorFile> =
+  | FileChange<EditorFile>
+  | FileChangeError<EditorFile>;
+
+type ProcessChangesHandler<
   EditorFile extends MemFsEditorFile = MemFsEditorFile,
-  Status extends StreamStatus = StreamStatus,
-> = (change: FileChange<EditorFile>) => Status | Promise<Status>;
+  Status extends ProcessChangesStatus = ProcessChangesStatus,
+> = (change: ProcessChange<EditorFile>) => Status | Promise<Status>;
 
-type StreamOptions<EditorFile extends MemFsEditorFile> = {
+type ProcessChangesOptions<EditorFile extends MemFsEditorFile> = {
   /**
-   * Restrict the stream to matching pending files. The filter narrows the
+   * Restrict processing to matching pending files. The filter narrows the
    * pending set; it never widens it to files without a staged change.
    */
   filter?: (file: EditorFile) => boolean;
 };
 
-const STREAM_CONCURRENCY = 8;
+const PROCESS_CHANGES_CONCURRENCY = 8;
 
 async function processFile<EditorFile extends MemFsEditorFile>(
   file: EditorFile,
-  handler: StreamHandler<EditorFile>,
+  handler: ProcessChangesHandler<EditorFile>,
 ): Promise<void> {
-  const change = await getChange(file);
+  let change: ProcessChange<EditorFile> | undefined;
+  try {
+    change = await getChange(file);
+  } catch (error) {
+    change = createErrorChange(file, error);
+  }
+
   if (!change) {
     return;
   }
@@ -36,7 +51,7 @@ async function processFile<EditorFile extends MemFsEditorFile>(
     change.discard();
   } else if (status !== 'pending') {
     throw new Error(
-      `mem-fs-editor: stream() handler for ${change.path} returned ${String(status)}; return 'committed', 'discarded', or 'pending' from the handler`,
+      `mem-fs-editor: processChanges() handler for ${change.path} returned ${String(status)}; return 'committed', 'discarded', or 'pending' from the handler`,
     );
   }
 }
@@ -53,24 +68,24 @@ async function processFile<EditorFile extends MemFsEditorFile>(
  * For custom `commit()` / `store.pipeline()` transforms, call `getChange(file)`
  * directly inside your transform.
  *
- * `stream()` never writes to the disk itself. It iterates a snapshot of the
- * pending files taken when the call starts: files written while streaming are
+ * `processChanges()` never writes to the disk itself. It iterates a snapshot of
+ * the pending files taken when the call starts: files written while running are
  * not passed to the handler.
  */
-export async function streamFiles<EditorFile extends MemFsEditorFile>(
+export async function processChanges<EditorFile extends MemFsEditorFile>(
   editor: MemFsEditorBase<EditorFile>,
-  handler: StreamHandler<EditorFile>,
-  options: StreamOptions<EditorFile> = {},
+  handler: ProcessChangesHandler<EditorFile>,
+  options: ProcessChangesOptions<EditorFile> = {},
 ): Promise<void> {
   if (typeof handler !== 'function') {
     throw new TypeError(
-      `mem-fs-editor: stream() requires a handler function; pass (file) => 'committed' | 'discarded' | 'pending'`,
+      `mem-fs-editor: processChanges() requires a handler function; pass (change) => 'committed' | 'discarded' | 'pending'`,
     );
   }
 
   const { filter } = options;
 
-  // Snapshot the candidate files up front: writes staged while streaming are
+  // Snapshot the candidate files up front: writes staged while processing are
   // not passed to the handler, and the filter only narrows the pending set.
   const files = editor.store
     .all()
@@ -98,7 +113,7 @@ export async function streamFiles<EditorFile extends MemFsEditorFile>(
     }
   };
 
-  const workerCount = Math.min(STREAM_CONCURRENCY, files.length);
+  const workerCount = Math.min(PROCESS_CHANGES_CONCURRENCY, files.length);
   await Promise.all(Array.from({ length: workerCount }, worker));
 
   if (errors.length > 0) {

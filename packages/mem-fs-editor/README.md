@@ -195,9 +195,9 @@ Each file passed through the pipeline carries its `editorMetadata` (if any), so 
 
 returns promise that is resolved once the pipeline is finished.
 
-### `#stream(handler[, options])`
+### `#processChanges(handler[, options])`
 
-Persist or inspect pending changes yourself instead of calling `#commit()`. `stream()` passes each staged file to `handler` concurrently and settles each file as its handler resolves:
+Persist or inspect pending changes yourself instead of calling `#commit()`. `processChanges()` passes each staged file to `handler` concurrently and settles each file as its handler resolves:
 
 ```js
 import { create as createMemFs } from 'mem-fs';
@@ -208,7 +208,15 @@ const fs = createEditor(createMemFs());
 fs.write('existing.txt', updatedContents);
 fs.write('new-file.txt', 'brand new');
 
-await fs.stream(async (file) => {
+await fs.processChanges(async (file) => {
+  if (file.state === 'error') {
+    if (file.error.code === 'EISDIR') {
+      return 'discarded'; // conflict with a directory on disk: skip and keep the directory
+    }
+
+    throw file.error;
+  }
+
   if (file.state === 'deleted') {
     await removeRemote(file.path);
     return 'committed';
@@ -226,25 +234,26 @@ Your handler (sync or async) must return one of three statuses for each file:
 
 - `'committed'` — you persisted it (or nothing needed writing). Marks the file committed so `#commit()` will skip it and `#dump()` still sees it.
 - `'discarded'` — put the file back to what is on disk and drop the pending change. Use this when you skip a _changed_ file you do not want to persist (such as a conflict you keep as-is).
-- `'pending'` — leave the file in the store as pending for a later `#stream()` or `#commit()`.
+- `'pending'` — leave the file in the store as pending for a later `#processChanges()` or `#commit()`.
 
-Handlers run concurrently; a failed handler (thrown error or invalid return value) stops new files, files already being processed are settled individually, and the error is rethrown.
+Handlers run concurrently with a fixed internal pool of 8 (not configurable); a failed handler (thrown error or invalid return value) stops starting new files, files already being processed are settled individually, and the error is rethrown.
 
-Each `file` passed to `handler` is a `FileChange` snapshot:
+Each `file` passed to `handler` is a discriminated-union change snapshot:
 
 - `path`: absolute file path
-- `contents`: pending contents (`Buffer`, or `null` for deletions)
+- `contents`: pending contents (`Buffer`, or `null` for deletions/errors)
 - `stat`: pending stat (e.g. `mode`), or `null`/`undefined` if none was staged
-- `original`: plain `{ path, contents, stat }` baseline snapshot (`original.path` is always absolute — use `path.relative(base, original.path)` if you need a relative path), or `undefined` when `state` is `'added'`
-- `state`: `'added'`, `'modified'`, or `'deleted'` (a discriminated union narrowing `contents`, `original`, and `changed`)
-- `changed`: `false` when pending contents (byte-for-byte) and mode (`& 0o777`) match `original`, `true` otherwise
+- `original`: plain `{ path, contents, stat }` baseline snapshot (`original.path` is always absolute — use `path.relative(base, original.path)` if you need a relative path), or `undefined` when `state` is `'added'` (or if reading disk failed)
+- `state`: `'added'`, `'modified'`, `'deleted'`, or `'error'` (narrows `contents`, `original`, `changed`, and `error`)
+- `changed`: `false` when pending contents (byte-for-byte) and mode (`& 0o777`) match `original`, `true` otherwise (omitted when `state` is `'error'`)
+- `error`: present only when `state` is `'error'` (e.g. `EISDIR` when writing over a directory, `EINVAL` for a FIFO, or a disk read/stat error) — return a status to handle it per file, or throw `file.error` to abort
 - `file`: the underlying store file
 
-`stream()` never writes to disk and does not run `#commit()` pipeline transforms. It snapshots the pending files when called, so writes made inside `handler` are not visited in the same run. Pass `{ filter }` as the second argument to narrow which pending files are visited.
+`processChanges()` never writes to disk and does not run `#commit()` pipeline transforms. It snapshots the pending files when called, so writes made inside `handler` are not visited in the same run. Pass `{ filter }` as the second argument to narrow which pending files are visited.
 
 ### `getChange(file)`
 
-For concurrent pipelines (`#commit()` or `store.pipeline()` with transforms like `p-transform`), call `getChange(file)` directly instead of `#stream()`. It resolves the same `FileChange` snapshot asynchronously for one store file, plus `change.markCommitted()` and `change.discard()` methods to settle it:
+For concurrent pipelines (`#commit()` or `store.pipeline()` with transforms like `p-transform`), call `getChange(file)` directly instead of `#processChanges()`. It resolves the same `FileChange` snapshot asynchronously for one store file, plus `change.markCommitted()` and `change.discard()` methods to settle it:
 
 ```js
 import { Duplex } from 'node:stream';
@@ -272,7 +281,7 @@ await fs.commit(
 
 #### Custom baselines (`file.original`)
 
-By default, `getChange()` (and `#stream()`) loads the on-disk baseline lazily once per modification cycle as a plain `{ path, contents, stat }` object on `file.original` (`path` is always absolute; derive any relative path with `path.relative(base, original.path)`). Concurrent calls share one read, renaming `file.path` marks a prior `file.original` stale, and resetting state (`commit()`, `markCommitted()`, `clearFileState()`, `resetFile()`, `discard()`) clears `file.original`.
+By default, `getChange()` (and `#processChanges()`) loads the on-disk baseline lazily once per modification cycle as a plain `{ path, contents, stat }` object on `file.original` (`path` is always absolute; derive any relative path with `path.relative(base, original.path)`). Concurrent calls share one read, renaming `file.path` marks a prior `file.original` stale, and resetting state (`commit()`, `markCommitted()`, `clearFileState()`, `resetFile()`, `discard()`) clears `file.original`. Every state helper acting on the file must come from this version of `mem-fs` — older copies do not clear `file.original` or advance the cycle, so the next cycle would reuse a stale baseline.
 
 Setting `file.original` by hand before calling `getChange()` is supported for custom baselines (such as a git tree or archive) and skips disk reads:
 
@@ -284,7 +293,7 @@ file.original = { path: file.path, contents: Buffer.from('previous'), stat: null
 
 ### `markCommitted(file)`
 
-Mark a store file as committed directly without resolving a `FileChange` or writing to disk (exported from `mem-fs/state`). Useful when adopting a file created outside the editor so subsequent writes diff against it:
+Mark a store file as committed directly without resolving a `FileChange` or writing to disk (exported from `mem-fs/state`). Useful when adopting a file created outside the editor so subsequent writes diff against it — note that because absent paths are memoized on `file.original`, an `'added'` file stays `'added'` if the file appears on disk mid-cycle until its state is reset (e.g. with `markCommitted()`):
 
 ```js
 import { markCommitted } from 'mem-fs/state';
