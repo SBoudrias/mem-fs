@@ -1,5 +1,7 @@
 import { describe, beforeEach, it, expect, vi, type MockInstance } from 'vitest';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { type MemFsEditor, type MemFsEditorFile, create } from '../src/index.ts';
 import { create as createMemFs, type Store } from 'mem-fs';
 import { getFixture } from './fixtures.ts';
@@ -54,6 +56,75 @@ describe('#write()', () => {
     memFs.write(filepath, contents);
 
     expect(addSpy).toHaveBeenCalledOnce();
+  });
+
+  it("doesn't mark a file loaded from disk as modified when writing identical contents", () => {
+    const filepath = getFixture('file-a.txt');
+    const contents = memFs.read(filepath);
+
+    memFs.write(filepath, contents);
+
+    expect(addSpy).not.toHaveBeenCalled();
+    expect(memFs.store.get(filepath).state).toBeUndefined();
+  });
+
+  it("doesn't mark a file loaded from disk as modified when writing identical contents with its own stat", () => {
+    const filepath = getFixture('file-a.txt');
+    memFs.read(filepath);
+
+    memFs.write(filepath, memFs.read(filepath, { raw: true }), {
+      stat: fs.statSync(filepath),
+    });
+
+    expect(addSpy).not.toHaveBeenCalled();
+    expect(memFs.store.get(filepath).state).toBeUndefined();
+  });
+
+  it('marks a file loaded from disk as modified when writing different contents', () => {
+    const filepath = getFixture('file-a.txt');
+    memFs.read(filepath);
+
+    memFs.write(filepath, 'different');
+
+    expect(memFs.read(filepath)).toBe('different');
+    expect(memFs.store.get(filepath).state).toBe('modified');
+  });
+
+  it('marks a file loaded from disk as modified when the write carries a different mode', () => {
+    const filepath = getFixture('file-a.txt');
+    const contents = memFs.read(filepath);
+
+    const other = path.join(os.tmpdir(), `mem-fs-editor-mode-${String(Math.random())}`);
+    fs.writeFileSync(other, contents);
+    fs.chmodSync(other, 0o755);
+    try {
+      memFs.write(filepath, contents, { stat: fs.statSync(other) });
+    } finally {
+      fs.rmSync(other, { force: true });
+    }
+
+    expect(memFs.store.get(filepath).state).toBe('modified');
+  });
+
+  it('merges metadata of an identical write without marking the file modified', () => {
+    const filepath = getFixture('file-a.txt');
+    const contents = memFs.read(filepath);
+
+    memFs.write(filepath, contents, { metadata: { cleanupMarks: true } });
+
+    expect(memFs.store.get(filepath).state).toBeUndefined();
+    expect(memFs.store.get(filepath).editorMetadata).toEqual({ cleanupMarks: true });
+  });
+
+  it('writes a file back after deleting it, even with identical contents', () => {
+    const filepath = getFixture('file-a.txt');
+    const contents = memFs.read(filepath);
+    memFs.delete(filepath);
+
+    memFs.write(filepath, contents);
+
+    expect(memFs.read(filepath)).toBe(contents);
+    expect(memFs.store.get(filepath).state).toBe('modified');
   });
 
   it('write attaches metadata to the file', () => {

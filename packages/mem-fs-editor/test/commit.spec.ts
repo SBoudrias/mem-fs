@@ -159,6 +159,37 @@ describe('#commit()', () => {
     expect(memFs.store.get(path.join(output, '/file-a.txt')).state).toBeUndefined();
   });
 
+  it('does not rewrite a file when identical contents were written over the disk version', async () => {
+    const file = path.join(output, 'unchanged.txt');
+    fs.mkdirSync(output, { recursive: true });
+    fs.writeFileSync(file, 'same content');
+    // Set the mtime far in the past so a rewrite (which would update it to now)
+    // can't hide behind coarse filesystem timestamp granularity.
+    const oldTime = new Date(Date.now() - 60_000);
+    fs.utimesSync(file, oldTime, oldTime);
+
+    memFs.read(file);
+    memFs.write(file, 'same content');
+    await memFs.commit();
+
+    expect(fs.statSync(file).mtimeMs).toBe(oldTime.getTime());
+  });
+
+  it('rewrites a file when different contents were written over the disk version', async () => {
+    const file = path.join(output, 'changed.txt');
+    fs.mkdirSync(output, { recursive: true });
+    fs.writeFileSync(file, 'original content');
+    const oldTime = new Date(Date.now() - 60_000);
+    fs.utimesSync(file, oldTime, oldTime);
+
+    memFs.read(file);
+    memFs.write(file, 'new content');
+    await memFs.commit();
+
+    expect(fs.readFileSync(file, 'utf8')).toBe('new content');
+    expect(fs.statSync(file).mtimeMs).not.toBe(oldTime.getTime());
+  });
+
   it('does not commit files who are deleted before being commited', async () => {
     memFs.write('to-delete', 'foo');
     memFs.delete('to-delete');
