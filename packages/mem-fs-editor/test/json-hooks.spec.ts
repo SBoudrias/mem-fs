@@ -92,6 +92,7 @@ describe('custom json hooks', () => {
     const editor = createCustomEditor({ stringify });
 
     editor.writeJSON(filePath, { fresh: true });
+
     expect(stringify).toHaveBeenLastCalledWith(
       { fresh: true },
       expect.objectContaining({ originalText: undefined }),
@@ -99,6 +100,7 @@ describe('custom json hooks', () => {
 
     editor.delete(filePath);
     editor.writeJSON(filePath, { recreated: true });
+
     expect(stringify).toHaveBeenLastCalledWith(
       { recreated: true },
       expect.objectContaining({ originalText: undefined }),

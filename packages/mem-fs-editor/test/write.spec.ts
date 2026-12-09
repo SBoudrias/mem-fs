@@ -19,6 +19,7 @@ describe('#write()', () => {
     const filepath = getFixture('does-not-exist.txt');
     const contents = 'some text';
     memFs.write(filepath, contents);
+
     expect(memFs.read(filepath)).toBe(contents);
     expect(memFs.store.get(filepath).state).toBe('modified');
   });
@@ -27,6 +28,7 @@ describe('#write()', () => {
     const filepath = getFixture('does-not-exist.txt');
     const contents = Buffer.from('omg!', 'base64');
     memFs.write(filepath, contents);
+
     expect(memFs.read(filepath)).toBe(contents.toString());
     expect(memFs.store.get(filepath).state).toBe('modified');
   });
@@ -35,6 +37,7 @@ describe('#write()', () => {
     const filepath = getFixture('file-a.txt');
     const contents = 'some text';
     memFs.write(filepath, contents);
+
     expect(memFs.read(filepath)).toBe(contents);
     expect(memFs.store.get(filepath).state).toBe('modified');
   });
@@ -43,11 +46,13 @@ describe('#write()', () => {
     const filepath = getFixture('file-a.txt');
     const contents = 'some text';
     memFs.write(filepath, contents);
+
     expect(addSpy).toHaveBeenCalledOnce();
     expect(memFs.read(filepath)).toBe(contents);
     expect(memFs.store.get(filepath).state).toBe('modified');
 
     memFs.write(filepath, contents);
+
     expect(addSpy).toHaveBeenCalledOnce();
   });
 
@@ -55,6 +60,7 @@ describe('#write()', () => {
     const filepath = getFixture('does-not-exist.txt');
     const metadata = { cleanupMarks: true };
     memFs.write(filepath, 'some text', { metadata });
+
     expect(memFs.store.get(filepath).editorMetadata).toEqual(metadata);
     expect(memFs.store.get(filepath).state).toBe('modified');
   });
@@ -62,14 +68,18 @@ describe('#write()', () => {
   it('write without metadata has undefined editorMetadata', () => {
     const filepath = getFixture('does-not-exist.txt');
     memFs.write(filepath, 'some text');
+
     expect(memFs.store.get(filepath).editorMetadata).toBeUndefined();
   });
 
   it('write metadata on existing file merges it over the existing metadata', () => {
     const filepath = getFixture('file-a.txt');
     memFs.write(filepath, 'first', { metadata: { foo: 1, bar: 1 } });
+
     expect(memFs.store.get(filepath).editorMetadata).toEqual({ foo: 1, bar: 1 });
+
     memFs.write(filepath, 'second', { metadata: { bar: 2 } });
+
     expect(memFs.store.get(filepath).editorMetadata).toEqual({ foo: 1, bar: 2 });
   });
 
@@ -77,6 +87,7 @@ describe('#write()', () => {
     const filepath = getFixture('file-a.txt');
     memFs.write(filepath, 'first', { metadata: { foo: 1, bar: 1 } });
     memFs.write(filepath, 'second', { metadata: { foo: undefined } });
+
     expect(memFs.store.get(filepath).editorMetadata).toEqual({ foo: undefined, bar: 1 });
   });
 
@@ -84,6 +95,7 @@ describe('#write()', () => {
     const filepath = getFixture('file-a.txt');
     memFs.write(filepath, 'first', { metadata: { foo: 1 } });
     memFs.write(filepath, 'second');
+
     expect(memFs.store.get(filepath).editorMetadata).toEqual({ foo: 1 });
   });
 
@@ -93,6 +105,7 @@ describe('#write()', () => {
     // Deliberately exercises the deprecated bare fs.Stats overload.
     // oxlint-disable-next-line typescript/no-deprecated
     memFs.write(filepath, 'some text', stat);
+
     expect(memFs.read(filepath)).toBe('some text');
     expect(memFs.store.get(filepath).stat).toBe(stat);
     expect(memFs.store.get(filepath).editorMetadata).toBeUndefined();

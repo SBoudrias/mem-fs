@@ -3,11 +3,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import createDebug from 'debug';
 import { isDynamicPattern } from 'tinyglobby';
-import { assertValidGlobOptions, type GlobOptions } from '../glob.ts';
+import { assertValidGlobOptions, type GlobOptions } from './glob.ts';
 import File from 'vinyl';
 import { writeInternal } from './write.ts';
 
-import type { MemFsEditor } from '../index.ts';
+import type { MemFsEditorFile, VinylMemFsEditorFile } from './index.ts';
+import type { MemFsEditorBase } from './template.ts';
 import {
   resolveFromPaths,
   getCommonPath,
@@ -15,7 +16,7 @@ import {
   resolveGlobOptions,
   globify,
   normalizePath,
-} from '../util.ts';
+} from './util.ts';
 
 const debug = createDebug('mem-fs-editor:copy');
 
@@ -45,10 +46,10 @@ type CopySingleOptions<TransformData = unknown, TransformOptions = unknown> = {
   metadata?: Record<string, unknown>;
 };
 
-type CopyOptions<TransformData = unknown, TransformOptions = unknown> = CopySingleOptions<
-  TransformData,
-  TransformOptions
-> & {
+export type CopyOptions<
+  TransformData = unknown,
+  TransformOptions = unknown,
+> = CopySingleOptions<TransformData, TransformOptions> & {
   noGlob?: boolean;
   /**
    * Glob options, see `glob`.
@@ -66,11 +67,12 @@ const defaultFileTransform: NonNullable<CopySingleOptions['fileTransform']> = ({
   contents,
 });
 
-export function copySingle<
+function copySingle<
   const TransformData = unknown,
   const TransformOptions = unknown,
+  EditorFile extends MemFsEditorFile = VinylMemFsEditorFile,
 >(
-  editor: MemFsEditor,
+  editor: MemFsEditorBase<EditorFile>,
   from: string,
   to: string,
   options: CopySingleOptions<TransformData, TransformOptions> = {},
@@ -114,21 +116,28 @@ export function copySingle<
       }),
     );
   } else {
-    writeInternal(
-      editor.store,
-      new File({
-        contents: Buffer.from(contents),
-        stat: fs.statSync(file.path, { throwIfNoEntry: false }),
-        path: destinationPath,
-        history: [file.path],
-        editorMetadata: options.metadata,
-      }),
-    );
+    // The vinyl `File` cannot be proven to be an `EditorFile` subtype; the store was
+    // previously typed through the default `MemFsEditor`, and TS2352 forces the
+    // assertion through `unknown`.
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const newFile = new File({
+      contents: Buffer.from(contents),
+      stat: fs.statSync(file.path, { throwIfNoEntry: false }),
+      path: destinationPath,
+      history: [file.path],
+      editorMetadata: options.metadata,
+    }) as unknown as EditorFile;
+
+    writeInternal(editor.store, newFile);
   }
 }
 
-export function copy<const TransformData = unknown, const TransformOptions = unknown>(
-  this: MemFsEditor,
+export function copyFiles<
+  const TransformData = unknown,
+  const TransformOptions = unknown,
+  EditorFile extends MemFsEditorFile = VinylMemFsEditorFile,
+>(
+  editor: MemFsEditorBase<EditorFile>,
   from: string | string[],
   to: string,
   options: CopyOptions<TransformData, TransformOptions> = {},
@@ -155,7 +164,7 @@ export function copy<const TransformData = unknown, const TransformOptions = unk
 
   for (const resolvedFromPath of resolvedFromPaths) {
     const { from: filePath, resolvedFrom } = resolvedFromPath;
-    if (preferFiles && this.exists(resolvedFrom)) {
+    if (preferFiles && editor.exists(resolvedFrom)) {
       foundFiles.push(resolvedFromPath);
     } else if (noGlob) {
       throw new Error(`Trying to copy from a source that does not exist: ${filePath}`);
@@ -166,7 +175,7 @@ export function copy<const TransformData = unknown, const TransformOptions = unk
 
   if (globResolved.length > 0) {
     const patterns = globResolved.flatMap((file) => globify(file.from));
-    const globbedFiles = this.glob(patterns, {
+    const globbedFiles = editor.glob(patterns, {
       fromBasePath,
       ...(options.globOptions !== undefined && { globOptions: options.globOptions }),
     });
@@ -192,7 +201,7 @@ export function copy<const TransformData = unknown, const TransformOptions = unk
   const treatToAsDir = Array.isArray(from) || !preferFiles || globResolved.length > 0;
   if (treatToAsDir) {
     assert.ok(
-      !this.exists(to) || fs.statSync(to).isDirectory(),
+      !editor.exists(to) || fs.statSync(to).isDirectory(),
       'When copying multiple files, provide a directory as destination',
     );
   }
@@ -200,6 +209,6 @@ export function copy<const TransformData = unknown, const TransformOptions = unk
   for (const file of foundFiles) {
     const toFile = treatToAsDir ? path.join(to, file.relativeFrom) : to;
 
-    copySingle(this, file.resolvedFrom, toFile, options);
+    copySingle(editor, file.resolvedFrom, toFile, options);
   }
 }

@@ -43,12 +43,16 @@ describe('getChange()', () => {
     const written = path.join(output, 'written-then-deleted.txt');
     memFs.write(written, 'pending');
     memFs.delete(written);
+
     await expect(getChange(memFs.store.get(written))).resolves.toBeUndefined();
 
     // Loaded with a default (a contents-less store entry), then deleted.
     const defaulted = path.join(output, 'defaulted-then-deleted.txt');
+
     expect(memFs.read(defaulted, { defaults: 'default' })).toBe('default');
+
     memFs.delete(defaulted);
+
     await expect(getChange(memFs.store.get(defaulted))).resolves.toBeUndefined();
   });
 
@@ -237,17 +241,21 @@ describe('getChange()', () => {
     // A rejected resolution is never memoized: each call retries the disk.
     const stat = vi.spyOn(fs.promises, 'stat');
     stat.mockRejectedValueOnce('a string error');
+
     await expect(getChange(storeFile)).rejects.toBe('a string error');
 
     stat.mockRejectedValueOnce(null);
+
     await expect(getChange(storeFile)).rejects.toBeNull();
 
     stat.mockRejectedValueOnce({ message: 'no code' });
+
     await expect(getChange(storeFile)).rejects.toEqual({ message: 'no code' });
 
     stat.mockRejectedValueOnce(
       Object.assign(new Error('permission denied'), { code: 'EACCES' }),
     );
+
     await expect(getChange(storeFile)).rejects.toThrow(/permission denied/v);
   });
 
@@ -302,12 +310,15 @@ describe('getChange()', () => {
     memFs.write(file, 'pending1');
 
     const change = await getChange(memFs.store.get(file));
+
     expect(change).toMatchObject({ state: 'modified', changed: true });
+
     change?.discard();
 
     // The store holds the disk contents again, with no pending state, no
     // commit mark and no captured original left.
     const storeFile = memFs.store.get(file);
+
     expect([
       storeFile.contents?.toString(),
       storeFile.state,
@@ -333,9 +344,11 @@ describe('getChange()', () => {
     for await (const streamed of memFs.stream()) {
       pending.push(streamed);
     }
+
     expect(pending).toEqual([]);
 
     await memFs.commit();
+
     expect(fs.readFileSync(file, 'utf8')).toBe('disk');
 
     // A later write starts a fresh modification cycle, capturing the disk
@@ -358,10 +371,13 @@ describe('getChange()', () => {
     memFs.write(file, 'pending');
 
     const change = await getChange(memFs.store.get(file));
+
     expect(change).toMatchObject({ state: 'added', changed: true });
+
     change?.discard();
 
     const storeFile = memFs.store.get(file);
+
     expect([storeFile.contents, storeFile.stat, storeFile.state]).toEqual([
       null,
       null,
@@ -371,10 +387,12 @@ describe('getChange()', () => {
 
     // commit() writes nothing.
     await memFs.commit();
+
     expect(fs.existsSync(file)).toBe(false);
 
     memFs.write(file, 'later');
     const next = await getChange(memFs.store.get(file));
+
     expect(next?.state).toBe('added');
   });
 
@@ -386,10 +404,13 @@ describe('getChange()', () => {
     memFs.delete(file);
 
     const change = await getChange(memFs.store.get(file));
+
     expect(change).toMatchObject({ state: 'deleted', changed: true });
+
     change?.discard();
 
     const storeFile = memFs.store.get(file);
+
     expect([
       storeFile.contents?.toString(),
       storeFile.state,
@@ -400,6 +421,7 @@ describe('getChange()', () => {
 
     // commit() does not delete the file.
     await memFs.commit();
+
     expect(fs.readFileSync(file, 'utf8')).toBe('on disk');
   });
 
@@ -514,6 +536,7 @@ describe('getChange()', () => {
 
     const storeFast = memFs.store.get(fast);
     const storeSlow = memFs.store.get(slow);
+
     expect([storeFast.committed, storeSlow.committed]).toEqual([true, true]);
     // Both files were persisted: no pending state and no captured original
     // left behind.
@@ -645,6 +668,7 @@ describe('getChange()', () => {
 
       const committedFile = memFs.store.get(committedPath);
       const discardedFile = memFs.store.get(discardedPath);
+
       expect([
         committedApplied,
         committedFile.committed,
@@ -737,6 +761,7 @@ describe('getChange()', () => {
 
       // The unwritten in-memory contents are not captured as the original.
       const change = await getChange(storeFile);
+
       expect(change).toMatchObject({
         state: 'modified',
         changed: true,
@@ -746,6 +771,7 @@ describe('getChange()', () => {
       // Writing the disk contents back is a no-op.
       memFs.write(file, 'disk');
       const next = await getChange(storeFile);
+
       expect(next).toMatchObject({ state: 'modified', changed: false });
     });
 
@@ -764,6 +790,7 @@ describe('getChange()', () => {
       memFs.write(file, 'v3');
 
       const change = await getChange(storeFile);
+
       expect(change).toMatchObject({
         state: 'modified',
         changed: true,
@@ -786,6 +813,7 @@ describe('getChange()', () => {
       memFs.write(file, 'later');
 
       const change = await getChange(storeFile);
+
       expect(change).toMatchObject({
         state: 'modified',
         changed: true,
@@ -804,6 +832,7 @@ describe('getChange()', () => {
       const storeFile = memFs.store.get(fragment);
 
       const first = await getChange(storeFile);
+
       expect(first).toMatchObject({ state: 'added', originalContents: null });
       expect(storeFile.originalPath).toBe(fragment);
 
@@ -814,6 +843,7 @@ describe('getChange()', () => {
       storeFile.path = existing;
 
       const second = await getChange(storeFile);
+
       expect(second).toMatchObject({ state: 'modified', changed: true });
       expect([second?.originalContents?.toString(), storeFile.originalPath]).toEqual([
         'existing disk',
@@ -912,6 +942,7 @@ describe('getChange()', () => {
       expect([asyncReads, storeFile.originalContents]).toEqual([0, undefined]);
 
       const first = await getChange(storeFile);
+
       expect(first).toMatchObject({
         state: 'modified',
         changed: true,
@@ -921,6 +952,7 @@ describe('getChange()', () => {
 
       // The resolved original is memoized: the second call does not re-read.
       const second = await getChange(storeFile);
+
       expect(second?.originalContents).toEqual(Buffer.from('external'));
       expect(asyncReads).toBe(1);
     });
@@ -958,6 +990,7 @@ describe('getChange()', () => {
 
       // The baseline is the disk as it is now, not the load-time contents.
       const first = await getChange(storeFile);
+
       expect(first).toMatchObject({
         state: 'modified',
         changed: true,
@@ -967,6 +1000,7 @@ describe('getChange()', () => {
 
       // ... memoized on the file, so the second call does not re-read.
       const second = await getChange(storeFile);
+
       expect(second?.originalContents).toEqual(Buffer.from('changed on disk'));
       expect([asyncReads, syncReads]).toEqual([1, 0]);
     });
@@ -981,6 +1015,7 @@ describe('getChange()', () => {
 
       // Resolve the source first, so the file carries an original.
       const sourceChange = await getChange(memFs.store.get(source));
+
       expect(sourceChange).toMatchObject({ state: 'modified', changed: true });
       expect(memFs.store.get(source).originalPath).toBe(source);
 

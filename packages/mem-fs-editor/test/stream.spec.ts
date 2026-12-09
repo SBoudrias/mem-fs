@@ -281,6 +281,7 @@ describe('#stream()', () => {
     expect(streamed[0]?.originalContents?.toString()).toBe('to delete');
 
     const storeFile = memFs.store.get(file);
+
     expect(storeFile.committed).toBe(true);
     expect(storeFile.state).toBeUndefined();
   });
@@ -391,6 +392,7 @@ describe('#stream()', () => {
     expect(memFs.store.get(file).state).toBe('modified');
 
     await memFs.commit();
+
     expect(fs.readFileSync(file, 'utf8')).toBe('updated');
   });
 
@@ -416,6 +418,7 @@ describe('#stream()', () => {
     for await (const change of memFs.stream()) {
       next.push(change);
     }
+
     expect(next.map((change) => path.basename(change.path))).toEqual([
       'first.txt',
       'written-during-1.txt',
@@ -440,6 +443,7 @@ describe('#stream()', () => {
     }
 
     const destinationChange = streamed.find((change) => change.path === destination);
+
     expect(destinationChange?.state).toBe('added');
     expect(destinationChange?.originalContents).toBeNull();
     expect(destinationChange?.contents?.toString()).toBe('pending contents');
@@ -651,6 +655,7 @@ describe('#stream()', () => {
         }
 
         expect(change.contents.toString()).toBe('updated');
+
         // Consumer persists the file itself.
         fs.writeFileSync(change.path, change.contents);
         change.markCommitted();
@@ -666,6 +671,7 @@ describe('#stream()', () => {
       for await (const change of memFs.stream()) {
         stillPending.push(change);
       }
+
       expect(stillPending).toEqual([]);
     });
   });
@@ -681,12 +687,14 @@ describe('#stream()', () => {
       for await (const change of memFs.stream()) {
         expect(change.state).toBe('modified');
         expect(change.changed).toBe(true);
+
         change.discard();
       }
 
       // The store file is back in sync with the disk: not committed, not
       // pending, holding the disk contents and no captured original.
       const storeFile = memFs.store.get(file);
+
       expect([
         storeFile.committed,
         storeFile.state,
@@ -700,9 +708,11 @@ describe('#stream()', () => {
       for await (const change of memFs.stream()) {
         stillPending.push(change);
       }
+
       expect(stillPending).toEqual([]);
 
       await memFs.commit();
+
       expect(fs.readFileSync(file, 'utf8')).toBe('on disk');
 
       // A later write captures the disk contents as its original.
@@ -730,6 +740,7 @@ describe('#stream()', () => {
         memFs.write(file, 'second');
         committed = change.markCommitted();
         discarded = change.discard();
+
         // The snapshot still holds the first write; the store holds the
         // second, so both calls above are no-ops.
         expect([
@@ -741,6 +752,7 @@ describe('#stream()', () => {
       // Both stale calls are no-ops, so the newer write is neither lost nor
       // half-applied.
       const storeFile = memFs.store.get(file);
+
       expect([committed, discarded]).toEqual([false, false]);
       expect([storeFile.state, storeFile.contents?.toString()]).toEqual([
         'modified',
@@ -753,6 +765,7 @@ describe('#stream()', () => {
 
       // The newer write is still pending, and committing it persists 'second'.
       await memFs.commit();
+
       expect(fs.readFileSync(file, 'utf8')).toBe('second');
     });
   });
@@ -801,6 +814,7 @@ describe('#stream()', () => {
           change.originalContents?.toString() ?? '',
           change.contents?.toString() ?? '',
         );
+
         expect(patch).toEqual(['- line 2', '+ line 2 edited']);
       }
     });

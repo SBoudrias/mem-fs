@@ -1,5 +1,6 @@
 import { hasState } from 'mem-fs/state';
-import type { MemFsEditor, MemFsEditorFile } from './index.ts';
+import type { MemFsEditorFile } from './index.ts';
+import type { MemFsEditorBase } from './template.ts';
 import { getChange, type FileChange } from './change.ts';
 
 export type StreamOptions<EditorFile extends MemFsEditorFile> = {
@@ -28,7 +29,7 @@ export type StreamOptions<EditorFile extends MemFsEditorFile> = {
  * version bump, like `copy()`'s `fileTransform`.
  */
 export async function* streamFiles<EditorFile extends MemFsEditorFile>(
-  editor: MemFsEditor<EditorFile>,
+  editor: MemFsEditorBase<EditorFile>,
   options: StreamOptions<EditorFile> = {},
 ): AsyncGenerator<FileChange<EditorFile>, void, undefined> {
   const { filter } = options;

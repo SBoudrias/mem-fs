@@ -47,9 +47,11 @@ describe('@mem-fs/jsonc', () => {
 
   it('throws on malformed JSONC and empty files', () => {
     fs.write(tsconfigPath, '{ "target": "ES2022", ');
+
     expect(() => fs.readJSON(tsconfigPath)).toThrow(/Invalid JSONC document/u);
 
     fs.write(tsconfigPath, '');
+
     expect(() => fs.readJSON(tsconfigPath)).toThrow(/Invalid JSONC document/u);
   });
 
@@ -130,17 +132,20 @@ describe('@mem-fs/jsonc', () => {
   it('serializes new, empty, pending-deleted, and unparseable files from scratch', () => {
     // New file
     fs.writeJSON(tsconfigPath, { fresh: true });
+
     expect(fs.read(tsconfigPath)).toBe(`${JSON.stringify({ fresh: true }, null, 2)}\n`);
 
     // Empty file
     fs.write(tsconfigPath, '');
     fs.writeJSON(tsconfigPath, { empty: true });
+
     expect(fs.read(tsconfigPath)).toBe(`${JSON.stringify({ empty: true }, null, 2)}\n`);
 
     // Pending-deleted file
     fs.write(tsconfigPath, tsconfigJSONC);
     fs.delete(tsconfigPath);
     fs.writeJSON(tsconfigPath, { recreated: true });
+
     expect(fs.read(tsconfigPath)).toBe(
       `${JSON.stringify({ recreated: true }, null, 2)}\n`,
     );
@@ -148,6 +153,7 @@ describe('@mem-fs/jsonc', () => {
     // Unparseable existing file
     fs.write(tsconfigPath, '{ broken');
     fs.writeJSON(tsconfigPath, { repaired: true });
+
     expect(fs.read(tsconfigPath)).toBe(
       `${JSON.stringify({ repaired: true }, null, 2)}\n`,
     );
@@ -161,20 +167,24 @@ describe('@mem-fs/jsonc', () => {
       (key, value) => (key === 'drop' ? undefined : value),
       4,
     );
+
     expect(fs.read(tsconfigPath)).toBe(`${JSON.stringify({ keep: 1 }, null, 4)}\n`);
 
     // Array replacer on a new file
     fs.delete(tsconfigPath);
     fs.writeJSON(tsconfigPath, { keep: 1, drop: 2 }, ['keep'], 2);
+
     expect(fs.read(tsconfigPath)).toBe(`${JSON.stringify({ keep: 1 }, null, 2)}\n`);
 
     // String space (tabs and spaces) when patching
     fs.write(tsconfigPath, '{\n\t// tab indented\n\t"a": 1\n}\n');
     fs.extendJSON(tsconfigPath, { b: 2 }, undefined, '\t');
+
     expect(fs.read(tsconfigPath)).toBe('{\n\t// tab indented\n\t"a": 1,\n\t"b": 2\n}\n');
 
     fs.write(tsconfigPath, '{\n    // 4-space indented\n    "a": 1\n}\n');
     fs.extendJSON(tsconfigPath, { b: 2 }, undefined, '    ');
+
     expect(fs.read(tsconfigPath)).toBe(
       '{\n    // 4-space indented\n    "a": 1,\n    "b": 2\n}\n',
     );
@@ -186,6 +196,7 @@ describe('@mem-fs/jsonc', () => {
     fs.extendJSON(tsconfigPath, { b: 2 });
 
     const result = fs.read(tsconfigPath);
+
     expect(result.startsWith('\uFEFF')).toBe(true);
     expect(result).toContain('// keep');
     expect(result).toContain('"b": 2');

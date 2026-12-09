@@ -25,15 +25,18 @@ const fixtureFile = path.join(import.meta.dirname, 'fixtures', 'file-a.txt');
 
 describe('state', () => {
   let file: StatefulFile;
+
   beforeEach(() => {
     file = { path: '' };
   });
 
   it('setFileState()', () => {
     setFileState(file, 'modified');
+
     expect(file.state).toBe('modified');
 
     setFileState(file, undefined);
+
     expect(file.state).toBeUndefined();
     expect('state' in file).toBe(false);
   });
@@ -72,9 +75,11 @@ describe('state', () => {
     expect(hasState(file)).toBe(false);
 
     setModifiedFileState(file);
+
     expect(hasState(file)).toBe(true);
 
     setDeletedFileState(file);
+
     expect(hasState(file)).toBe(true);
   });
 
@@ -224,6 +229,7 @@ describe('state', () => {
   describe('isFileNew()', () => {
     it('with new file', () => {
       expect(file.isNew).toBeUndefined();
+
       file.path = 'foo';
 
       expect(isFileNew(file)).toBe(true);
@@ -232,6 +238,7 @@ describe('state', () => {
 
     it('with existing file', () => {
       expect(file.isNew).toBeUndefined();
+
       file.path = fixtureFile;
 
       expect(isFileNew(file)).toBe(false);
@@ -253,18 +260,21 @@ describe('state', () => {
 
     it('modified state', () => {
       setModifiedFileState(file);
+
       expect(isFilePending(file)).toBe(true);
     });
 
     it('delete state and new file', () => {
       file.path = 'foo';
       setDeletedFileState(file);
+
       expect(isFilePending(file)).toBe(false);
     });
 
     it('delete state and existing file', () => {
       file.path = fixtureFile;
       setDeletedFileState(file);
+
       expect(isFilePending(file)).toBe(true);
     });
   });
@@ -274,10 +284,14 @@ describe('state', () => {
     const storeFile = store.get(fixtureFile);
 
     expect(isFilePending(storeFile)).toBe(false);
+
     setModifiedFileState(storeFile);
+
     expect(isFilePending(storeFile)).toBe(true);
     expect(isFileNew(storeFile)).toBe(false);
+
     clearFileState(storeFile);
+
     expect(hasClearedState(storeFile)).toBe(true);
     expect(isFilePending(storeFile)).toBe(false);
   });

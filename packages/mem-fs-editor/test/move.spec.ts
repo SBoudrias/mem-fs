@@ -17,6 +17,7 @@ describe('#move()', () => {
     const initialContents = memFs.read(filepath);
     const newpath = '/new/path/file.txt';
     memFs.move(filepath, newpath);
+
     expect(memFs.read(newpath)).toBe(initialContents);
     expect(() => {
       memFs.read(filepath);
@@ -30,6 +31,7 @@ describe('#move()', () => {
     const newdirpath = '/new/path';
     const newfilepath = path.join(newdirpath, filename);
     memFs.move(dirpath, newdirpath);
+
     expect(memFs.store.get(newfilepath).state).toBe('modified');
     expect(() => {
       memFs.read(filepath);
@@ -41,6 +43,7 @@ describe('#move()', () => {
     const initialContents = memFs.read(filepath);
     const newpath = getFixture('nested/file.txt');
     memFs.move(filepath, newpath);
+
     expect(memFs.read(newpath)).toBe(initialContents);
     expect(() => {
       memFs.read(filepath);

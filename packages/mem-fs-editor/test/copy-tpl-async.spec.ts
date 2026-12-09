@@ -51,7 +51,9 @@ describe('#copyTpl()', () => {
   it("doesn't accept async EJS rendering", () => {
     expect(() => {
       memFs.copyTpl('', '', {}, { transformOptions: { async: true } });
-    }).toThrow('Async EJS rendering is not supported');
+    }).toThrow(
+      '@mem-fs/ejs: render() does not support async EJS rendering; use renderAsync() (or copyTplAsync()) instead',
+    );
   });
 });
 
@@ -66,6 +68,7 @@ describe.each(['copyTpl', 'copyTplAsync'] as const)('#%s()', (method) => {
     const filepath = getFixture('file-a.txt');
     const newPath = '/new/path/file.txt';
     const ret = memFs[method](filepath, newPath);
+
     expect(ret instanceof Promise).toBe(method !== 'copyTpl');
   });
 
@@ -73,6 +76,7 @@ describe.each(['copyTpl', 'copyTplAsync'] as const)('#%s()', (method) => {
     const filepath = getFixture('file-tpl.txt');
     const newPath = '/new/path/file.txt';
     await memFs[method](filepath, newPath, { name: 'new content' });
+
     expect(memFs.read(newPath)).toBe(`new content${os.EOL}`);
   });
 
@@ -82,6 +86,7 @@ describe.each(['copyTpl', 'copyTplAsync'] as const)('#%s()', (method) => {
     const metadata = { cleanupMarks: true };
     memFs.write(filepath, 'content', { metadata });
     await memFs[method](filepath, newPath, { name: 'bar' }, { metadata });
+
     expect(memFs.store.get(newPath).editorMetadata).toEqual(metadata);
   });
 
@@ -90,6 +95,7 @@ describe.each(['copyTpl', 'copyTplAsync'] as const)('#%s()', (method) => {
     await memFs.copyAsync(filepath, `${filepath}.mem`);
     const newPath = '/new/path/file.txt';
     await memFs[method](`${filepath}.mem`, newPath, { name: 'new content' });
+
     expect(memFs.read(newPath)).toBe(`new content${os.EOL}`);
   });
 
@@ -98,6 +104,7 @@ describe.each(['copyTpl', 'copyTplAsync'] as const)('#%s()', (method) => {
     await memFs.copyAsync(filepath, `${filepath}.mem`);
     const newPath = '/new/path/';
     await memFs[method]([`${filepath}.mem`], newPath, { name: 'new content' });
+
     expect(memFs.read(`${newPath}file-tpl.txt.mem`)).toBe(`new content${os.EOL}`);
   });
 
@@ -112,6 +119,7 @@ describe.each(['copyTpl', 'copyTplAsync'] as const)('#%s()', (method) => {
         transformOptions: { delimiter: '?' },
       },
     );
+
     expect(memFs.read(newPath)).toBe(`mustache${os.EOL}`);
   });
 
@@ -119,6 +127,7 @@ describe.each(['copyTpl', 'copyTplAsync'] as const)('#%s()', (method) => {
     const filepath = getFixture('file-tpl-include.txt');
     const newPath = '/new/path/file.txt';
     await memFs[method](filepath, newPath);
+
     expect(memFs.read(newPath)).toBe(`partial${os.EOL}${os.EOL}`);
   });
 
@@ -126,8 +135,11 @@ describe.each(['copyTpl', 'copyTplAsync'] as const)('#%s()', (method) => {
     const filepath = getFixture('file-tpl.txt');
     const newPath = '/new/path/file-append.txt';
     await memFs[method](filepath, newPath, { name: 'new content' });
+
     expect(memFs.read(newPath)).toBe(`new content${os.EOL}`);
+
     await memFs[method](filepath, newPath, { name: 'new content' }, { append: true });
+
     expect(memFs.read(newPath)).toBe(`new content${os.EOL}new content${os.EOL}`);
   });
 
@@ -176,6 +188,7 @@ describe.each(['copyTpl', 'copyTplAsync'] as const)('#%s()', (method) => {
       {},
       { fromBasePath, globOptions: { dot: true } },
     );
+
     expect(memFs.read('/new/path/.dot.txt')).toBe('dot');
     expect(memFs.read('/new/path/file.txt')).toBe('file');
   });
@@ -185,6 +198,7 @@ describe.each(['copyTpl', 'copyTplAsync'] as const)('#%s()', (method) => {
     memFs.write(`${fromBasePath}/.dot.txt`, 'dot');
     memFs.write(`${fromBasePath}/file.txt`, 'file');
     await memFs[method]('*.txt', '/new/path/', {}, { fromBasePath });
+
     expect(memFs.exists('/new/path/.dot.txt')).toBe(false);
     expect(memFs.read('/new/path/file.txt')).toBe('file');
   });
@@ -193,6 +207,7 @@ describe.each(['copyTpl', 'copyTplAsync'] as const)('#%s()', (method) => {
     const filepath = getFixture('file-binary.bin');
     const newPath = '/new/path/file.bin';
     await memFs[method](filepath, newPath);
+
     expect(memFs.read(newPath)).toBe(memFs.read(filepath));
   });
 
@@ -202,6 +217,7 @@ describe.each(['copyTpl', 'copyTplAsync'] as const)('#%s()', (method) => {
     const newPath = '/new/path/file.bin';
     memFs.copy(filepath, pathCopied);
     await memFs[method](pathCopied, newPath);
+
     expect(memFs.read(newPath)).toBe(memFs.read(filepath));
   });
 
@@ -224,6 +240,7 @@ describe.each(['copyTpl', 'copyTplAsync'] as const)('#%s()', (method) => {
         transformOptions: { context: { a } },
       },
     );
+
     expect(memFs.read(newPath)).toBe(`new content new content${os.EOL}`);
   });
 
@@ -231,6 +248,7 @@ describe.each(['copyTpl', 'copyTplAsync'] as const)('#%s()', (method) => {
     const filepath = getFixture('ejs');
     const newPath = '/new/path/';
     await memFs[method](filepath, newPath);
+
     expect(memFs.exists(path.join(newPath, 'file-ejs-extension.txt'))).toBeTruthy();
   });
 
@@ -238,6 +256,7 @@ describe.each(['copyTpl', 'copyTplAsync'] as const)('#%s()', (method) => {
     const filepath = getFixture('file-tpl.txt');
     const newPath = '/new/<%= name %>/file.txt';
     await memFs[method](filepath, newPath, { name: 'bar' });
+
     // Check that both path and content were processed
     expect(memFs.exists('/new/bar/file.txt')).toBeTruthy();
     expect(memFs.read('/new/bar/file.txt')).toBe(`bar${os.EOL}`);
@@ -247,6 +266,7 @@ describe.each(['copyTpl', 'copyTplAsync'] as const)('#%s()', (method) => {
     const filepath = getFixture('file-tpl.txt');
     const newPath = '/new/path/file.txt';
     await memFs[method](filepath, newPath, { name: 'new content' });
+
     expect(memFs.store.get(newPath)['history']).toMatchObject([
       path.resolve(filepath),
       path.resolve(newPath),
@@ -257,6 +277,7 @@ describe.each(['copyTpl', 'copyTplAsync'] as const)('#%s()', (method) => {
     const filepath = getFixture('ejs/file-ejs-extension.txt.ejs');
     const newPath = '/new/path/file-ejs-extension.txt.ejs';
     await memFs[method](filepath, newPath);
+
     expect(memFs.exists(newPath)).toBeTruthy();
   });
 });

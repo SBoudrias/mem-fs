@@ -51,12 +51,14 @@ describe('#commitFileAsync()', () => {
 
   it('writes a modified file to disk', async () => {
     await commitFileAsync(memFs.store.get(filename));
+
     expect(fs.readFileSync(filename).toString()).toBe('foo');
   });
 
   it('throws if file contents is null', async () => {
     const file = memFs.store.get(filename);
     file.contents = null;
+
     await expect(commitFileAsync(memFs.store.get(filename))).rejects.toThrow(
       'cannot write an empty file',
     );
@@ -64,23 +66,27 @@ describe('#commitFileAsync()', () => {
 
   it('writes non existing file to disk', async () => {
     await commitFileAsync(newFile);
+
     expect(fs.existsSync(filenameNew)).toBe(true);
   });
 
   it("doesn't commit an unmodified file", async () => {
     const { state: _state, ...unmodifiedFile } = newFile;
     await commitFileAsync(unmodifiedFile);
+
     expect(fs.existsSync(filenameNew)).toBe(false);
   });
 
   it('throws if the file is a directory', async () => {
     fs.mkdirSync(filenameNew, { recursive: true });
+
     await expect(commitFileAsync(newFile)).rejects.toThrow();
   });
 
   it('throws if the directory is a file', async () => {
     fs.mkdirSync(outputRoot, { recursive: true });
     fs.writeFileSync(path.dirname(filenameNew), 'foo');
+
     await expect(commitFileAsync(newFile)).rejects.toThrow();
   });
 
@@ -91,6 +97,7 @@ describe('#commitFileAsync()', () => {
       ...newFile,
       state: 'deleted',
     });
+
     expect(fs.existsSync(filenameNew)).toBe(false);
   });
 
@@ -99,6 +106,7 @@ describe('#commitFileAsync()', () => {
       ...newFile,
       stat: { mode: READ_ONLY_MODE },
     });
+
     expect(fs.statSync(filenameNew).mode & 0o777).toEqual(READ_ONLY_MODE);
   });
 
@@ -118,6 +126,7 @@ describe('#commitFileAsync()', () => {
 
   it("doesn't readd same file to store", async () => {
     await commitFileAsync(memFs.store.get(filename));
+
     expect(addSpy).toHaveBeenCalledOnce();
   });
 });
