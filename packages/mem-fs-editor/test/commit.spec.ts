@@ -163,8 +163,9 @@ describe('#commit()', () => {
     const file = path.join(output, 'unchanged.txt');
     fs.mkdirSync(output, { recursive: true });
     fs.writeFileSync(file, 'same content');
-    // Set the mtime far in the past so a rewrite (which would update it to now)
-    // can't hide behind coarse filesystem timestamp granularity.
+    // Set the mtime well in the past: a rewrite would update it to now, so
+    // mtimeMs staying old proves commit() left the file untouched. The threshold
+    // absorbs the mtime precision differences between platforms.
     const oldTime = new Date(Date.now() - 60_000);
     fs.utimesSync(file, oldTime, oldTime);
 
@@ -172,7 +173,7 @@ describe('#commit()', () => {
     memFs.write(file, 'same content');
     await memFs.commit();
 
-    expect(fs.statSync(file).mtimeMs).toBe(oldTime.getTime());
+    expect(fs.statSync(file).mtimeMs).toBeLessThan(Date.now() - 30_000);
   });
 
   it('rewrites a file when different contents were written over the disk version', async () => {
@@ -187,7 +188,7 @@ describe('#commit()', () => {
     await memFs.commit();
 
     expect(fs.readFileSync(file, 'utf8')).toBe('new content');
-    expect(fs.statSync(file).mtimeMs).not.toBe(oldTime.getTime());
+    expect(fs.statSync(file).mtimeMs).toBeGreaterThan(Date.now() - 30_000);
   });
 
   it('does not commit files who are deleted before being commited', async () => {
