@@ -2,7 +2,8 @@ name: Compatibility
 
 # Backward compatibility harness: pinned published mem-fs-editor versions
 # (tools/compat/matrix.json) run against a mem-fs tarball packed from the
-# repository head. Guards the `mem-fs: >=4.0.0` peer dependency promise.
+# repository head. Guards the editors already published,
+# which take the mem-fs of their host: a new mem-fs must not break them.
 
 on:
   pull_request:

@@ -4,9 +4,9 @@ Backward compatibility tests: runs the pinned **published** versions of
 mem-fs-editor (see [`matrix.json`](./matrix.json)) against a tarball of mem-fs
 packed from the current repository head.
 
-This guards the `mem-fs: >=4.0.0` peer dependency promise made by
-mem-fs-editor: a new mem-fs release must not break the older mem-fs-editor
-versions that consumers (e.g. yeoman-generator) still pin.
+This guards the editors already published, which declare `mem-fs: >=4.0.0` as a
+peer and take the mem-fs of their host: a new mem-fs release must not break the
+older mem-fs-editor versions that consumers (e.g. yeoman-generator) still pin.
 
 ## Run
 

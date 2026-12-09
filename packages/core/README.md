@@ -23,6 +23,9 @@ function countFiles(store: Store): number {
 ```
 
 - `Store<StoreFile>` — the methods of a store: `get`, `existsInMemory`, `add`, `each`, `all`, `stream` and `pipeline`. The `Store` class of `mem-fs` implements it. The events of a store are not part of it.
+
+  The types are the ones of `mem-fs` 6, the starting point of this contract. The stores of `mem-fs` 4 and 5 work the same at runtime, but they typed the source of a transform otherwise, so TypeScript needs a cast to take one as a `Store`.
+
 - `FileTransform<StoreFile>`, `PipelineOptions<StoreFile>`, `StreamOptions<StoreFile>` — the arguments of `store.pipeline()` and `store.stream()`.
 - `isFileTransform(value)` — whether the first argument of `store.pipeline()` is a transform and not its options.
 
