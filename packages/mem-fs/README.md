@@ -61,31 +61,27 @@ If no transform is passed, files references are updated.
 
 ## File state (`mem-fs/state`)
 
-`mem-fs/state` provides helpers for reading and updating the file-state contract stored on file objects (`state`, `stateCleared`, `committed`, and `isNew`). Tools sharing a `mem-fs` store (such as `mem-fs-editor` and conflict resolvers) use these fields to coordinate pending changes and commits without depending on an editor.
+`mem-fs/state` provides five lifecycle helpers for the file-state fields stored on file objects (`state`, `stateCleared`, `committed`, and `isNew`). Tools sharing a `mem-fs` store (such as `mem-fs-editor` and conflict resolvers) use these fields to coordinate pending changes and commits without depending on an editor. Read the fields directly on `StatefulFile` (`file.state`, `file.stateCleared`, `file.committed`).
 
 ```js
 import { create } from 'mem-fs';
-import {
-  clearFileState,
-  isFilePending,
-  setCommittedFile,
-  setModifiedFileState,
-} from 'mem-fs/state';
+import { isFilePending, markCommitted, setFileState } from 'mem-fs/state';
 
 const store = create();
 const file = store.get('/test/file.txt');
 
-setModifiedFileState(file);
+setFileState(file, 'modified');
 isFilePending(file); // true
 
 // After persisting to disk:
-setCommittedFile(file);
-clearFileState(file);
+markCommitted(file);
 isFilePending(file); // false
 ```
 
 Available helpers:
 
-- **State flags**: `setFileState`, `setModifiedFileState`, `isFileStateModified`, `setDeletedFileState`, `isFileStateDeleted`, `hasState`
-- **Commit / pending lifecycle**: `isFileNew`, `isFilePending`, `setCommittedFile`, `isFileCommitted`, `clearFileState`, `hasClearedState`, `markCommitted`
-- **Reset**: `resetFileState`, `resetFileCommitStates`, `resetFile`
+- `setFileState(file, state)` — stage `'modified'` or `'deleted'`, or pass `undefined` to clear `file.state`.
+- `isFilePending(file)` — returns `true` when the file is modified, or marked deleted and exists on disk.
+- `clearFileState(file)` — moves `file.state` to `file.stateCleared` and clears `file.state`, `file.isNew`, and `file.original`.
+- `markCommitted(file)` — marks the file committed (`committed = true`, defaulting `stateCleared` to `'modified'` when no state is pending) and clears its pending state and `file.original`.
+- `resetFile(file)` — clears all state fields (`state`, `stateCleared`, `committed`, `isNew`, `original`).

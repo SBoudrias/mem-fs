@@ -302,7 +302,7 @@ writeFileDirectly(filepath, contents);
 markCommitted(fs.store.get(filepath));
 ```
 
-`setCommittedFile()` (from `mem-fs/state`) is the raw primitive that just sets the `committed` flag for your own commit pipeline. `markCommitted()` settles a file in full — it delegates to `setCommittedFile()`, clears pending state and `file.original` (defaulting `stateCleared` to `'modified'`), emits no `'change'` event, and on a `FileChange` from `getChange()` guards against newer writes.
+`markCommitted(file)` (from `mem-fs/state`) settles a file in full — it sets `committed = true`, clears pending state and `file.original` (defaulting `stateCleared` to `'modified'`), and emits no `'change'` event (and `change.markCommitted()` on a change from `getChange()` also guards against newer writes). If you only need to flip the raw flag in a custom pipeline, set `file.committed = true` directly.
 
 ## File metadata
 
@@ -416,4 +416,4 @@ To plug in a different parser, pass `{ json: { parse, stringify } }` to `create(
 
 ## File state
 
-File-state helpers (`isFilePending`, `setModifiedFileState`, `clearFileState`, etc.) live in [`mem-fs/state`](../mem-fs/README.md#file-state-mem-fsstate). The `mem-fs-editor/state` subpath is deprecated and re-exports them from `mem-fs/state` for backwards compatibility — import directly from `mem-fs/state` instead.
+File-state helpers (`setFileState`, `isFilePending`, `clearFileState`, `markCommitted`, `resetFile`) live in [`mem-fs/state`](../mem-fs/README.md#file-state-mem-fsstate). The `mem-fs-editor/state` subpath is deprecated and kept for backwards compatibility — import directly from `mem-fs/state` instead.

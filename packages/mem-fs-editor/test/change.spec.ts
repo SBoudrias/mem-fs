@@ -6,13 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { create as createMemFs } from 'mem-fs';
 import File from 'vinyl';
 import { create, getChange, type MemFsEditorFile } from '../src/index.ts';
-import {
-  clearFileState,
-  isFilePending,
-  markCommitted,
-  setDeletedFileState,
-  setModifiedFileState,
-} from 'mem-fs/state';
+import { clearFileState, isFilePending, markCommitted, setFileState } from 'mem-fs/state';
 import { getFixture } from './fixtures.ts';
 
 function isDirectoryStat(stat: MemFsEditorFile['stat'] | fs.Stats): boolean {
@@ -202,7 +196,7 @@ describe('getChange()', () => {
 
     // Loading a directory path puts a contents-less entry in the store.
     const file = memFs.store.get(directory);
-    setDeletedFileState(file);
+    setFileState(file, 'deleted');
 
     const change = await getChange(file);
 
@@ -232,7 +226,7 @@ describe('getChange()', () => {
     const memFs = create(createMemFs<MemFsEditorFile>());
 
     const storeFile = memFs.store.get(output);
-    setModifiedFileState(storeFile);
+    setFileState(storeFile, 'modified');
 
     const error: unknown = await getChange(storeFile).catch((error_: unknown) => error_);
 

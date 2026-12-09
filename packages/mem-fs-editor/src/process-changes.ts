@@ -1,4 +1,3 @@
-import { hasState } from 'mem-fs/state';
 import type { MemFsEditorFile } from './index.ts';
 import type { MemFsEditorBase } from './template.ts';
 import {
@@ -89,7 +88,7 @@ export async function processChanges<EditorFile extends MemFsEditorFile>(
   // not passed to the handler, and the filter only narrows the pending set.
   const files = editor.store
     .all()
-    .filter((file) => hasState(file) && (filter?.(file) ?? true));
+    .filter((file) => file.state != null && (filter?.(file) ?? true));
 
   let nextIndex = 0;
   const errors: unknown[] = [];

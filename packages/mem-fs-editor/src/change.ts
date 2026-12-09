@@ -1,11 +1,5 @@
 import fs from 'node:fs/promises';
-import {
-  hasState,
-  isFileStateDeleted,
-  markCommitted,
-  resetFileState,
-  type StatefulFile,
-} from 'mem-fs/state';
+import { markCommitted, setFileState, type StatefulFile } from 'mem-fs/state';
 import type { MemFsEditorFile } from './index.ts';
 
 type FileOriginal = NonNullable<StatefulFile['original']>;
@@ -127,7 +121,7 @@ async function resolveOriginal(file: MemFsEditorFile): Promise<FileOriginal | un
   }
 
   const original = await entry.promise;
-  if (!hasState(file)) {
+  if (file.state == null) {
     return undefined;
   }
 
@@ -309,7 +303,7 @@ function createChangeSnapshot<EditorFile extends MemFsEditorFile>(
 
     file.contents = original?.contents ?? null;
     file.stat = original?.stat ?? null;
-    resetFileState(file);
+    setFileState(file, undefined);
     delete file.isNew;
     delete file.original;
     return true;
@@ -328,7 +322,7 @@ export function createErrorChange<EditorFile extends MemFsEditorFile>(
   file: EditorFile,
   error: unknown,
 ): FileChangeError<EditorFile> | undefined {
-  if (!hasState(file)) {
+  if (file.state == null) {
     return undefined;
   }
 
@@ -380,7 +374,7 @@ export function createErrorChange<EditorFile extends MemFsEditorFile>(
 export async function getChange<EditorFile extends MemFsEditorFile>(
   file: EditorFile,
 ): Promise<FileChange<EditorFile> | undefined> {
-  if (!hasState(file)) {
+  if (file.state == null) {
     return undefined;
   }
 
@@ -398,7 +392,7 @@ export async function getChange<EditorFile extends MemFsEditorFile>(
     discard,
   } = createChangeSnapshot(file, original);
 
-  if (isFileStateDeleted(file)) {
+  if (file.state === 'deleted') {
     // Deleting a path that doesn't exist on the disk (e.g. written then
     // deleted before committing) is not a pending change.
     if (isAbsentOriginal(original)) {

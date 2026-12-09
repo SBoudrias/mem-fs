@@ -35,102 +35,56 @@ const bumpStateCycle = (file: StatefulFile): void => {
   });
 };
 
-const states: Record<'MODIFIED' | 'DELETED', FileState> = {
-  MODIFIED: 'modified',
-  DELETED: 'deleted',
+const isFileNew = (file: StatefulFile): boolean => {
+  file.isNew ??= !fs.existsSync(file.path);
+  return file.isNew;
 };
 
-export const resetFileState = (file: StatefulFile): void => {
-  delete file.state;
-  bumpStateCycle(file);
-};
-
-export const setFileState = (file: StatefulFile, state: StatefulFile['state']): void => {
+export const setFileState = (file: StatefulFile, state: FileState | undefined): void => {
   if (state === undefined) {
-    resetFileState(file);
+    delete file.state;
+    bumpStateCycle(file);
   } else {
     file.state = state;
   }
 };
 
-export const isFileNew = (file: StatefulFile): boolean => {
-  file.isNew ??= !fs.existsSync(file.path);
-  return file.isNew;
-};
-
-export const isFileStateModified = (file: StatefulFile): boolean =>
-  file.state === states.MODIFIED;
-
-export const setModifiedFileState = (file: StatefulFile): void => {
-  setFileState(file, states.MODIFIED);
-};
-
-export const isFileStateDeleted = (file: StatefulFile): boolean =>
-  file.state === states.DELETED;
-
-export const setDeletedFileState = (file: StatefulFile): void => {
-  setFileState(file, states.DELETED);
-};
-
 export const isFilePending = (file: StatefulFile): boolean =>
-  isFileStateModified(file) || (isFileStateDeleted(file) && !isFileNew(file));
-
-export const setCommittedFile = (file: StatefulFile): void => {
-  file.committed = true;
-};
-
-export const isFileCommitted = (file: StatefulFile): boolean => Boolean(file.committed);
-
-/**
- * Delete commit related states.
- */
-export const resetFileCommitStates = (file: StatefulFile): void => {
-  delete file.stateCleared;
-  delete file.committed;
-};
-
-/**
- * Delete all file state properties.
- */
-export const resetFile = (file: StatefulFile): void => {
-  resetFileState(file);
-  resetFileCommitStates(file);
-  delete file.isNew;
-  delete file.original;
-};
+  file.state === 'modified' || (file.state === 'deleted' && !isFileNew(file));
 
 export const clearFileState = (file: StatefulFile): void => {
   if (file.state != null) {
     file.stateCleared = file.state;
   }
 
-  resetFileState(file);
+  setFileState(file, undefined);
   delete file.isNew;
   // Drop any resolved original along with the state so the next
   // modification cycle resolves a fresh baseline from disk.
   delete file.original;
 };
 
-export const hasState = (file: StatefulFile): boolean => Boolean(file.state);
-
-export const hasClearedState = (file: StatefulFile): boolean =>
-  Boolean(file.stateCleared);
-
 /**
- * Mark a file as committed without writing to the disk: sets `committed` and
+ * Mark a file as committed without writing to disk: sets `committed` and
  * `stateCleared` (defaulting to `'modified'` when the file has no pending
- * state), clears its pending state, and drops resolved originals so the next
- * modification resolves a fresh baseline from disk.
- *
- * Useful both after custom persistence and to adopt a file created directly on
- * disk outside the store. Does not call `store.add()` and emits no `'change'`
- * event.
+ * state), clears its pending state, and drops any resolved `original`.
  */
 export const markCommitted = (file: StatefulFile): void => {
-  if (!hasState(file)) {
-    setModifiedFileState(file);
+  if (file.state == null) {
+    setFileState(file, 'modified');
   }
 
-  setCommittedFile(file);
+  file.committed = true;
   clearFileState(file);
+};
+
+/**
+ * Delete all file state properties.
+ */
+export const resetFile = (file: StatefulFile): void => {
+  setFileState(file, undefined);
+  delete file.stateCleared;
+  delete file.committed;
+  delete file.isNew;
+  delete file.original;
 };

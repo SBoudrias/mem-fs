@@ -1,5 +1,5 @@
 import type fs from 'node:fs';
-import { isFileStateModified, setModifiedFileState } from 'mem-fs/state';
+import { setFileState } from 'mem-fs/state';
 import type { Store } from 'mem-fs';
 
 import type { MemFsEditorFile } from './index.ts';
@@ -25,11 +25,11 @@ export function writeInternal<EditorFile extends MemFsEditorFile>(
     // Backward compatibility, keep behavior for existing files, custom properties may have been added
     const existingFile = store.get(file.path);
     if (
-      !isFileStateModified(existingFile) ||
+      existingFile.state !== 'modified' ||
       !isMemFsEditorFileEqual(existingFile, file)
     ) {
       const { contents, stat } = file;
-      setModifiedFileState(existingFile);
+      setFileState(existingFile, 'modified');
       Object.assign(existingFile, {
         contents,
         stat: stat ?? existingFile.stat,
@@ -41,7 +41,7 @@ export function writeInternal<EditorFile extends MemFsEditorFile>(
       store.add(existingFile);
     }
   } else {
-    setModifiedFileState(file);
+    setFileState(file, 'modified');
     store.add(file);
   }
 }
