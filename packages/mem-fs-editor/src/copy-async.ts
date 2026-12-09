@@ -16,6 +16,7 @@ import {
   getCommonPath,
   globify,
   normalizePath,
+  resolveEditorPath,
   resolveGlobOptions,
   type ResolvedFrom,
 } from './util.ts';
@@ -23,8 +24,11 @@ import { writeInternal } from './write.ts';
 
 const debug = createDebug('mem-fs-editor:copy-async');
 
-async function getOneFile(filepath: string): Promise<string | undefined> {
-  const resolved = path.resolve(filepath);
+async function getOneFile(
+  editor: { cwd: string | undefined },
+  filepath: string,
+): Promise<string | undefined> {
+  const resolved = resolveEditorPath(editor, filepath);
   try {
     const stats = await fsPromises.stat(resolved);
     return stats.isFile() ? resolved : undefined;
@@ -95,7 +99,7 @@ async function copySingleAsync<
   to: string,
   options: CopySingleAsyncOptions<TransformData, TransformOptions> = {},
 ): Promise<void> {
-  const resolvedFrom = path.resolve(from);
+  const resolvedFrom = resolveEditorPath(editor, from);
 
   debug('Copying %s to %s with %o', resolvedFrom, to, options);
 
@@ -108,7 +112,7 @@ async function copySingleAsync<
     transformData,
   } = options;
   const { path: destinationPath, contents } = await fileTransform({
-    destinationPath: path.resolve(to),
+    destinationPath: resolveEditorPath(editor, to),
     sourcePath: resolvedFrom,
     contents: file.contents,
     ...(transformOptions !== undefined && { options: transformOptions }),
@@ -155,7 +159,7 @@ export async function copyFilesAsync<
   options: CopyAsyncOptions<TransformData, TransformOptions> = {},
 ): Promise<void> {
   assertValidGlobOptions(options);
-  const resolvedTo = path.resolve(to);
+  const resolvedTo = resolveEditorPath(editor, to);
   const { noGlob = false } = options;
   const hasGlobOptions = Boolean(options.globOptions);
   assert.ok(
@@ -164,13 +168,17 @@ export async function copyFilesAsync<
   );
 
   if (typeof from === 'string') {
-    const oneFile = await getOneFile(from);
+    const oneFile = await getOneFile(editor, from);
     if (oneFile != null) {
       return copySingleAsync(editor, oneFile, resolvedTo, options);
     }
   }
 
-  const { fromBasePath = getCommonPath(from) } = options;
+  // Without `fromBasePath`, patterns resolve against the editor cwd, then
+  // against the patterns' common directory. The editor cwd is preferred
+  // because, unlike the common directory, it resolves relative `to` paths
+  // consistently with the other methods.
+  const fromBasePath = options.fromBasePath ?? editor.cwd ?? getCommonPath(from);
   const resolvedFromPaths = resolveFromPaths({ from, fromBasePath });
   const hasDynamicPattern = resolvedFromPaths.some((f) =>
     isDynamicPattern(normalizePath(f.from)),

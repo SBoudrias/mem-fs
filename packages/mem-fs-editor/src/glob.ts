@@ -12,7 +12,10 @@ import type { MemFsEditorBase } from './template.ts';
 import { matchPatterns, normalizePath } from './util.ts';
 
 export type GlobOptions = {
-  /** Folder the relative patterns are resolved from, like in `copy`, defaults to `process.cwd()`. */
+  /**
+   * Folder the relative patterns are resolved from, like in `copy`. Defaults
+   * to the editor `cwd` when configured, `process.cwd()` otherwise.
+   */
   fromBasePath?: string;
   /**
    * Glob options. `braceExpansion`, `caseSensitiveMatch`, `dot`, `extglob` and `globstar` apply to the disk and the
@@ -80,9 +83,13 @@ type ResolvedGlob = {
   diskGlobOptions: TinyGlobOptions;
 };
 
-const resolveGlob = (patterns: string | string[], options: GlobOptions): ResolvedGlob => {
+const resolveGlob = (
+  editor: { cwd: string | undefined },
+  patterns: string | string[],
+  options: GlobOptions,
+): ResolvedGlob => {
   assertValidGlobOptions(options);
-  const fromBasePath = path.resolve(options.fromBasePath ?? process.cwd());
+  const fromBasePath = path.resolve(options.fromBasePath ?? editor.cwd ?? process.cwd());
   const patternList = [patterns].flat();
   const diskGlobOptions = {
     ...options.globOptions,
@@ -139,7 +146,7 @@ export function globFiles<EditorFile extends MemFsEditorFile>(
   patterns: string | string[],
   options: GlobOptions,
 ): string[] {
-  const resolved = resolveGlob(patterns, options);
+  const resolved = resolveGlob(editor, patterns, options);
   return matchFiles(
     editor,
     globDiskSync(resolved.patternList, resolved.diskGlobOptions),
@@ -153,7 +160,7 @@ export async function globFilesAsync<EditorFile extends MemFsEditorFile>(
   patterns: string | string[],
   options: GlobOptions,
 ): Promise<string[]> {
-  const resolved = resolveGlob(patterns, options);
+  const resolved = resolveGlob(editor, patterns, options);
   return matchFiles(
     editor,
     await globDisk(resolved.patternList, resolved.diskGlobOptions),

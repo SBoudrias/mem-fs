@@ -18,6 +18,24 @@ fs.write('somefile.js', 'var a = 1;');
 await fs.commit();
 ```
 
+### `createEditor(store, { cwd })`
+
+Pass a `cwd` option to resolve every relative path against it, instead of `process.cwd()`:
+
+```js
+const store = createMemFs();
+const fs = createEditor(store, { cwd: '/path/to/project' });
+
+fs.read('package.json'); // reads /path/to/project/package.json
+fs.write('src/new-file.js', 'console.log("hello");'); // writes into /path/to/project/src/
+```
+
+`cwd` applies to every path-taking method: `read()`, `write()`, `append()`, `appendTpl()`, `exists()`, `readJSON()`, `writeJSON()`, `extendJSON()`, `glob()`, `delete()`, `copy()`, `copyAsync()`, `copyTpl()`, `move()` and `dump()`. Absolute paths always pass through unchanged.
+
+Per-method options still take precedence where they exist: `glob()` and `delete()`'s `fromBasePath`, `copy()`'s `fromBasePath`, and the `cwd` argument of `dump()` each override the editor-level `cwd` when provided.
+
+Without the option, behavior is unchanged: relative paths resolve against `process.cwd()` as before.
+
 ### `#read(filepath, [options])`
 
 Read a file and return its contents as a string.
@@ -170,7 +188,7 @@ Move/rename a file from the `from` path to the `to` path.
 
 Returns the absolute paths, sorted, of the files matching `patterns` (a glob or an array of globs), on disk and in the `mem-fs` store. A path is returned when it matches a pattern and none of the negated (`!`) ones, whatever their order. Files deleted in the store are left out.
 
-- `options.fromBasePath`: folder the relative patterns are resolved from, as in `copy`, defaults to `process.cwd()`.
+- `options.fromBasePath`: folder the relative patterns are resolved from, as in `copy`. Defaults to the editor `cwd` when configured, `process.cwd()` otherwise.
 - `options.globOptions`: glob matching options. `braceExpansion`, `caseSensitiveMatch`, `dot`, `extglob` and `globstar` apply to the disk and the store files; `debug`, `deep`, `expandDirectories` and `followSymbolicLinks` to the disk only. Use `fromBasePath` instead of `cwd`.
 
 ### `#globAsync(patterns, [options])`

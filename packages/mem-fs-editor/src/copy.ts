@@ -16,6 +16,7 @@ import {
   resolveGlobOptions,
   globify,
   normalizePath,
+  resolveEditorPath,
 } from './util.ts';
 
 const debug = createDebug('mem-fs-editor:copy');
@@ -96,7 +97,7 @@ function copySingle<
     transformData,
   } = options;
   const { path: destinationPath, contents } = fileTransform({
-    destinationPath: path.resolve(to),
+    destinationPath: resolveEditorPath(editor, to),
     sourcePath: from,
     contents: file.contents,
     ...(transformOptions !== undefined && { options: transformOptions }),
@@ -143,7 +144,12 @@ export function copyFiles<
   options: CopyOptions<TransformData, TransformOptions> = {},
 ): void {
   assertValidGlobOptions(options);
-  const { fromBasePath = getCommonPath(from), noGlob = false } = options;
+  // Without `fromBasePath`, patterns resolve against the editor cwd, then
+  // against the patterns' common directory. The editor cwd is preferred
+  // because, unlike the common directory, it resolves relative `to` paths
+  // consistently with the other methods.
+  const fromBasePath = options.fromBasePath ?? editor.cwd ?? getCommonPath(from);
+  const { noGlob = false } = options;
   const hasGlobOptions = Boolean(options.globOptions);
   assert.ok(
     !noGlob || !hasGlobOptions,
@@ -201,7 +207,7 @@ export function copyFiles<
   const treatToAsDir = Array.isArray(from) || !preferFiles || globResolved.length > 0;
   if (treatToAsDir) {
     assert.ok(
-      !editor.exists(to) || fs.statSync(to).isDirectory(),
+      !editor.exists(to) || fs.statSync(resolveEditorPath(editor, to)).isDirectory(),
       'When copying multiple files, provide a directory as destination',
     );
   }

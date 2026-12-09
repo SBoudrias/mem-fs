@@ -24,9 +24,11 @@ export type MemFsEditorFileDump = {
 
 export function dumpFiles<EditorFile extends MemFsEditorFile>(
   editor: MemFsEditorBase<EditorFile>,
-  cwd = process.cwd(),
+  cwd?: string,
   filter?: string | ((file: EditorFile, cwd: string) => boolean),
 ): Record<string, MemFsEditorFileDump> {
+  // The editor cwd only steps in when no cwd is passed here.
+  const resolvedCwd = cwd ?? editor.cwd ?? process.cwd();
   const filterFile: (file: EditorFile, cwd: string) => boolean =
     typeof filter === 'string'
       ? createPatternDumpFilter(filter)
@@ -35,9 +37,9 @@ export function dumpFiles<EditorFile extends MemFsEditorFile>(
   return Object.fromEntries(
     editor.store
       .all()
-      .filter((file) => filterFile(file, cwd))
+      .filter((file) => filterFile(file, resolvedCwd))
       .map((file) => {
-        const filePath = normalizePath(path.relative(cwd, file.path));
+        const filePath = normalizePath(path.relative(resolvedCwd, file.path));
         const fileDump: MemFsEditorFileDump = {
           contents: file.contents?.toString() ?? null,
         };

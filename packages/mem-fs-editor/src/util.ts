@@ -7,6 +7,18 @@ const SLASH_SPLIT_RE = /[\/\\]+/v;
 const ABSOLUTE_PATH_RE = /^(?:[A-Za-z]:)?[\/\\]/v;
 const WIN32_NAMESPACE_RE = /^\\\\[?.]\\/v;
 
+/**
+ * Resolve `filepath` against the editor cwd when one is configured, the same
+ * way `path.resolve()` resolves against `process.cwd()` otherwise. Absolute
+ * paths pass through unchanged.
+ */
+export function resolveEditorPath(
+  editor: { cwd: string | undefined },
+  filepath: string,
+): string {
+  return path.resolve(editor.cwd ?? process.cwd(), filepath);
+}
+
 export function normalizePath(filePath: string): string {
   if (filePath === '\\' || filePath === '/') {
     return '/';
