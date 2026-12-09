@@ -1,6 +1,6 @@
 import path from 'node:path';
 
-import { setDeletedFileState } from 'mem-fs/state';
+import { setFileState } from 'mem-fs/state';
 import type { MemFsEditorFile } from './index.ts';
 import type { MemFsEditorBase } from './template.ts';
 import { globify } from './util.ts';
@@ -24,7 +24,7 @@ export function deleteFiles<EditorFile extends MemFsEditorFile>(
     ...(options.globOptions !== undefined && { globOptions: options.globOptions }),
   })) {
     const storeFile = editor.store.get(file);
-    setDeletedFileState(storeFile);
+    setFileState(storeFile, 'deleted');
     storeFile.contents = null;
     editor.store.add(storeFile);
   }

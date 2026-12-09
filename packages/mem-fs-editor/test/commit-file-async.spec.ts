@@ -55,13 +55,14 @@ describe('#commitFileAsync()', () => {
     expect(fs.readFileSync(filename).toString()).toBe('foo');
   });
 
-  it('throws if file contents is null', async () => {
+  it('throws if file contents is null and does not mark file committed', async () => {
     const file = memFs.store.get(filename);
     file.contents = null;
 
-    await expect(commitFileAsync(memFs.store.get(filename))).rejects.toThrow(
-      'cannot write an empty file',
-    );
+    await expect(commitFileAsync(file)).rejects.toThrow('cannot write an empty file');
+
+    expect(file.committed).toBeUndefined();
+    expect(file.state).toBe('modified');
   });
 
   it('writes non existing file to disk', async () => {
@@ -93,12 +94,28 @@ describe('#commitFileAsync()', () => {
   it('deletes a file', async () => {
     fs.mkdirSync(path.dirname(filenameNew), { recursive: true });
     fs.writeFileSync(filenameNew, 'foo');
-    await commitFileAsync({
+    const deletedFile: MemFsEditorFile = {
       ...newFile,
       state: 'deleted',
-    });
+    };
+    await commitFileAsync(deletedFile);
 
     expect(fs.existsSync(filenameNew)).toBe(false);
+    expect(deletedFile.committed).toBe(true);
+    expect(deletedFile.stateCleared).toBe('deleted');
+    expect(deletedFile.state).toBeUndefined();
+  });
+
+  it('clears state without committing when deleting a file that does not exist on disk', async () => {
+    const deletedNewFile: MemFsEditorFile = {
+      ...newFile,
+      state: 'deleted',
+    };
+    await commitFileAsync(deletedNewFile);
+
+    expect(deletedNewFile.committed).toBeUndefined();
+    expect(deletedNewFile.stateCleared).toBe('deleted');
+    expect(deletedNewFile.state).toBeUndefined();
   });
 
   it('sets file permission', async () => {

@@ -1,13 +1,12 @@
 import path from 'node:path';
 import picomatch from 'picomatch';
 
-import { hasClearedState, hasState } from 'mem-fs/state';
 import type { MemFsEditorFile } from './index.ts';
 import type { MemFsEditorBase } from './template.ts';
 import { normalizePath } from './util.ts';
 
 const defaultDumpFilter = (file: MemFsEditorFile): boolean =>
-  hasClearedState(file) || hasState(file);
+  Boolean(file.stateCleared) || Boolean(file.state);
 
 const createPatternDumpFilter = (
   pattern: string,

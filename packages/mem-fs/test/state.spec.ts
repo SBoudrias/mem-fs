@@ -3,20 +3,10 @@ import { describe, beforeEach, it, expect } from 'vitest';
 import { create } from '../src/index.ts';
 import {
   clearFileState,
-  hasClearedState,
-  hasState,
-  isFileCommitted,
-  isFileNew,
   isFilePending,
-  isFileStateDeleted,
-  isFileStateModified,
+  markCommitted,
   resetFile,
-  resetFileCommitStates,
-  resetFileState,
-  setCommittedFile,
-  setDeletedFileState,
   setFileState,
-  setModifiedFileState,
   type StatefulFile,
 } from '../src/state.ts';
 
@@ -34,76 +24,14 @@ describe('state', () => {
 
     expect(file.state).toBe('modified');
 
+    setFileState(file, 'deleted');
+
+    expect(file.state).toBe('deleted');
+
     setFileState(file, undefined);
 
     expect(file.state).toBeUndefined();
     expect('state' in file).toBe(false);
-  });
-
-  it('setModifiedFileState()/isFileStateModified()', () => {
-    expect(file.state).toBeUndefined();
-    expect(isFileStateModified(file)).toBe(false);
-
-    setModifiedFileState(file);
-
-    expect(file.state).toBe('modified');
-    expect(isFileStateModified(file)).toBe(true);
-  });
-
-  it('setDeletedFileState()/isFileStateDeleted()', () => {
-    expect(file.state).toBeUndefined();
-    expect(isFileStateDeleted(file)).toBe(false);
-
-    setDeletedFileState(file);
-
-    expect(file.state).toBe('deleted');
-    expect(isFileStateDeleted(file)).toBe(true);
-  });
-
-  it('setCommittedFile()/isFileCommitted()', () => {
-    expect(file.committed).toBeUndefined();
-    expect(isFileCommitted(file)).toBe(false);
-
-    setCommittedFile(file);
-
-    expect(file.committed).toBe(true);
-    expect(isFileCommitted(file)).toBe(true);
-  });
-
-  it('hasState()', () => {
-    expect(hasState(file)).toBe(false);
-
-    setModifiedFileState(file);
-
-    expect(hasState(file)).toBe(true);
-
-    setDeletedFileState(file);
-
-    expect(hasState(file)).toBe(true);
-  });
-
-  it('resetFileState()', () => {
-    file.state = 'modified';
-    file.isNew = true;
-
-    resetFileState(file);
-
-    expect(file.state).toBeUndefined();
-    expect(file.isNew).toBe(true);
-  });
-
-  it('resetFileCommitStates()', () => {
-    file.state = 'modified';
-    file.isNew = true;
-    file.stateCleared = 'deleted';
-    file.committed = true;
-
-    resetFileCommitStates(file);
-
-    expect(file.state).toBe('modified');
-    expect(file.isNew).toBe(true);
-    expect(file.stateCleared).toBeUndefined();
-    expect(file.committed).toBeUndefined();
   });
 
   it('resetFile()', () => {
@@ -115,6 +43,7 @@ describe('state', () => {
     resetFile(file);
 
     expect(file.state).toBeUndefined();
+    expect('state' in file).toBe(false);
     expect(file.isNew).toBeUndefined();
     expect(file.stateCleared).toBeUndefined();
     expect(file.committed).toBeUndefined();
@@ -128,9 +57,9 @@ describe('state', () => {
       clearFileState(file);
 
       expect(file.state).toBeUndefined();
+      expect('state' in file).toBe(false);
       expect(file.stateCleared).toBe('modified');
       expect(file.isNew).toBeUndefined();
-      expect(hasClearedState(file)).toBe(true);
     });
 
     it('leaves stateCleared unset when state is undefined', () => {
@@ -141,34 +70,44 @@ describe('state', () => {
       expect(file.state).toBeUndefined();
       expect(file.stateCleared).toBeUndefined();
       expect(file.isNew).toBeUndefined();
-      expect(hasClearedState(file)).toBe(false);
     });
   });
 
-  describe('isFileNew()', () => {
-    it('with new file', () => {
-      expect(file.isNew).toBeUndefined();
-
-      file.path = 'foo';
-
-      expect(isFileNew(file)).toBe(true);
-      expect(file.isNew).toBe(true);
-    });
-
-    it('with existing file', () => {
-      expect(file.isNew).toBeUndefined();
-
-      file.path = fixtureFile;
-
-      expect(isFileNew(file)).toBe(false);
-      expect(file.isNew).toBe(false);
-    });
-
-    it('reuses cached isNew value without re-checking disk', () => {
-      file.path = fixtureFile;
+  describe('markCommitted()', () => {
+    it('marks a modified file committed and clears pending state', () => {
+      file.state = 'modified';
       file.isNew = true;
 
-      expect(isFileNew(file)).toBe(true);
+      markCommitted(file);
+
+      expect(file.committed).toBe(true);
+      expect(file.state).toBeUndefined();
+      expect('state' in file).toBe(false);
+      expect(file.stateCleared).toBe('modified');
+      expect(file.isNew).toBeUndefined();
+    });
+
+    it('preserves deleted state in stateCleared', () => {
+      file.state = 'deleted';
+      file.isNew = false;
+
+      markCommitted(file);
+
+      expect(file.committed).toBe(true);
+      expect(file.state).toBeUndefined();
+      expect(file.stateCleared).toBe('deleted');
+      expect(file.isNew).toBeUndefined();
+    });
+
+    it('defaults stateCleared to modified when no pending state exists', () => {
+      file.isNew = true;
+
+      markCommitted(file);
+
+      expect(file.committed).toBe(true);
+      expect(file.state).toBeUndefined();
+      expect(file.stateCleared).toBe('modified');
+      expect(file.isNew).toBeUndefined();
     });
   });
 
@@ -178,23 +117,33 @@ describe('state', () => {
     });
 
     it('modified state', () => {
-      setModifiedFileState(file);
+      setFileState(file, 'modified');
 
       expect(isFilePending(file)).toBe(true);
     });
 
     it('delete state and new file', () => {
       file.path = 'foo';
-      setDeletedFileState(file);
+      setFileState(file, 'deleted');
 
       expect(isFilePending(file)).toBe(false);
+      expect(file.isNew).toBe(true);
     });
 
     it('delete state and existing file', () => {
       file.path = fixtureFile;
-      setDeletedFileState(file);
+      setFileState(file, 'deleted');
 
       expect(isFilePending(file)).toBe(true);
+      expect(file.isNew).toBe(false);
+    });
+
+    it('reuses cached isNew value without re-checking disk', () => {
+      file.path = fixtureFile;
+      file.isNew = true;
+      setFileState(file, 'deleted');
+
+      expect(isFilePending(file)).toBe(false);
     });
   });
 
@@ -204,14 +153,14 @@ describe('state', () => {
 
     expect(isFilePending(storeFile)).toBe(false);
 
-    setModifiedFileState(storeFile);
+    setFileState(storeFile, 'modified');
 
     expect(isFilePending(storeFile)).toBe(true);
-    expect(isFileNew(storeFile)).toBe(false);
 
-    clearFileState(storeFile);
+    markCommitted(storeFile);
 
-    expect(hasClearedState(storeFile)).toBe(true);
+    expect(storeFile['committed']).toBe(true);
+    expect(storeFile['stateCleared']).toBe('modified');
     expect(isFilePending(storeFile)).toBe(false);
   });
 });
