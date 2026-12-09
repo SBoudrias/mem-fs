@@ -1,12 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import {
-  clearFileState,
-  isFileStateModified,
-  isFileStateDeleted,
-  setCommittedFile,
-  isFileNew,
-} from 'mem-fs/state';
+import { clearFileState, isFilePending, markCommitted } from 'mem-fs/state';
 import type { MemFsEditorFile } from '../index.ts';
 
 function hasErrorCode(error: unknown): error is { code: string } {
@@ -44,13 +38,13 @@ async function write(file: MemFsEditorFile): Promise<void> {
 }
 
 export default async function commitFileAsync(file: MemFsEditorFile): Promise<void> {
-  if (isFileStateModified(file)) {
-    setCommittedFile(file);
+  if (file.state === 'modified') {
     await write(file);
-  } else if (isFileStateDeleted(file) && !isFileNew(file)) {
-    setCommittedFile(file);
+    markCommitted(file);
+  } else if (file.state === 'deleted' && isFilePending(file)) {
     await fs.rm(file.path, { recursive: true });
+    markCommitted(file);
+  } else {
+    clearFileState(file);
   }
-
-  clearFileState(file);
 }
