@@ -29,6 +29,22 @@ type AppendOptions = {
   metadata?: Record<string, unknown>;
 };
 
+/** Options accepted by `create(store, options)`. */
+type EditorOptions<TemplateTransformOptions = DefaultTemplateOptions> = {
+  /**
+   * Base path every path-taking method resolves relative paths against,
+   * replacing the per-method default of `process.cwd()`. Per-method options
+   * (`glob`/`delete`'s `fromBasePath`, `dump`'s `cwd`) still win where
+   * provided.
+   */
+  cwd?: string;
+  json?: JSONOptions;
+  template?:
+    | Template<TemplateTransformOptions>
+    | TemplateOptions<TemplateTransformOptions>
+    | undefined;
+};
+
 type CopyTplCompatOptions = Omit<
   CopyOptions,
   'fileTransform' | 'transformData' | 'transformOptions'
@@ -85,6 +101,17 @@ export class MemFsEditor<
   store: Store<EditorFile>;
   readonly json: JSONOptions;
   /**
+   * Base path every path-taking method resolves relative paths against, set
+   * through `create(store, { cwd })`. `undefined` when not configured.
+   */
+  readonly cwd: string | undefined;
+  /**
+   * Base `#path()` resolves against: the `cwd` option when given,
+   * `process.cwd()` at construction otherwise. Captured once so a later
+   * `process.chdir()` does not move the editor.
+   */
+  readonly #basePath: string;
+  /**
    * Template renderer(s) used by `copyTpl()`, `copyTplAsync()` and
    * `appendTpl()`, set at construction time via `create(store, { template })`.
    */
@@ -92,15 +119,11 @@ export class MemFsEditor<
 
   constructor(
     store: Store<EditorFile>,
-    options: {
-      json?: JSONOptions;
-      template?:
-        | Template<TemplateTransformOptions>
-        | TemplateOptions<TemplateTransformOptions>
-        | undefined;
-    } = {},
+    options: EditorOptions<TemplateTransformOptions> = {},
   ) {
     this.store = store;
+    this.#basePath = path.resolve(options.cwd ?? process.cwd());
+    this.cwd = options.cwd === undefined ? undefined : this.#basePath;
     if (options.template === undefined) {
       // Only reachable when `template` is omitted, where
       // `TemplateTransformOptions` defaults to `DefaultTemplateOptions`.
@@ -128,9 +151,21 @@ export class MemFsEditor<
     }
   }
 
+  /**
+   * Resolve the segments into an absolute path, against the editor base
+   * captured at construction. Absolute segments reset the resolution, like
+   * `path.resolve()`; `undefined` segments are skipped.
+   */
+  path(...segments: (string | undefined)[]): string {
+    return path.resolve(
+      this.#basePath,
+      ...segments.filter((segment) => segment !== undefined),
+    );
+  }
+
   /** Check if a file exists in the store or on disk. */
   exists(filepath: string): boolean {
-    const file = this.store.get(filepath);
+    const file = this.store.get(this.path(filepath));
 
     return file.contents !== null;
   }
@@ -166,7 +201,7 @@ export class MemFsEditor<
     options?: { raw?: boolean; defaults?: string | Buffer | null | undefined },
   ): Buffer | string | null | undefined {
     const resolvedOptions = options ?? { raw: false };
-    const file = this.store.get(filepath);
+    const file = this.store.get(this.path(filepath));
 
     if (file.contents === null) {
       if ('defaults' in resolvedOptions) {
@@ -220,7 +255,7 @@ export class MemFsEditor<
     // Inline template: no source file, and the file appended to is `to`.
     const { contents: rendered } = render(
       {
-        destinationPath: path.resolve(to),
+        destinationPath: this.path(to),
         to,
         contents: Buffer.from(contents),
       },
@@ -254,7 +289,7 @@ export class MemFsEditor<
     // assertion through `unknown`.
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion
     const file = new File({
-      path: path.resolve(filepath),
+      path: this.path(filepath),
       contents: newContents,
       stat: resolved.stat,
       editorMetadata: resolved.metadata,
@@ -268,7 +303,7 @@ export class MemFsEditor<
    * Dump the store files, modified or cleared, as relative paths to their contents and state.
    */
   dump(
-    cwd = process.cwd(),
+    cwd?: string,
     filter?: string | ((file: EditorFile, cwd: string) => boolean),
   ): Record<string, MemFsEditorFileDump> {
     return dumpFiles(this, cwd, filter);
@@ -447,11 +482,12 @@ MemFsEditor.prototype.commit = commit;
 
 export function create<T extends MemFsEditorFile>(
   store: Store<T>,
-  options?: { json?: JSONOptions; template?: undefined },
+  options?: { cwd?: string; json?: JSONOptions; template?: undefined },
 ): MemFsEditor<T>;
 export function create<T extends MemFsEditorFile, TemplateTransformOptions = unknown>(
   store: Store<T>,
   options: {
+    cwd?: string;
     json?: JSONOptions;
     template:
       | Template<TemplateTransformOptions>
@@ -464,6 +500,7 @@ export function create<
 >(
   store: Store<T>,
   options?: {
+    cwd?: string;
     json?: JSONOptions;
     template?:
       | Template<TemplateTransformOptions>

@@ -11,7 +11,8 @@ export function deleteFiles<EditorFile extends MemFsEditorFile>(
   paths: string | string[],
   options: GlobOptions = {},
 ): void {
-  const fromBasePath = path.resolve(options.fromBasePath ?? process.cwd());
+  // oxlint-disable-next-line typescript/no-deprecated -- honoring the option until its removal
+  const fromBasePath = editor.path(options.fromBasePath);
   const resolvedPaths = [paths].flat().flatMap((filePath) => {
     const negated = filePath.startsWith('!');
     const positive = negated ? filePath.slice(1) : filePath;
@@ -20,6 +21,7 @@ export function deleteFiles<EditorFile extends MemFsEditorFile>(
   });
 
   for (const file of editor.glob(resolvedPaths, {
+    // oxlint-disable-next-line typescript/no-deprecated -- honoring the option until its removal
     fromBasePath,
     ...(options.globOptions !== undefined && { globOptions: options.globOptions }),
   })) {
