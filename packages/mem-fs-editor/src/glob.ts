@@ -15,6 +15,11 @@ export type GlobOptions = {
   /** Folder the relative patterns are resolved from, like in `copy`, defaults to `process.cwd()`. */
   fromBasePath?: string;
   /**
+   * Return the matched paths relative to `fromBasePath`, with `/` separators, instead of absolute
+   * platform-separator paths. Defaults to `false`.
+   */
+  relativePaths?: boolean;
+  /**
    * Glob options. `braceExpansion`, `caseSensitiveMatch`, `dot`, `extglob` and `globstar` apply to the disk and the
    * store files, the others to the disk only.
    */
@@ -134,15 +139,32 @@ function matchFiles<EditorFile extends MemFsEditorFile>(
   ].toSorted();
 }
 
+/** Map the matched absolute paths to `fromBasePath`-relative POSIX paths when asked to. */
+function toResultPaths(
+  files: string[],
+  { fromBasePath }: { fromBasePath: string },
+  options: GlobOptions,
+): string[] {
+  if (options.relativePaths !== true) {
+    return files;
+  }
+
+  return files.map((filePath) => normalizePath(path.relative(fromBasePath, filePath)));
+}
+
 export function globFiles<EditorFile extends MemFsEditorFile>(
   editor: MemFsEditorBase<EditorFile>,
   patterns: string | string[],
   options: GlobOptions,
 ): string[] {
   const resolved = resolveGlob(patterns, options);
-  return matchFiles(
-    editor,
-    globDiskSync(resolved.patternList, resolved.diskGlobOptions),
+  return toResultPaths(
+    matchFiles(
+      editor,
+      globDiskSync(resolved.patternList, resolved.diskGlobOptions),
+      resolved,
+      options,
+    ),
     resolved,
     options,
   );
@@ -154,9 +176,13 @@ export async function globFilesAsync<EditorFile extends MemFsEditorFile>(
   options: GlobOptions,
 ): Promise<string[]> {
   const resolved = resolveGlob(patterns, options);
-  return matchFiles(
-    editor,
-    await globDisk(resolved.patternList, resolved.diskGlobOptions),
+  return toResultPaths(
+    matchFiles(
+      editor,
+      await globDisk(resolved.patternList, resolved.diskGlobOptions),
+      resolved,
+      options,
+    ),
     resolved,
     options,
   );

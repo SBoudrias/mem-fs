@@ -117,4 +117,29 @@ describe.each(['glob', 'globAsync'] as const)('#%s()', (method) => {
       getFixture('file-a.txt'),
     ]);
   });
+
+  it('returns paths relative to fromBasePath with forward slashes', async () => {
+    await expect(
+      run('file-tpl*.txt', { fromBasePath, relativePaths: true }),
+    ).resolves.toEqual([
+      'file-tpl-custom-delimiter.txt',
+      'file-tpl-include.txt',
+      'file-tpl-partial.txt',
+      'file-tpl.txt',
+    ]);
+  });
+
+  it('returns nested relative paths with forward slashes, from disk and store alike', async () => {
+    memFs.write(getFixture('nested', 'file-new.txt'), 'new');
+
+    await expect(
+      run('nested/*.txt', { fromBasePath, relativePaths: true }),
+    ).resolves.toEqual(['nested/file-new.txt', 'nested/file.txt']);
+  });
+
+  it('keeps absolute results by default', async () => {
+    await expect(run('file-tpl.txt', { fromBasePath })).resolves.toEqual([
+      getFixture('file-tpl.txt'),
+    ]);
+  });
 });
