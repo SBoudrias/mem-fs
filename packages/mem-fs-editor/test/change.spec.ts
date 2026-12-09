@@ -14,6 +14,15 @@ import {
 } from 'mem-fs/state';
 import { getFixture } from './fixtures.ts';
 
+/**
+ * Whether a resolved baseline is the vinyl of a directory. `File.isVinyl`
+ * narrows the value to a `File`, whose `isDirectory()` is otherwise reachable
+ * only through vinyl's index signature.
+ */
+function isDirectoryOriginal(file: unknown): boolean {
+  return File.isVinyl(file) && file.isDirectory();
+}
+
 describe('getChange()', () => {
   let output: string;
 
@@ -215,7 +224,7 @@ describe('getChange()', () => {
     expect(change?.original?.stat?.mode).toBeTypeOf('number');
     // The original is a vinyl File that knows it is a directory.
     expect(File.isVinyl(change?.original)).toBe(true);
-    expect(change?.original?.isDirectory()).toBe(true);
+    expect(isDirectoryOriginal(change?.original)).toBe(true);
   });
 
   it('throws for a modified file holding no contents', async () => {
@@ -237,14 +246,14 @@ describe('getChange()', () => {
     const error: unknown = await getChange(storeFile).catch((error_: unknown) => error_);
 
     expect(error).toMatchObject({
-      message: `${output} is not a file`,
+      message: `${output} is a directory`,
       code: 'EISDIR',
       path: output,
     });
     // The resolved original is kept on the file, so callers can inspect what
     // was on the disk: here the directory vinyl, contents-less.
     expect(File.isVinyl(storeFile.original)).toBe(true);
-    expect(storeFile.original?.isDirectory()).toBe(true);
+    expect(isDirectoryOriginal(storeFile.original)).toBe(true);
     expect(storeFile.original?.contents).toBeNull();
   });
 
@@ -356,10 +365,11 @@ describe('getChange()', () => {
     change?.discard();
 
     // Nothing is pending anymore, and commit() leaves the disk untouched.
-    const pending = [];
-    for await (const streamed of memFs.stream()) {
-      pending.push(streamed);
-    }
+    const pending: string[] = [];
+    await memFs.stream((streamed) => {
+      pending.push(streamed.path);
+      return 'pending';
+    });
 
     expect(pending).toEqual([]);
 
@@ -838,7 +848,12 @@ describe('getChange()', () => {
       const first = await getChange(storeFile);
 
       expect(first).toMatchObject({ state: 'added', original: undefined });
-      expect(storeFile.original).toBeUndefined();
+      // The absent baseline is memoized on the file as a contents-less vinyl.
+      expect(storeFile.original).toMatchObject({
+        path: fragment,
+        contents: null,
+        stat: null,
+      });
 
       // A transform renames the file onto an existing path: the original
       // recorded for the fragment is stale.
@@ -882,7 +897,12 @@ describe('getChange()', () => {
         original: undefined,
         changed: true,
       });
-      expect(storeFile.original).toBeUndefined();
+      // The stale original is replaced by the absent baseline of the new path.
+      expect(storeFile.original).toMatchObject({
+        path: missing,
+        contents: null,
+        stat: null,
+      });
     });
 
     it('re-resolves when the file is renamed while the disk read is in flight', async () => {
@@ -1059,7 +1079,12 @@ describe('getChange()', () => {
         original: undefined,
       });
       expect(destinationChange?.path).toBe(destination);
-      expect(destinationFile.original).toBeUndefined();
+      // The destination resolves its own absent baseline for its own path.
+      expect(destinationFile.original).toMatchObject({
+        path: destination,
+        contents: null,
+        stat: null,
+      });
     });
   });
 
@@ -1125,6 +1150,241 @@ describe('getChange()', () => {
         memFs.store.get(second).state,
         memFs.store.get(first).contents,
       ]).toEqual(['deleted', 'deleted', null]);
+    });
+  });
+
+  describe('baseline resolution', () => {
+    it('accepts a hand-set plain-object baseline without reading the disk', async () => {
+      const memFs = create(createMemFs<MemFsEditorFile>());
+
+      const file = path.join(output, 'custom-baseline.txt');
+      memFs.write(file, 'pending');
+      const storeFile = memFs.store.get(file);
+
+      let asyncStats = 0;
+      let asyncReads = 0;
+      const { readFile, stat } = fs.promises;
+      vi.spyOn(fs.promises, 'stat').mockImplementation((...args) => {
+        asyncStats += 1;
+        return stat(...args);
+      });
+      vi.spyOn(fs.promises, 'readFile').mockImplementation((...args) => {
+        asyncReads += 1;
+        return readFile(...args);
+      });
+
+      // A custom existing baseline: a plain object, not a vinyl File. It is
+      // tested with `Buffer.isBuffer`, so no `isBuffer()` call is required.
+      storeFile.original = { path: file, contents: Buffer.from('custom baseline') };
+
+      const change = await getChange(storeFile);
+
+      expect(change).toMatchObject({ state: 'modified', changed: true });
+      expect(change?.original?.contents?.toString()).toBe('custom baseline');
+      // The hand-set baseline skips disk reads entirely.
+      expect([asyncStats, asyncReads]).toEqual([0, 0]);
+    });
+
+    it('treats a hand-set empty baseline as a new file without reading the disk', async () => {
+      const memFs = create(createMemFs<MemFsEditorFile>());
+
+      const file = path.join(output, 'custom-absent.txt');
+      // The path exists on disk, but the hand-set baseline says otherwise.
+      fs.writeFileSync(file, 'on disk');
+      memFs.write(file, 'pending');
+      const storeFile = memFs.store.get(file);
+
+      let asyncStats = 0;
+      const { stat } = fs.promises;
+      vi.spyOn(fs.promises, 'stat').mockImplementation((...args) => {
+        asyncStats += 1;
+        return stat(...args);
+      });
+
+      storeFile.original = { path: file, contents: null, stat: null };
+
+      const change = await getChange(storeFile);
+
+      // The change reports no baseline, the file keeps the hand-set one, and
+      // the disk was never touched.
+      expect(change).toMatchObject({ state: 'added', original: undefined });
+      expect([storeFile.original.contents, asyncStats]).toEqual([null, 0]);
+    });
+
+    it('memoizes an absent baseline and stats the disk once across calls', async () => {
+      const memFs = create(createMemFs<MemFsEditorFile>());
+
+      const file = path.join(output, 'added-once.txt');
+      memFs.write(file, 'new');
+      const storeFile = memFs.store.get(file);
+
+      let asyncStats = 0;
+      let asyncReads = 0;
+      const { readFile, stat } = fs.promises;
+      vi.spyOn(fs.promises, 'stat').mockImplementation((...args) => {
+        asyncStats += 1;
+        return stat(...args);
+      });
+      vi.spyOn(fs.promises, 'readFile').mockImplementation((...args) => {
+        asyncReads += 1;
+        return readFile(...args);
+      });
+
+      const first = await getChange(storeFile);
+      const second = await getChange(storeFile);
+
+      // Both report a new file, but the absent baseline is memoized on the
+      // store file as a contents-less vinyl, so the disk is stat'ed once.
+      expect([first?.state, second?.state]).toEqual(['added', 'added']);
+      expect([first?.original, second?.original]).toEqual([undefined, undefined]);
+      expect(File.isVinyl(storeFile.original)).toBe(true);
+      expect([storeFile.original?.contents, asyncStats, asyncReads]).toEqual([
+        null,
+        1,
+        0,
+      ]);
+    });
+
+    it('copies the file cwd and base onto the resolved baseline', async () => {
+      const memFs = create(createMemFs<MemFsEditorFile>());
+
+      const file = path.join(output, 'relative.txt');
+      fs.writeFileSync(file, 'disk');
+      memFs.write(file, 'pending');
+      const storeFile = memFs.store.get(file);
+      storeFile.cwd = output;
+      storeFile.base = output;
+
+      const change = await getChange(storeFile);
+
+      expect([change?.original?.cwd, change?.original?.base]).toEqual([output, output]);
+      // The baseline measures its relative path against the same base.
+      expect(change?.original?.relative).toBe(path.relative(output, file));
+    });
+
+    it('falls back to process.cwd() for a file carrying no cwd or base', async () => {
+      const file: MemFsEditorFile = {
+        path: path.join(output, 'no-cwd.txt'),
+        contents: Buffer.from('pending'),
+        stat: null,
+        state: 'modified',
+      };
+      fs.writeFileSync(file.path, 'disk');
+
+      const change = await getChange(file);
+
+      expect([change?.original?.cwd, change?.original?.base]).toEqual([
+        process.cwd(),
+        process.cwd(),
+      ]);
+    });
+
+    it('throws an EINVAL error when writing over another non-regular file', async () => {
+      const memFs = create(createMemFs<MemFsEditorFile>());
+
+      const file = path.join(output, 'fifo');
+      memFs.write(file, 'contents');
+      const storeFile = memFs.store.get(file);
+
+      // A baseline whose stat never reports a directory stands for a
+      // non-regular file (a FIFO, a socket, ...): writing over it fails with
+      // EINVAL rather than EISDIR. Hand-setting it also skips the disk.
+      storeFile.original = { path: file, contents: null, stat: { mode: 0o644 } };
+
+      const error: unknown = await getChange(storeFile).catch(
+        (error_: unknown) => error_,
+      );
+
+      expect(error).toMatchObject({
+        message: `${file} is not a regular file`,
+        code: 'EINVAL',
+        path: file,
+      });
+      // The non-regular baseline stays inspectable on the store file.
+      expect(storeFile.original.contents).toBeNull();
+    });
+
+    it('throws EINVAL (not EISDIR) when a non-directory non-file (e.g. FIFO) exists on disk', async () => {
+      const memFs = create(createMemFs<MemFsEditorFile>());
+
+      const file = path.join(output, 'named-pipe');
+      memFs.write(file, 'contents');
+      const storeFile = memFs.store.get(file);
+
+      const fifoStat = Object.assign(fs.statSync(output), {
+        isFile: () => false,
+        isDirectory: () => false,
+      });
+      vi.spyOn(fs.promises, 'stat').mockResolvedValue(fifoStat);
+
+      const error: unknown = await getChange(storeFile).catch(
+        (error_: unknown) => error_,
+      );
+
+      expect(error).toMatchObject({
+        message: `${file} is not a regular file`,
+        code: 'EINVAL',
+        path: file,
+      });
+      expect(storeFile.original?.contents).toBeNull();
+      expect(storeFile.original?.stat).toBe(fifoStat);
+    });
+  });
+
+  describe('state cycle guard', () => {
+    it('does not attach a load started before a new modification cycle', async () => {
+      const memFs = create(createMemFs<MemFsEditorFile>());
+
+      const file = path.join(output, 'cycle-guard.txt');
+      fs.writeFileSync(file, 'disk v0');
+      memFs.write(file, 'pending v0');
+      const storeFile = memFs.store.get(file);
+
+      // Snapshot the old contents and hold the first load open, so it is
+      // still in flight when the cycle changes.
+      let releaseStale!: () => void;
+      const staleGate = new Promise<void>((resolve) => {
+        releaseStale = resolve;
+      });
+      let staleStarted!: () => void;
+      const staleStartedPromise = new Promise<void>((resolve) => {
+        staleStarted = resolve;
+      });
+      let reads = 0;
+      vi.spyOn(fs.promises, 'readFile').mockImplementation(async () => {
+        reads += 1;
+        // The stale load resolves the disk contents as they are right now;
+        // the file is rewritten and the disk changed while it is held open.
+        const snapshot = fs.readFileSync(file);
+
+        if (reads === 1) {
+          staleStarted();
+          await staleGate;
+        }
+
+        return snapshot;
+      });
+
+      const stale = getChange(storeFile);
+      await staleStartedPromise;
+
+      // A new cycle starts: the pending state is cleared (bumping the cycle),
+      // the file is rewritten, and the disk changed meanwhile.
+      clearFileState(storeFile);
+      memFs.write(file, 'pending v1');
+      fs.writeFileSync(file, 'disk v1');
+
+      const fresh = getChange(storeFile);
+      releaseStale();
+
+      const [staleChange, freshChange] = await Promise.all([stale, fresh]);
+
+      // The stale load is not joined by the new cycle: it re-resolves, so
+      // neither the fresh change nor the store file ever sees 'disk v0'.
+      expect(freshChange?.original?.contents?.toString()).toBe('disk v1');
+      expect(storeFile.original?.contents?.toString()).toBe('disk v1');
+      expect(staleChange?.original?.contents?.toString()).toBe('disk v1');
+      expect(reads).toBeGreaterThanOrEqual(2);
     });
   });
 });

@@ -11,8 +11,7 @@ import { copyFilesAsync, type CopyAsyncOptions } from './copy-async.ts';
 import commit from './actions/commit.ts';
 import { globFiles, globFilesAsync, type GlobOptions } from './glob.ts';
 import { dumpFiles, type MemFsEditorFileDump } from './dump.ts';
-import { streamFiles, type StreamOptions } from './stream.ts';
-import { type FileChange } from './change.ts';
+import { streamFiles, type StreamHandler, type StreamOptions } from './stream.ts';
 import { deleteFiles } from './delete.ts';
 import { writeInternal, resolveWriteOptions, type WriteOptions } from './write.ts';
 import { ejs } from '@mem-fs/ejs';
@@ -65,15 +64,16 @@ function resolveCopyTplOptions<
 }
 
 export type { PipelineOptions, FileTransform } from 'mem-fs';
-export { markCommitted } from 'mem-fs/state';
+export { markCommitted, type FileOriginal } from 'mem-fs/state';
 export { getChange, type FileChange } from './change.ts';
-export type { StreamOptions } from './stream.ts';
+export type { StreamHandler, StreamOptions, StreamStatus } from './stream.ts';
 export type { GlobOptions } from './glob.ts';
 
 export interface MemFsEditorFile extends StatefulFile {
+  cwd?: string;
+  base?: string;
   stat?: { mode?: number } | null;
   contents: Buffer | null;
-  original?: File.BufferFile | File.NullFile;
 
   editorMetadata?: Record<string, unknown>;
 }
@@ -281,16 +281,14 @@ export class MemFsEditor<
   }
 
   /**
-   * Stream each pending change staged in the editor as a sequential async
-   * generator over `getChange()`.
-   *
-   * @experimental This API is experimental and may change without a major
-   * version bump, like `copy()`'s `fileTransform`.
+   * Process each pending change sequentially through `handler`, settling each
+   * file from the returned status (`'committed'`, `'discarded'`, or `'pending'`).
    */
   stream(
+    handler: StreamHandler<EditorFile>,
     options: StreamOptions<EditorFile> = {},
-  ): AsyncGenerator<FileChange<EditorFile>, void, undefined> {
-    return streamFiles(this, options);
+  ): Promise<void> {
+    return streamFiles(this, handler, options);
   }
 
   /**

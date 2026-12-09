@@ -35,6 +35,8 @@ export {
   /** @deprecated Import from `mem-fs/state` instead. */
   setModifiedFileState,
   /** @deprecated Import from `mem-fs/state` instead. */
+  type FileOriginal,
+  /** @deprecated Import from `mem-fs/state` instead. */
   type FileState,
   /** @deprecated Import from `mem-fs/state` instead. */
   type StatefulFile,

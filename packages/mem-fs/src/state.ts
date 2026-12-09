@@ -2,6 +2,15 @@ import fs from 'node:fs';
 
 export type FileState = 'modified' | 'deleted';
 
+export interface FileOriginal {
+  path: string;
+  contents: Buffer | null;
+  stat?: fs.Stats | { mode?: number } | null;
+  cwd?: string;
+  base?: string;
+  readonly relative?: string;
+}
+
 export interface StatefulFile {
   path: string;
   committed?: boolean;
@@ -10,26 +19,40 @@ export interface StatefulFile {
   stateCleared?: FileState;
 
   /**
-   * On-disk baseline snapshot for the current modification cycle (a vinyl
-   * `File` built lazily via `fs/promises`). Absent (`undefined`) when not yet
-   * resolved, when the path does not exist on disk, or after state is reset
-   * (`clearFileState()`, `resetFile()`, `markCommitted()`).
+   * Baseline snapshot for the current modification cycle (built lazily from
+   * disk as a vinyl `File`, or set manually for a custom baseline). Absent
+   * (`undefined`) before resolution or after state is reset
+   * (`clearFileState()`, `resetFile()`, `markCommitted()`). An absent baseline
+   * on disk is represented by `contents: null` with `stat: null`.
    */
-  original?: {
-    path: string;
-    contents: Buffer | null;
-    stat?: { mode?: number } | null;
-  };
+  original?: FileOriginal;
 }
+
+const STATE_CYCLE = Symbol.for('mem-fs.state.cycle');
+
+const bumpStateCycle = (file: StatefulFile): void => {
+  const current: unknown = Object.getOwnPropertyDescriptor(file, STATE_CYCLE)?.value;
+  const next = typeof current === 'number' ? current + 1 : 1;
+  Object.defineProperty(file, STATE_CYCLE, {
+    value: next,
+    writable: true,
+    configurable: true,
+  });
+};
 
 const states: Record<'MODIFIED' | 'DELETED', FileState> = {
   MODIFIED: 'modified',
   DELETED: 'deleted',
 };
 
+export const resetFileState = (file: StatefulFile): void => {
+  delete file.state;
+  bumpStateCycle(file);
+};
+
 export const setFileState = (file: StatefulFile, state: StatefulFile['state']): void => {
   if (state === undefined) {
-    delete file.state;
+    resetFileState(file);
   } else {
     file.state = state;
   }
@@ -62,10 +85,6 @@ export const setCommittedFile = (file: StatefulFile): void => {
 };
 
 export const isFileCommitted = (file: StatefulFile): boolean => Boolean(file.committed);
-
-export const resetFileState = (file: StatefulFile): void => {
-  delete file.state;
-};
 
 /**
  * Delete commit related states.

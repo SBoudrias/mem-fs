@@ -23,6 +23,12 @@ import {
 
 const fixtureFile = path.join(import.meta.dirname, 'fixtures', 'file-a.txt');
 
+/** Mirror of the private cycle marker in `mem-fs/state`. */
+const STATE_CYCLE = Symbol.for('mem-fs.state.cycle');
+
+const getStateCycle = (file: StatefulFile): unknown =>
+  Object.getOwnPropertyDescriptor(file, STATE_CYCLE)?.value;
+
 describe('state', () => {
   let file: StatefulFile;
 
@@ -91,6 +97,35 @@ describe('state', () => {
 
     expect(file.state).toBeUndefined();
     expect(file.isNew).toBe(true);
+  });
+
+  it('resetFileState() bumps the state cycle each time', () => {
+    expect(getStateCycle(file)).toBeUndefined();
+
+    resetFileState(file);
+    const first = getStateCycle(file);
+
+    resetFileState(file);
+    const second = getStateCycle(file);
+
+    // Each reset starts a new cycle, so a load in flight from the previous
+    // one is never reused by the next.
+    expect([first, second]).toEqual([1, 2]);
+  });
+
+  it('setFileState(file, undefined) resets the state and bumps the cycle', () => {
+    setFileState(file, 'modified');
+
+    // Staging a state does not start a new cycle.
+    expect(getStateCycle(file)).toBeUndefined();
+
+    setFileState(file, undefined);
+
+    expect([file.state, 'state' in file, getStateCycle(file)]).toEqual([
+      undefined,
+      false,
+      1,
+    ]);
   });
 
   it('resetFileCommitStates()', () => {

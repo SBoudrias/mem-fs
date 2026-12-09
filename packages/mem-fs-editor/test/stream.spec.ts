@@ -3,7 +3,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { create as createMemFs } from 'mem-fs';
-import { create, type MemFsEditorFile } from '../src/index.ts';
+import {
+  create,
+  type FileChange,
+  type MemFsEditor,
+  type MemFsEditorFile,
+  type StreamOptions,
+} from '../src/index.ts';
 import { getFixture } from './fixtures.ts';
 
 function diffLines(a: string, b: string): string[] {
@@ -25,6 +31,22 @@ function diffLines(a: string, b: string): string[] {
   return result;
 }
 
+/**
+ * Run `stream()` in inspection mode: collect every change and leave all files
+ * pending (`'pending'`), so a test can assert on what the handler received.
+ */
+async function collectChanges(
+  memFs: MemFsEditor<MemFsEditorFile>,
+  options?: StreamOptions<MemFsEditorFile>,
+): Promise<FileChange[]> {
+  const changes: FileChange[] = [];
+  await memFs.stream((change) => {
+    changes.push(change);
+    return 'pending';
+  }, options);
+  return changes;
+}
+
 describe('#stream()', () => {
   let output: string;
 
@@ -34,27 +56,25 @@ describe('#stream()', () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     fs.rmSync(output, { recursive: true, force: true });
   });
 
-  it('yields pending writes with state added/modified and pending contents', async () => {
+  it('passes pending writes with state added/modified and pending contents', async () => {
     const memFs = create(createMemFs<MemFsEditorFile>());
 
     fs.writeFileSync(path.join(output, 'existing.txt'), 'original on disk');
     memFs.write(path.join(output, 'existing.txt'), 'updated');
     memFs.write(path.join(output, 'new-file.txt'), 'brand new');
 
-    const streamed = [];
-    for await (const file of memFs.stream()) {
-      streamed.push(file);
-    }
+    const changes = await collectChanges(memFs);
 
-    expect(streamed.map((file) => [path.basename(file.path), file.state])).toEqual([
+    expect(changes.map((change) => [path.basename(change.path), change.state])).toEqual([
       ['existing.txt', 'modified'],
       ['new-file.txt', 'added'],
     ]);
-    expect(streamed[0]?.contents?.toString()).toBe('updated');
-    expect(streamed[1]?.contents?.toString()).toBe('brand new');
+    expect(changes[0]?.contents?.toString()).toBe('updated');
+    expect(changes[1]?.contents?.toString()).toBe('brand new');
   });
 
   it('resolves the original contents of a loaded file lazily and memoizes them', async () => {
@@ -70,11 +90,10 @@ describe('#stream()', () => {
 
     expect(storeFile.original).toBeUndefined();
 
-    for await (const streamed of memFs.stream()) {
-      expect(streamed.original?.contents?.toString()).toBe('original contents');
-      expect(streamed.contents?.toString()).toBe('modified contents');
-    }
+    const changes = await collectChanges(memFs);
 
+    expect(changes[0]?.original?.contents?.toString()).toBe('original contents');
+    expect(changes[0]?.contents?.toString()).toBe('modified contents');
     // ... and it is memoized on the file afterwards.
     expect(storeFile.original?.contents?.toString()).toBe('original contents');
     expect(storeFile.original?.path).toBe(file);
@@ -89,14 +108,14 @@ describe('#stream()', () => {
     memFs.write(file, 'modified once');
     memFs.write(file, 'modified twice');
 
-    for await (const streamed of memFs.stream()) {
-      expect(streamed.original?.contents?.toString()).toBe('original contents');
-      expect(streamed.contents?.toString()).toBe('modified twice');
-      expect(streamed.changed).toBe(true);
-    }
+    const changes = await collectChanges(memFs);
+
+    expect(changes[0]?.original?.contents?.toString()).toBe('original contents');
+    expect(changes[0]?.contents?.toString()).toBe('modified twice');
+    expect(changes[0]?.changed).toBe(true);
   });
 
-  it('captures a fresh original on a new modification cycle after commit()', async () => {
+  it('resolves a fresh original on a new modification cycle after commit()', async () => {
     const memFs = create(createMemFs<MemFsEditorFile>());
 
     const file = path.join(output, 'cycle.txt');
@@ -108,10 +127,10 @@ describe('#stream()', () => {
 
     memFs.write(file, 'second update');
 
-    for await (const streamed of memFs.stream()) {
-      expect(streamed.original?.contents?.toString()).toBe('first update');
-      expect(streamed.contents?.toString()).toBe('second update');
-    }
+    const changes = await collectChanges(memFs);
+
+    expect(changes[0]?.original?.contents?.toString()).toBe('first update');
+    expect(changes[0]?.contents?.toString()).toBe('second update');
   });
 
   it('resolves the original contents of a write-first file once', async () => {
@@ -141,23 +160,17 @@ describe('#stream()', () => {
 
     fs.writeFileSync(file, 'changed behind our back');
 
-    for await (const streamed of memFs.stream()) {
-      expect(streamed.original?.contents?.toString()).toBe('changed behind our back');
-    }
+    const first = await collectChanges(memFs);
 
-    // The original is resolved from the disk once, asynchronously, when
-    // streamed.
+    expect(first[0]?.original?.contents?.toString()).toBe('changed behind our back');
+    // The original is resolved from the disk once, asynchronously.
     expect([asyncReads, syncReads]).toEqual([1, 0]);
 
-    for await (const streamed of memFs.stream()) {
-      expect(streamed.original?.contents?.toString()).toBe('changed behind our back');
-    }
+    const second = await collectChanges(memFs);
 
     // ... and never re-read afterwards.
+    expect(second[0]?.original?.contents?.toString()).toBe('changed behind our back');
     expect([asyncReads, syncReads]).toEqual([1, 0]);
-
-    vi.mocked(fs.promises.readFile).mockRestore();
-    vi.mocked(fs.readFileSync).mockRestore();
   });
 
   it('resolves the original when the file was removed from the disk after being written', async () => {
@@ -170,11 +183,17 @@ describe('#stream()', () => {
     // by then resolves to a new file.
     fs.rmSync(file);
 
-    for await (const streamed of memFs.stream()) {
-      expect(streamed.original).toBeUndefined();
-      expect(streamed.state).toBe('added');
-      expect(streamed.changed).toBe(true);
-    }
+    const changes = await collectChanges(memFs);
+
+    expect(changes[0]?.state).toBe('added');
+    // The change reports no baseline, while the store file memoizes the
+    // absent-on-disk baseline so a later call does not re-stat the disk.
+    expect(changes[0]?.original).toBeUndefined();
+    expect(memFs.store.get(file).original).toMatchObject({
+      path: file,
+      contents: null,
+      stat: null,
+    });
   });
 
   it('reports an unchanged write as not changed', async () => {
@@ -187,10 +206,10 @@ describe('#stream()', () => {
     // (backwards compatible behavior).
     memFs.write(file, 'same contents');
 
-    for await (const streamed of memFs.stream()) {
-      expect(streamed.state).toBe('modified');
-      expect(streamed.changed).toBe(false);
-    }
+    const changes = await collectChanges(memFs);
+
+    expect(changes[0]?.state).toBe('modified');
+    expect(changes[0]?.changed).toBe(false);
   });
 
   it('reports a modified write as changed', async () => {
@@ -201,9 +220,9 @@ describe('#stream()', () => {
     memFs.read(file);
     memFs.write(file, 'new contents');
 
-    for await (const streamed of memFs.stream()) {
-      expect(streamed.changed).toBe(true);
-    }
+    const changes = await collectChanges(memFs);
+
+    expect(changes[0]?.changed).toBe(true);
   });
 
   it('exposes the pending stat and original stat, and reports mode-only changes', async () => {
@@ -219,13 +238,12 @@ describe('#stream()', () => {
     executableStat.mode = 0o755;
     memFs.write(file, 'same contents', { stat: executableStat });
 
-    for await (const streamed of memFs.stream()) {
-      expect(streamed.contents?.toString()).toBe('same contents');
-      expect(streamed.original?.contents?.toString()).toBe('same contents');
-      expect(streamed.stat?.mode).toBe(0o755);
-      expect(streamed.original?.stat?.mode).toBe(originalStat.mode);
-      expect(streamed.changed).toBe(true);
-    }
+    const changes = await collectChanges(memFs);
+
+    expect(changes[0]?.contents?.toString()).toBe('same contents');
+    expect(changes[0]?.stat?.mode).toBe(0o755);
+    expect(changes[0]?.original?.stat?.mode).toBe(originalStat.mode);
+    expect(changes[0]?.changed).toBe(true);
   });
 
   it('reports a write staging the on-disk mode as not changed', async () => {
@@ -238,9 +256,9 @@ describe('#stream()', () => {
     const onDiskStat = fs.statSync(file);
     memFs.write(file, 'same contents', { stat: onDiskStat });
 
-    for await (const streamed of memFs.stream()) {
-      expect(streamed.changed).toBe(false);
-    }
+    const changes = await collectChanges(memFs);
+
+    expect(changes[0]?.changed).toBe(false);
   });
 
   it('reports added files as changed', async () => {
@@ -248,83 +266,67 @@ describe('#stream()', () => {
 
     memFs.write(path.join(output, 'added.txt'), 'new');
 
-    for await (const streamed of memFs.stream()) {
-      expect(streamed.state).toBe('added');
-      expect(streamed.original).toBeUndefined();
-      expect(streamed.changed).toBe(true);
-    }
+    const changes = await collectChanges(memFs);
+
+    expect(changes[0]?.state).toBe('added');
+    expect(changes[0]?.original).toBeUndefined();
+    expect(changes[0]?.changed).toBe(true);
   });
 
-  it('yields deletions of files existing on the disk', async () => {
+  it('passes deletions of files existing on the disk', async () => {
     const memFs = create(createMemFs<MemFsEditorFile>());
 
     const file = path.join(output, 'deleted.txt');
     fs.writeFileSync(file, 'to delete');
     memFs.delete(file);
 
-    const streamed = [];
-    for await (const change of memFs.stream()) {
-      streamed.push(change);
-      // Consumer removes the file itself.
+    const changes: FileChange[] = [];
+    await memFs.stream((change) => {
+      changes.push(change);
+      // The consumer removes the file itself.
       fs.rmSync(change.path);
-      change.markCommitted();
-    }
+      return 'committed';
+    });
 
-    expect(streamed).toHaveLength(1);
-    expect(streamed[0]).toMatchObject({
+    expect(changes).toHaveLength(1);
+    expect(changes[0]).toMatchObject({
       path: file,
       state: 'deleted',
       contents: null,
       changed: true,
     });
-    expect(streamed[0]?.original?.contents?.toString()).toBe('to delete');
+    expect(changes[0]?.original?.contents?.toString()).toBe('to delete');
 
     const storeFile = memFs.store.get(file);
 
-    expect(storeFile.committed).toBe(true);
-    expect(storeFile.state).toBeUndefined();
+    expect([storeFile.committed, storeFile.state]).toEqual([true, undefined]);
   });
 
-  it('handles deleting a path that was never loaded and does not exist', async () => {
+  it('ignores deleting a path that was never loaded and does not exist', async () => {
     const memFs = create(createMemFs<MemFsEditorFile>());
 
+    // New files deleted before committing are not pending.
     memFs.delete(path.join(output, 'never-existed.txt'));
 
-    const streamed = [];
-    for await (const change of memFs.stream()) {
-      streamed.push(change);
-    }
-
-    // New files deleted before commiting are not pending.
-    expect(streamed).toEqual([]);
+    await expect(collectChanges(memFs)).resolves.toEqual([]);
   });
 
-  it('does not yield files deleted before being written', async () => {
+  it('ignores files deleted before being written', async () => {
     const memFs = create(createMemFs<MemFsEditorFile>());
 
     memFs.write('to-delete', 'foo');
     memFs.delete('to-delete');
 
-    const streamed = [];
-    for await (const change of memFs.stream()) {
-      streamed.push(change);
-    }
-
-    expect(streamed).toEqual([]);
+    await expect(collectChanges(memFs)).resolves.toEqual([]);
   });
 
-  it('does not yield non-pending files', async () => {
+  it('ignores non-pending files', async () => {
     const memFs = create(createMemFs<MemFsEditorFile>());
 
     // Only reads the file; no pending change.
     memFs.read(getFixture('file-a.txt'));
 
-    const streamed = [];
-    for await (const change of memFs.stream()) {
-      streamed.push(change);
-    }
-
-    expect(streamed).toEqual([]);
+    await expect(collectChanges(memFs)).resolves.toEqual([]);
   });
 
   it('accepts a custom filter', async () => {
@@ -333,31 +335,25 @@ describe('#stream()', () => {
     memFs.write(path.join(output, 'a.txt'), 'a');
     memFs.write(path.join(output, 'b.txt'), 'b');
 
-    const streamed = [];
-    for await (const change of memFs.stream({
+    const changes = await collectChanges(memFs, {
       filter: (file) => file.path.endsWith('b.txt'),
-    })) {
-      streamed.push(change);
-    }
+    });
 
-    expect(streamed.map((change) => path.basename(change.path))).toEqual(['b.txt']);
+    expect(changes.map((change) => path.basename(change.path))).toEqual(['b.txt']);
   });
 
-  it('narrows, never widens: a filter matching non-pending files does not yield them', async () => {
+  it('narrows, never widens: a filter matching non-pending files does not pass them', async () => {
     const memFs = create(createMemFs<MemFsEditorFile>());
 
     // A file only read is in the store but not pending; a naive filter
-    // matching everything must not yield it as an added file.
+    // matching everything must not pass it as an added file.
     fs.writeFileSync(path.join(output, 'read-only.txt'), 'untouched');
     memFs.read(path.join(output, 'read-only.txt'));
     memFs.write(path.join(output, 'pending.txt'), 'pending');
 
-    const streamed = [];
-    for await (const change of memFs.stream({ filter: () => true })) {
-      streamed.push(change);
-    }
+    const changes = await collectChanges(memFs, { filter: () => true });
 
-    expect(streamed.map((change) => path.basename(change.path))).toEqual(['pending.txt']);
+    expect(changes.map((change) => path.basename(change.path))).toEqual(['pending.txt']);
   });
 
   it('ignores store entries without contents, like directories', async () => {
@@ -367,27 +363,21 @@ describe('#stream()', () => {
     memFs.store.get(output);
     memFs.write(path.join(output, 'a.txt'), 'a');
 
-    const streamed = [];
-    for await (const change of memFs.stream({ filter: () => true })) {
-      streamed.push(change);
-    }
+    const changes = await collectChanges(memFs, { filter: () => true });
 
-    expect(streamed.map((change) => path.basename(change.path))).toEqual(['a.txt']);
+    expect(changes.map((change) => path.basename(change.path))).toEqual(['a.txt']);
   });
 
-  it('does not modify the pending state; commit() still persists afterwards', async () => {
+  it("leaves a 'pending' file pending; commit() still persists afterwards", async () => {
     const memFs = create(createMemFs<MemFsEditorFile>());
 
-    const file = path.join(output, 'committed-after-stream.txt');
+    const file = path.join(output, 'pending-after-stream.txt');
     fs.writeFileSync(file, 'original');
     memFs.write(file, 'updated');
 
-    const streamed = [];
-    for await (const change of memFs.stream()) {
-      streamed.push(change);
-    }
+    const changes = await collectChanges(memFs);
 
-    expect(streamed).toHaveLength(1);
+    expect(changes).toHaveLength(1);
     expect(memFs.store.get(file).state).toBe('modified');
 
     await memFs.commit();
@@ -395,28 +385,23 @@ describe('#stream()', () => {
     expect(fs.readFileSync(file, 'utf8')).toBe('updated');
   });
 
-  it('iterates a snapshot: files written during the loop are not yielded', async () => {
+  it('iterates a snapshot: files written during the handler are not passed', async () => {
     const memFs = create(createMemFs<MemFsEditorFile>());
 
     memFs.write(path.join(output, 'first.txt'), 'first');
 
-    const streamed = [];
-    for await (const change of memFs.stream()) {
-      streamed.push(change);
-      memFs.write(
-        path.join(output, `written-during-${String(streamed.length)}.txt`),
-        'late',
-      );
-    }
+    const seen: string[] = [];
+    await memFs.stream((change) => {
+      seen.push(path.basename(change.path));
+      memFs.write(path.join(output, `written-during-${String(seen.length)}.txt`), 'late');
+      return 'pending';
+    });
 
-    expect(streamed.map((change) => path.basename(change.path))).toEqual(['first.txt']);
+    expect(seen).toEqual(['first.txt']);
 
-    // The late writes are pending for the next iteration, alongside the
-    // first file (streaming does not reset the pending state).
-    const next = [];
-    for await (const change of memFs.stream()) {
-      next.push(change);
-    }
+    // The late writes are pending for the next run, alongside the first file
+    // (a 'pending' status leaves the file untouched).
+    const next = await collectChanges(memFs);
 
     expect(next.map((change) => path.basename(change.path))).toEqual([
       'first.txt',
@@ -424,7 +409,7 @@ describe('#stream()', () => {
     ]);
   });
 
-  it('streams a copy from a pending source with its own original', async () => {
+  it('passes a copy from a pending source with its own original', async () => {
     const memFs = create(createMemFs<MemFsEditorFile>());
 
     const source = path.join(output, 'source.txt');
@@ -433,22 +418,18 @@ describe('#stream()', () => {
     memFs.write(source, 'pending contents');
 
     // Copying a pending source stages a pending destination; the copy must
-    // not inherit the source's captured original.
+    // not inherit the source's resolved original.
     memFs.copy(source, destination);
 
-    const streamed = [];
-    for await (const change of memFs.stream()) {
-      streamed.push(change);
-    }
-
-    const destinationChange = streamed.find((change) => change.path === destination);
+    const changes = await collectChanges(memFs);
+    const destinationChange = changes.find((change) => change.path === destination);
 
     expect(destinationChange?.state).toBe('added');
     expect(destinationChange?.original).toBeUndefined();
     expect(destinationChange?.contents?.toString()).toBe('pending contents');
   });
 
-  it('streams a move as a deletion and an addition', async () => {
+  it('passes a move as a deletion and an addition', async () => {
     const memFs = create(createMemFs<MemFsEditorFile>());
 
     const from = path.join(output, 'from.txt');
@@ -456,20 +437,17 @@ describe('#stream()', () => {
     fs.writeFileSync(from, 'moved contents');
     memFs.move(from, to);
 
-    const streamed = [];
-    for await (const change of memFs.stream()) {
-      streamed.push(change);
-    }
+    const changes = await collectChanges(memFs);
 
     expect(
-      Object.fromEntries(streamed.map((change) => [change.path, change.state])),
+      Object.fromEntries(changes.map((change) => [change.path, change.state])),
     ).toEqual({
       [from]: 'deleted',
       [to]: 'added',
     });
   });
 
-  it('streams an append with the pre-append original', async () => {
+  it('passes an append with the pre-append original', async () => {
     const memFs = create(createMemFs<MemFsEditorFile>());
 
     const file = path.join(output, 'appended.txt');
@@ -477,37 +455,37 @@ describe('#stream()', () => {
     memFs.read(file);
     memFs.append(file, 'appended', { separator: '' });
 
-    for await (const change of memFs.stream()) {
-      expect(change.contents?.toString()).toBe('baseappended');
-      expect(change.original?.contents?.toString()).toBe('base');
-      expect(change.changed).toBe(true);
-    }
+    const changes = await collectChanges(memFs);
+
+    expect(changes[0]?.contents?.toString()).toBe('baseappended');
+    expect(changes[0]?.original?.contents?.toString()).toBe('base');
+    expect(changes[0]?.changed).toBe(true);
   });
 
-  it('streams binary contents as a Buffer', async () => {
+  it('passes binary contents as a Buffer', async () => {
     const memFs = create(createMemFs<MemFsEditorFile>());
 
     const contents = Buffer.from([0, 1, 2, 255]);
     memFs.write(path.join(output, 'file.bin'), contents);
 
-    for await (const change of memFs.stream()) {
-      expect(change.contents).toEqual(contents);
-      expect(change.state).toBe('added');
-    }
+    const changes = await collectChanges(memFs);
+
+    expect(changes[0]?.contents).toEqual(contents);
+    expect(changes[0]?.state).toBe('added');
   });
 
-  it('streams a write over an empty file', async () => {
+  it('passes a write over an empty file', async () => {
     const memFs = create(createMemFs<MemFsEditorFile>());
 
     const file = path.join(output, 'empty.txt');
     fs.writeFileSync(file, '');
     memFs.write(file, 'filled');
 
-    for await (const change of memFs.stream()) {
-      expect(change.original?.contents).toEqual(Buffer.from(''));
-      expect(change.contents?.toString()).toBe('filled');
-      expect(change.changed).toBe(true);
-    }
+    const changes = await collectChanges(memFs);
+
+    expect(changes[0]?.original?.contents).toEqual(Buffer.from(''));
+    expect(changes[0]?.contents?.toString()).toBe('filled');
+    expect(changes[0]?.changed).toBe(true);
   });
 
   it('reports an unchanged write-first file as not changed', async () => {
@@ -519,13 +497,13 @@ describe('#stream()', () => {
     // streamed, staging no stat.
     memFs.write(file, 'same contents');
 
-    for await (const streamed of memFs.stream()) {
-      expect(streamed.state).toBe('modified');
-      expect(streamed.changed).toBe(false);
-      // The write staged no stat (vinyl defaults it to null).
-      expect(streamed.stat).toBeNull();
-      expect(streamed.original?.stat).not.toBeNull();
-    }
+    const changes = await collectChanges(memFs);
+
+    expect(changes[0]?.state).toBe('modified');
+    // The write staged no stat (vinyl defaults it to null).
+    expect(changes[0]?.stat).toBeNull();
+    expect(changes[0]?.original?.stat).not.toBeNull();
+    expect(changes[0]?.changed).toBe(false);
   });
 
   it('resolves a path under a non-directory as a new file', async () => {
@@ -536,25 +514,46 @@ describe('#stream()', () => {
     fs.writeFileSync(path.join(output, 'file.txt'), 'a file');
     memFs.write(path.join(output, 'file.txt', 'nested'), 'contents');
 
-    for await (const streamed of memFs.stream()) {
-      expect(streamed.state).toBe('added');
-      expect(streamed.original).toBeUndefined();
-      expect(streamed.changed).toBe(true);
-    }
+    const changes = await collectChanges(memFs);
+
+    expect(changes[0]?.state).toBe('added');
+    expect(changes[0]?.original).toBeUndefined();
+    expect(changes[0]?.changed).toBe(true);
   });
 
-  it('throws when writing over a directory path', async () => {
+  it('throws an EISDIR error when writing over a directory path', async () => {
     const memFs = create(createMemFs<MemFsEditorFile>());
 
     // Persisting over a directory fails on any channel, the same way
     // `commit()` does.
     memFs.write(output, 'contents');
 
-    await expect(async () => {
-      for await (const _change of memFs.stream()) {
-        // drains until the throw
-      }
-    }).rejects.toThrow(/is not a file/v);
+    await expect(collectChanges(memFs)).rejects.toThrow(/is a directory/v);
+  });
+
+  it('throws an EINVAL error when writing over another non-regular file', async () => {
+    const memFs = create(createMemFs<MemFsEditorFile>());
+
+    const file = path.join(output, 'fifo');
+    memFs.write(file, 'contents');
+    const storeFile = memFs.store.get(file);
+
+    // A baseline whose stat is not a directory stands for a non-regular file
+    // (a FIFO, a socket, ...): writing over it fails with EINVAL, not EISDIR.
+    // Hand-setting it also keeps the case off the disk.
+    storeFile.original = { path: file, contents: null, stat: { mode: 0o644 } };
+
+    const error: unknown = await memFs
+      .stream(() => 'pending')
+      .catch((error_: unknown) => error_);
+
+    expect(error).toMatchObject({
+      message: `${file} is not a regular file`,
+      code: 'EINVAL',
+      path: file,
+    });
+    // The non-regular baseline stays inspectable on the store file.
+    expect(storeFile.original).toMatchObject({ path: file, contents: null });
   });
 
   it('propagates errors reading the original', async () => {
@@ -577,13 +576,7 @@ describe('#stream()', () => {
       return readFile(...args);
     });
 
-    await expect(async () => {
-      for await (const _change of memFs.stream()) {
-        // drains until the throw
-      }
-    }).rejects.toThrow(/permission denied/v);
-
-    vi.mocked(fs.promises.readFile).mockRestore();
+    await expect(collectChanges(memFs)).rejects.toThrow(/permission denied/v);
   });
 
   it('propagates stat errors resolving the original', async () => {
@@ -603,13 +596,7 @@ describe('#stream()', () => {
       return stat(...args);
     });
 
-    await expect(async () => {
-      for await (const _change of memFs.stream()) {
-        // drains until the throw
-      }
-    }).rejects.toThrow(/permission denied/v);
-
-    vi.mocked(fs.promises.stat).mockRestore();
+    await expect(collectChanges(memFs)).rejects.toThrow(/permission denied/v);
   });
 
   it('resolves the original of a path stat reports as ENOTDIR', async () => {
@@ -629,16 +616,14 @@ describe('#stream()', () => {
       return stat(...args);
     });
 
-    for await (const streamed of memFs.stream()) {
-      expect(streamed.state).toBe('added');
-      expect(streamed.original).toBeUndefined();
-    }
+    const changes = await collectChanges(memFs);
 
-    vi.mocked(fs.promises.stat).mockRestore();
+    expect(changes[0]?.state).toBe('added');
+    expect(changes[0]?.original).toBeUndefined();
   });
 
-  describe('markCommitted()', () => {
-    it('resets the pending state like commit() does, without touching the disk', async () => {
+  describe("status 'committed'", () => {
+    it('settles the file like commit() does, without touching the disk', async () => {
       const memFs = create(createMemFs<MemFsEditorFile>());
 
       const file = path.join(output, 'manual.txt');
@@ -646,36 +631,46 @@ describe('#stream()', () => {
       memFs.write(file, 'updated');
 
       let seen = 0;
-      for await (const change of memFs.stream()) {
+      await memFs.stream((change) => {
         seen += 1;
-        // Narrowing on `state` refines `contents` to a Buffer.
+
         if (change.state !== 'modified') {
           throw new Error(`expected a modified change, got ${change.state}`);
         }
 
         expect(change.contents.toString()).toBe('updated');
 
-        // Consumer persists the file itself.
+        // The consumer persists the file itself.
         fs.writeFileSync(change.path, change.contents);
-        change.markCommitted();
-      }
+        return 'committed';
+      });
+
+      const storeFile = memFs.store.get(file);
 
       expect(seen).toBe(1);
-      expect(memFs.store.get(file).state).toBeUndefined();
-      expect(memFs.store.get(file).committed).toBe(true);
+      expect([storeFile.state, storeFile.committed, storeFile.original]).toEqual([
+        undefined,
+        true,
+        undefined,
+      ]);
       expect(fs.readFileSync(file, 'utf8')).toBe('updated');
+    });
 
-      // Files marked as committed are not pending anymore.
-      const stillPending = [];
-      for await (const change of memFs.stream()) {
-        stillPending.push(change);
-      }
+    it('leaves nothing pending for a later commit()', async () => {
+      const memFs = create(createMemFs<MemFsEditorFile>());
 
-      expect(stillPending).toEqual([]);
+      const file = path.join(output, 'settled.txt');
+      fs.writeFileSync(file, 'original');
+      memFs.write(file, 'updated');
+
+      await memFs.stream(() => 'committed');
+
+      // The file is not pending anymore, so the next run sees nothing.
+      await expect(collectChanges(memFs)).resolves.toEqual([]);
     });
   });
 
-  describe('discard()', () => {
+  describe("status 'discarded'", () => {
     it('skips a changed file and keeps the store in sync with the disk', async () => {
       const memFs = create(createMemFs<MemFsEditorFile>());
 
@@ -683,14 +678,13 @@ describe('#stream()', () => {
       fs.writeFileSync(file, 'on disk');
       memFs.write(file, 'pending');
 
-      for await (const change of memFs.stream()) {
+      await memFs.stream((change) => {
         expect(change.state).toBe('modified');
         expect(change.changed).toBe(true);
 
-        change.discard();
-      }
+        return 'discarded';
+      });
 
-      // The store file is back in sync with the disk: not committed, not
       // The store file is back in sync with the disk: not committed, not
       // pending, holding the disk contents and no resolved original.
       const storeFile = memFs.store.get(file);
@@ -703,70 +697,218 @@ describe('#stream()', () => {
       ]).toEqual([undefined, undefined, 'on disk', undefined]);
       expect(memFs.read(file)).toBe('on disk');
 
-      // Nothing is pending anymore, and commit() leaves the disk untouched.
-      const stillPending = [];
-      for await (const change of memFs.stream()) {
-        stillPending.push(change);
-      }
-
-      expect(stillPending).toEqual([]);
-
+      // commit() leaves the file untouched on disk.
       await memFs.commit();
 
       expect(fs.readFileSync(file, 'utf8')).toBe('on disk');
-
-      // A later write resolves the disk contents as its original.
-      memFs.write(file, 'pending again');
-      for await (const change of memFs.stream()) {
-        expect(change.state).toBe('modified');
-        expect(change.changed).toBe(true);
-        expect(change.original?.contents?.toString()).toBe('on disk');
-        expect(change.contents?.toString()).toBe('pending again');
-      }
     });
 
-    it('refuses to act on a change whose file was written again during the loop', async () => {
+    it('restores the disk baseline so a later write resolves it again', async () => {
       const memFs = create(createMemFs<MemFsEditorFile>());
 
-      const file = path.join(output, 'written-during-loop.txt');
+      const file = path.join(output, 'discarded-then-written.txt');
       fs.writeFileSync(file, 'on disk');
-      memFs.write(file, 'first');
+      memFs.write(file, 'pending');
 
-      let committed: boolean | undefined;
-      let discarded: boolean | undefined;
-      for await (const change of memFs.stream()) {
-        // A consumer stages a new value for the same path mid-loop (e.g. an
-        // interactive edit): the yielded change is stale from here on.
-        memFs.write(file, 'second');
-        committed = change.markCommitted();
-        discarded = change.discard();
+      await memFs.stream(() => 'discarded');
+      memFs.write(file, 'pending again');
 
-        // The snapshot still holds the first write; the store holds the
-        // second, so both calls above are no-ops.
-        expect([
-          String(change.contents),
-          memFs.store.get(file).contents?.toString(),
-        ]).toEqual(['first', 'second']);
-      }
+      const changes = await collectChanges(memFs);
 
-      // Both stale calls are no-ops, so the newer write is neither lost nor
-      // half-applied.
-      const storeFile = memFs.store.get(file);
+      expect(changes[0]?.state).toBe('modified');
+      expect(changes[0]?.original?.contents?.toString()).toBe('on disk');
+      expect(changes[0]?.contents?.toString()).toBe('pending again');
+      expect(changes[0]?.changed).toBe(true);
+    });
+  });
 
-      expect([committed, discarded]).toEqual([false, false]);
-      expect([storeFile.state, storeFile.contents?.toString()]).toEqual([
-        'modified',
-        'second',
-      ]);
-      expect([storeFile.committed, storeFile.stateCleared]).toEqual([
+  describe('handler validation', () => {
+    it('requires a handler function', async () => {
+      const memFs = create(createMemFs<MemFsEditorFile>());
+
+      await expect(
+        // @ts-expect-error - testing the runtime validation of the argument
+        memFs.stream('not a function'),
+      ).rejects.toThrow(/requires a handler function/v);
+    });
+
+    it('throws on an invalid status, leaving the current and remaining files pending', async () => {
+      const memFs = create(createMemFs<MemFsEditorFile>());
+
+      const first = path.join(output, 'a.txt');
+      const second = path.join(output, 'b.txt');
+      const third = path.join(output, 'c.txt');
+      fs.writeFileSync(first, 'disk a');
+      fs.writeFileSync(second, 'disk b');
+      fs.writeFileSync(third, 'disk c');
+      memFs.write(first, 'new a');
+      memFs.write(second, 'new b');
+      memFs.write(third, 'new c');
+
+      const seen: string[] = [];
+
+      await expect(
+        memFs.stream(
+          // @ts-expect-error - testing the runtime validation of an invalid status
+          (change) => {
+            seen.push(path.basename(change.path));
+            // The first file settles; the second returns an invalid status.
+            return change.path === second ? 'bogus' : 'committed';
+          },
+        ),
+      ).rejects.toThrow(/Invalid stream status for .*b\.txt/v);
+
+      // The run stops at the offending file: the third is never visited.
+      expect(seen).toEqual(['a.txt', 'b.txt']);
+
+      const settled = memFs.store.get(first);
+      const current = memFs.store.get(second);
+      const remaining = memFs.store.get(third);
+
+      // The earlier file stays settled; the current and remaining stay pending.
+      expect([settled.committed, settled.state]).toEqual([true, undefined]);
+      expect([current.state, current.committed]).toEqual(['modified', undefined]);
+      expect([remaining.state, remaining.committed]).toEqual(['modified', undefined]);
+    });
+
+    it('names the path and the received status in the error', async () => {
+      const memFs = create(createMemFs<MemFsEditorFile>());
+
+      const file = path.join(output, 'bad-status.txt');
+      memFs.write(file, 'content');
+
+      await expect(
+        // @ts-expect-error - testing the runtime validation of an invalid status
+        memFs.stream(() => 'nope'),
+      ).rejects.toThrow(
+        `Invalid stream status for ${file}: expected 'committed', 'discarded', or 'pending', got nope`,
+      );
+    });
+
+    it('aborts on a thrown handler, without reading the remaining files from disk', async () => {
+      const memFs = create(createMemFs<MemFsEditorFile>());
+
+      const first = path.join(output, 'a.txt');
+      const second = path.join(output, 'b.txt');
+      const third = path.join(output, 'c.txt');
+      fs.writeFileSync(first, 'disk a');
+      fs.writeFileSync(second, 'disk b');
+      fs.writeFileSync(third, 'disk c');
+      memFs.write(first, 'new a');
+      memFs.write(second, 'new b');
+      memFs.write(third, 'new c');
+
+      const reads = new Set<string>();
+      const { readFile } = fs.promises;
+      vi.spyOn(fs.promises, 'readFile').mockImplementation((...args) => {
+        if (args[0] === first) {
+          reads.add('first');
+        } else if (args[0] === second) {
+          reads.add('second');
+        } else if (args[0] === third) {
+          reads.add('third');
+        }
+
+        return readFile(...args);
+      });
+
+      await expect(
+        memFs.stream((change) => {
+          if (change.path === second) {
+            throw new Error('handler exploded');
+          }
+
+          return 'committed';
+        }),
+      ).rejects.toThrow(/handler exploded/v);
+
+      // The remaining file is never read from disk.
+      expect([...reads]).toEqual(['first', 'second']);
+
+      const settled = memFs.store.get(first);
+      const current = memFs.store.get(second);
+      const remaining = memFs.store.get(third);
+
+      expect([settled.committed, settled.state]).toEqual([true, undefined]);
+      expect([current.state, current.committed]).toEqual(['modified', undefined]);
+      expect([remaining.state, remaining.committed]).toEqual(['modified', undefined]);
+    });
+
+    it('propagates a rejected async handler, leaving the file pending', async () => {
+      const memFs = create(createMemFs<MemFsEditorFile>());
+
+      const file = path.join(output, 'async-reject.txt');
+      memFs.write(file, 'content');
+
+      await expect(
+        memFs.stream(() => Promise.reject(new Error('async failure'))),
+      ).rejects.toThrow(/async failure/v);
+      expect(memFs.store.get(file).state).toBe('modified');
+    });
+
+    it('awaits an async handler before settling', async () => {
+      const memFs = create(createMemFs<MemFsEditorFile>());
+
+      const file = path.join(output, 'async-ok.txt');
+      fs.writeFileSync(file, 'on disk');
+      memFs.write(file, 'pending');
+
+      await memFs.stream(async (change) => {
+        expect(change.original?.contents?.toString()).toBe('on disk');
+
+        // A real async side effect: the consumer persists the change itself.
+        if (change.state !== 'modified') {
+          throw new Error(`expected a modified change, got ${change.state}`);
+        }
+
+        await fs.promises.writeFile(change.path, change.contents);
+        return 'committed' as const;
+      });
+
+      // The handler completed before the file was settled.
+      expect([memFs.store.get(file).state, fs.readFileSync(file, 'utf8')]).toEqual([
         undefined,
-        undefined,
+        'pending',
       ]);
+    });
 
-      // The newer write is still pending, and committing it persists 'second'.
-      await memFs.commit();
+    it('does not call the handler when nothing is pending', async () => {
+      const memFs = create(createMemFs<MemFsEditorFile>());
 
-      expect(fs.readFileSync(file, 'utf8')).toBe('second');
+      const calls: string[] = [];
+      await memFs.stream((change) => {
+        calls.push(change.path);
+        return 'pending';
+      });
+
+      expect(calls).toEqual([]);
+    });
+  });
+
+  describe('diff-against-original usage', () => {
+    it('passes the original vinyl to diff against', async () => {
+      const memFs = create(createMemFs<MemFsEditorFile>());
+
+      const file = path.join(output, 'diff.txt');
+      fs.writeFileSync(file, 'line 1\nline 2\n');
+      memFs.read(file);
+      memFs.write(file, 'line 1\nline 2 edited\n');
+
+      await memFs.stream((change) => {
+        // Narrowing on `state` refines the baseline contents to a Buffer.
+        if (change.state !== 'modified') {
+          throw new Error(`expected a modified change, got ${change.state}`);
+        }
+
+        const patch = diffLines(
+          change.original.contents.toString(),
+          change.contents.toString(),
+        );
+
+        expect(patch).toEqual(['- line 2', '+ line 2 edited']);
+
+        return 'pending';
+      });
     });
   });
 
@@ -784,45 +926,18 @@ describe('#stream()', () => {
       memFs.write(changed, 'new');
 
       const written = new Set<string>();
-      for await (const change of memFs.stream()) {
-        // Narrowing on `state` refines `contents` to a Buffer.
+      await memFs.stream((change) => {
         if (change.state !== 'deleted' && change.changed) {
           fs.writeFileSync(change.path, change.contents);
           written.add(change.path);
         }
 
-        change.markCommitted();
-      }
+        return 'committed';
+      });
 
       expect(written).toEqual(new Set([changed]));
       expect(fs.readFileSync(unchanged, 'utf8')).toBe('same');
       expect(fs.readFileSync(changed, 'utf8')).toBe('new');
-    });
-  });
-
-  describe('diff-against-original usage', () => {
-    it('yields the original vinyl to diff against', async () => {
-      const memFs = create(createMemFs<MemFsEditorFile>());
-
-      const file = path.join(output, 'diff.txt');
-      fs.writeFileSync(file, 'line 1\nline 2\n');
-      memFs.read(file);
-      memFs.write(file, 'line 1\nline 2 edited\n');
-
-      for await (const change of memFs.stream()) {
-        // Narrowing on `state` refines `original` to a vinyl File whose
-        // contents are a Buffer.
-        if (change.state !== 'modified') {
-          throw new Error(`expected a modified change, got ${change.state}`);
-        }
-
-        const patch = diffLines(
-          change.original.contents.toString(),
-          change.contents.toString(),
-        );
-
-        expect(patch).toEqual(['- line 2', '+ line 2 edited']);
-      }
     });
   });
 });

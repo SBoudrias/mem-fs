@@ -5,17 +5,26 @@ import {
   isFileStateDeleted,
   markCommitted,
   resetFileState,
+  type FileOriginal,
 } from 'mem-fs/state';
 import type { MemFsEditorFile } from './index.ts';
 
-type OriginalFile = File.BufferFile | File.NullFile;
+type DiskOriginal = File.BufferFile | File.NullFile;
 
 type PendingOriginalLoad = {
   path: string;
-  promise: Promise<OriginalFile | undefined>;
+  cycle: number;
+  promise: Promise<DiskOriginal>;
 };
 
+const STATE_CYCLE = Symbol.for('mem-fs.state.cycle');
+
 const pendingOriginalLoads = new WeakMap<MemFsEditorFile, PendingOriginalLoad>();
+
+function getStateCycle(file: MemFsEditorFile): number {
+  const current: unknown = Object.getOwnPropertyDescriptor(file, STATE_CYCLE)?.value;
+  return typeof current === 'number' ? current : 0;
+}
 
 function isMissingPathError(error: unknown): boolean {
   return (
@@ -26,29 +35,55 @@ function isMissingPathError(error: unknown): boolean {
   );
 }
 
-function createDirectoryError(filepath: string): NodeJS.ErrnoException {
-  const error: NodeJS.ErrnoException = new Error(`${filepath} is not a file`);
-  error.code = 'EISDIR';
+function hasBufferContents(
+  original: FileOriginal,
+): original is FileOriginal & { contents: Buffer } {
+  return Buffer.isBuffer(original.contents);
+}
+
+function isAbsentOriginal(original: FileOriginal): boolean {
+  return original.contents === null && original.stat == null;
+}
+
+function createNotAFileError(
+  filepath: string,
+  stat: NonNullable<FileOriginal['stat']>,
+): NodeJS.ErrnoException {
+  if ('isDirectory' in stat && stat.isDirectory()) {
+    const error: NodeJS.ErrnoException = new Error(`${filepath} is a directory`);
+    error.code = 'EISDIR';
+    error.path = filepath;
+    return error;
+  }
+
+  const error: NodeJS.ErrnoException = new Error(`${filepath} is not a regular file`);
+  error.code = 'EINVAL';
   error.path = filepath;
   return error;
 }
 
 /**
  * Load the on-disk original as a vinyl `File` asynchronously. A missing path
- * resolves to `undefined`; anything else (permissions, ...) propagates, as
- * persisting through any channel would fail the same way `commit()` does.
+ * resolves to a contents-less, stat-less vinyl `File` (representing an absent
+ * baseline so repeated calls do not re-stat disk); anything else (permissions,
+ * ...) propagates, as persisting through any channel would fail the same way
+ * `commit()` does.
  */
-async function loadOriginalFromDisk(filepath: string): Promise<OriginalFile | undefined> {
+async function loadOriginalFromDisk(
+  filepath: string,
+  cwd: string,
+  base: string,
+): Promise<DiskOriginal> {
   try {
     const stat = await fs.stat(filepath);
 
-    // Directories resolve to null contents with their real stat: deleting a
-    // directory is a legitimate pending change (`commit()` does a recursive
-    // rm), while writing over one fails with EISDIR, like `commit()` does.
+    // Non-files (directories, FIFOs, ...) resolve to null contents with their
+    // real stat: deleting them is a legitimate pending change, while writing
+    // over them fails with EISDIR (directory) or EINVAL (other non-files).
     if (!stat.isFile()) {
       return new File({
-        cwd: process.cwd(),
-        base: process.cwd(),
+        cwd,
+        base,
         path: filepath,
         stat,
         contents: null,
@@ -56,15 +91,20 @@ async function loadOriginalFromDisk(filepath: string): Promise<OriginalFile | un
     }
 
     return new File({
-      cwd: process.cwd(),
-      base: process.cwd(),
+      cwd,
+      base,
       path: filepath,
       stat,
       contents: await fs.readFile(filepath),
     });
   } catch (error) {
     if (isMissingPathError(error)) {
-      return undefined;
+      return new File({
+        cwd,
+        base,
+        path: filepath,
+        contents: null,
+      });
     }
 
     throw error;
@@ -72,43 +112,44 @@ async function loadOriginalFromDisk(filepath: string): Promise<OriginalFile | un
 }
 
 /**
- * Resolve the on-disk original vinyl lazily via `fs/promises`: reuses a valid
+ * Resolve the baseline original lazily via `fs/promises`: reuses a matching
  * `file.original` whose `path` matches `file.path`, deduplicates concurrent
- * loads for the same file and path by memoizing the in-flight promise, and
- * re-resolves when `file.path` changed.
+ * loads for the same file, path, and state cycle by memoizing the in-flight
+ * promise, and re-resolves if `file.path` changed or a new modification cycle
+ * started while the disk read was in flight.
  */
-async function resolveOriginal(file: MemFsEditorFile): Promise<OriginalFile | undefined> {
+async function resolveOriginal(file: MemFsEditorFile): Promise<FileOriginal | undefined> {
   if (file.original !== undefined && file.original.path === file.path) {
     return file.original;
   }
 
   const loadPath = file.path;
+  const loadCycle = getStateCycle(file);
+  const cwd = file.cwd ?? process.cwd();
+  const base = file.base ?? cwd;
   let entry = pendingOriginalLoads.get(file);
-  if (entry?.path !== loadPath) {
-    const promise = loadOriginalFromDisk(loadPath).finally(() => {
+  if (entry?.path !== loadPath || entry.cycle !== loadCycle) {
+    const promise = loadOriginalFromDisk(loadPath, cwd, base).finally(() => {
       if (pendingOriginalLoads.get(file)?.promise === promise) {
         pendingOriginalLoads.delete(file);
       }
     });
-    entry = { path: loadPath, promise };
+    entry = { path: loadPath, cycle: loadCycle, promise };
     pendingOriginalLoads.set(file, entry);
   }
 
   const original = await entry.promise;
-  // If a transform renamed the file while the disk read was in flight,
-  // re-resolve for the new path instead of attaching stale data onto it.
-  if (file.path !== loadPath) {
+  if (!hasState(file)) {
+    return undefined;
+  }
+
+  // If a transform renamed the file or a new modification cycle started while
+  // the disk read was in flight, re-resolve instead of attaching stale data.
+  if (file.path !== loadPath || getStateCycle(file) !== loadCycle) {
     return resolveOriginal(file);
   }
 
-  if (hasState(file)) {
-    if (original === undefined) {
-      delete file.original;
-    } else {
-      file.original = original;
-    }
-  }
-
+  file.original = original;
   return original;
 }
 
@@ -144,7 +185,8 @@ type FileChangeBase<EditorFile extends MemFsEditorFile> = {
 
   /**
    * The store's file object, carrying the pending state and the resolved
-   * `original` vinyl (or `undefined` when absent from disk).
+   * `original` baseline (with `contents: null` and `stat: null` when absent
+   * from disk).
    */
   file: EditorFile;
 
@@ -182,15 +224,12 @@ type FileChangeBase<EditorFile extends MemFsEditorFile> = {
 
 /**
  * A pending change snapshot staged in the editor, as returned by `getChange()`
- * and yielded by `editor.stream()`.
+ * and passed to the `editor.stream()` handler.
  *
  * Narrowing on `state` refines `contents`, `original`, and `changed`.
  * `changed` is derived by comparing the file against `original` in memory:
  * bytes (`Buffer.equals`) and mode bits (`& 0o777`), with `original.stat` from
  * `fs.stat` (not `lstat`).
- *
- * @experimental This API is experimental and may change without a major
- * version bump, like `copy()`'s `fileTransform`.
  */
 export type FileChange<EditorFile extends MemFsEditorFile = MemFsEditorFile> =
   FileChangeBase<EditorFile> &
@@ -210,7 +249,7 @@ export type FileChange<EditorFile extends MemFsEditorFile = MemFsEditorFile> =
            */
           state: 'modified';
           contents: Buffer;
-          original: File.BufferFile;
+          original: FileOriginal & { contents: Buffer };
           /**
            * `false` when the pending contents (byte-for-byte) and mode
            * (`& 0o777`) match `original`.
@@ -224,10 +263,10 @@ export type FileChange<EditorFile extends MemFsEditorFile = MemFsEditorFile> =
           state: 'deleted';
           contents: null;
           /**
-           * The on-disk vinyl file (`contents` is a `Buffer` for files, `null`
-           * for directories with a real `stat`).
+           * The baseline file (`contents` is a `Buffer` for regular files,
+           * `null` with a non-null `stat` for directories and other non-files).
            */
-          original: OriginalFile;
+          original: FileOriginal;
           changed: true;
         }
     );
@@ -237,19 +276,19 @@ export type FileChange<EditorFile extends MemFsEditorFile = MemFsEditorFile> =
  * the disk.
  *
  * Usable directly inside concurrent `commit()` / `store.pipeline()` transforms:
- * the on-disk original is resolved lazily once via `fs/promises` as a vinyl
- * `File` (deduplicated across concurrent calls) and memoized on `file.original`
- * (`undefined` when absent from disk). If a transform renames `file.path`,
- * `file.original.path !== file.path` treats it as stale and re-resolves for the
- * new path.
+ * the on-disk baseline is resolved lazily once via `fs/promises` as a vinyl
+ * `File` (deduplicated across concurrent calls in the same modification cycle)
+ * and memoized on `file.original` (with `contents: null` and `stat: null` when
+ * absent from disk). Setting `file.original` manually before calling
+ * `getChange()` supplies a custom baseline without reading disk. If a
+ * transform renames `file.path`, `file.original.path !== file.path` treats it
+ * as stale and re-resolves for the new path.
  *
  * Returns `undefined` when the file has no pending change to persist (no
  * staged state, or a deletion of a path that does not exist on the disk).
  * Throws an `EISDIR` error (`code: 'EISDIR'`, `path`) when a modified file
- * targets a directory on disk, with `file.original` populated.
- *
- * @experimental This API is experimental and may change without a major
- * version bump, like `copy()`'s `fileTransform`.
+ * targets a directory on disk, or `EINVAL` (`code: 'EINVAL'`, `path`) for
+ * other non-regular files (e.g. a FIFO), with `file.original` populated.
  */
 export async function getChange<EditorFile extends MemFsEditorFile>(
   file: EditorFile,
@@ -260,7 +299,7 @@ export async function getChange<EditorFile extends MemFsEditorFile>(
 
   const original = await resolveOriginal(file);
 
-  if (!hasState(file)) {
+  if (original === undefined) {
     return undefined;
   }
 
@@ -289,8 +328,8 @@ export async function getChange<EditorFile extends MemFsEditorFile>(
       return false;
     }
 
-    file.contents = original?.contents ?? null;
-    file.stat = original?.stat ?? null;
+    file.contents = original.contents;
+    file.stat = original.stat ?? null;
     resetFileState(file);
     delete file.isNew;
     delete file.original;
@@ -300,7 +339,7 @@ export async function getChange<EditorFile extends MemFsEditorFile>(
   if (isFileStateDeleted(file)) {
     // Deleting a path that doesn't exist on the disk (e.g. written then
     // deleted before committing) is not a pending change.
-    if (original === undefined) {
+    if (isAbsentOriginal(original)) {
       return undefined;
     }
 
@@ -317,17 +356,17 @@ export async function getChange<EditorFile extends MemFsEditorFile>(
     };
   }
 
-  if (original !== undefined && !original.isBuffer()) {
-    // The path on the disk holds a directory: persisting through any
-    // channel would fail, the same way `commit()` does.
-    throw createDirectoryError(snapshotPath);
+  if (!hasBufferContents(original) && original.stat != null) {
+    // The path on the disk holds a directory or other non-regular file:
+    // persisting through any channel would fail, the same way `commit()` does.
+    throw createNotAFileError(snapshotPath, original.stat);
   }
 
   if (snapshotContents == null) {
     throw new Error(`${snapshotPath} cannot write an empty file`);
   }
 
-  if (original === undefined) {
+  if (!hasBufferContents(original)) {
     return {
       path: snapshotPath,
       contents: snapshotContents,
