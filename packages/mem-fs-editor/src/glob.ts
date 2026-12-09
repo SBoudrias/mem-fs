@@ -1,5 +1,6 @@
 import assert from 'node:assert';
 import path from 'node:path';
+import type { Store } from 'mem-fs';
 import {
   glob as globDisk,
   globSync as globDiskSync,
@@ -7,7 +8,7 @@ import {
   type GlobOptions as TinyGlobOptions,
 } from 'tinyglobby';
 
-import type { MemFsEditor, MemFsEditorFile } from './index.ts';
+import type { MemFsEditorFile } from './index.ts';
 import { matchPatterns, normalizePath } from './util.ts';
 
 export type GlobOptions = {
@@ -94,7 +95,7 @@ const resolveGlob = (patterns: string | string[], options: GlobOptions): Resolve
 };
 
 function matchFiles<EditorFile extends MemFsEditorFile>(
-  editor: Pick<MemFsEditor<EditorFile>, 'store'>,
+  editor: { store: Store<EditorFile> },
   diskFiles: string[],
   { fromBasePath, patternList }: { fromBasePath: string; patternList: string[] },
   options: GlobOptions,
@@ -134,7 +135,7 @@ function matchFiles<EditorFile extends MemFsEditorFile>(
 }
 
 export function globFiles<EditorFile extends MemFsEditorFile>(
-  editor: Pick<MemFsEditor<EditorFile>, 'store'>,
+  editor: { store: Store<EditorFile> },
   patterns: string | string[],
   options: GlobOptions,
 ): string[] {
@@ -148,7 +149,7 @@ export function globFiles<EditorFile extends MemFsEditorFile>(
 }
 
 export async function globFilesAsync<EditorFile extends MemFsEditorFile>(
-  editor: Pick<MemFsEditor<EditorFile>, 'store'>,
+  editor: { store: Store<EditorFile> },
   patterns: string | string[],
   options: GlobOptions,
 ): Promise<string[]> {

@@ -2,12 +2,13 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import createDebug from 'debug';
+import type { Store } from 'mem-fs';
 import { isDynamicPattern } from 'tinyglobby';
 import { assertValidGlobOptions, type GlobOptions } from './glob.ts';
 import File from 'vinyl';
-import { writeInternal } from './write.ts';
+import { writeInternal, type AppendOptions } from './write.ts';
 
-import type { MemFsEditor, MemFsEditorFile, VinylMemFsEditorFile } from './index.ts';
+import type { MemFsEditorFile, VinylMemFsEditorFile } from './index.ts';
 import {
   resolveFromPaths,
   getCommonPath,
@@ -66,17 +67,24 @@ const defaultFileTransform: NonNullable<CopySingleOptions['fileTransform']> = ({
   contents,
 });
 
-type CopyEditor<EditorFile extends MemFsEditorFile> = Pick<
-  MemFsEditor<EditorFile>,
-  'store' | 'exists' | 'glob' | 'append'
->;
+export interface FileCopyCapabilities<EditorFile extends MemFsEditorFile> {
+  store: Store<EditorFile>;
+  exists: (filepath: string) => boolean;
+  append: (to: string, contents: string | Buffer, options?: AppendOptions) => void;
+}
+
+interface SyncCopyCapabilities<
+  EditorFile extends MemFsEditorFile,
+> extends FileCopyCapabilities<EditorFile> {
+  glob: (patterns: string | string[], options?: GlobOptions) => string[];
+}
 
 function copySingle<
   const TransformData = unknown,
   const TransformOptions = unknown,
   EditorFile extends MemFsEditorFile = VinylMemFsEditorFile,
 >(
-  editor: CopyEditor<EditorFile>,
+  editor: SyncCopyCapabilities<EditorFile>,
   from: string,
   to: string,
   options: CopySingleOptions<TransformData, TransformOptions> = {},
@@ -141,7 +149,7 @@ export function copyFiles<
   const TransformOptions = unknown,
   EditorFile extends MemFsEditorFile = VinylMemFsEditorFile,
 >(
-  editor: CopyEditor<EditorFile>,
+  editor: SyncCopyCapabilities<EditorFile>,
   from: string | string[],
   to: string,
   options: CopyOptions<TransformData, TransformOptions> = {},

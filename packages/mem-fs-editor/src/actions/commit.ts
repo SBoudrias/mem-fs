@@ -1,11 +1,16 @@
-import { isFileTransform, type FileTransform, type PipelineOptions } from 'mem-fs';
-import type { MemFsEditor, MemFsEditorFile } from '../index.ts';
+import {
+  isFileTransform,
+  type FileTransform,
+  type PipelineOptions,
+  type Store,
+} from 'mem-fs';
+import type { MemFsEditorFile } from '../index.ts';
 
 import { createCommitTransform } from '../transform.ts';
 import { isFilePending } from 'mem-fs/state';
 
 async function commit<EditorFile extends MemFsEditorFile>(
-  this: Pick<MemFsEditor<EditorFile>, 'store'>,
+  this: { store: Store<EditorFile> },
   options?: PipelineOptions<EditorFile> | FileTransform<EditorFile>,
   ...transforms: FileTransform<EditorFile>[]
 ): Promise<void> {

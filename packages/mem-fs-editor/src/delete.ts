@@ -1,12 +1,16 @@
 import path from 'node:path';
+import type { Store } from 'mem-fs';
 
 import { setDeletedFileState } from 'mem-fs/state';
-import type { MemFsEditor, MemFsEditorFile } from './index.ts';
+import type { MemFsEditorFile } from './index.ts';
 import { globify } from './util.ts';
 import type { GlobOptions } from './glob.ts';
 
 export function deleteFiles<EditorFile extends MemFsEditorFile>(
-  editor: Pick<MemFsEditor<EditorFile>, 'store' | 'glob'>,
+  editor: {
+    store: Store<EditorFile>;
+    glob: (patterns: string | string[], options?: GlobOptions) => string[];
+  },
   paths: string | string[],
   options: GlobOptions = {},
 ): void {
