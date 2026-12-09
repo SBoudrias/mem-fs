@@ -14,7 +14,9 @@ describe('#appendTpl()', () => {
   it("doesn't accept async EJS rendering", () => {
     expect(() => {
       memFs.appendTpl('', '', {}, { transformOptions: { async: true } });
-    }).toThrow('Async EJS rendering is not supported');
+    }).toThrow(
+      '@mem-fs/ejs: render() does not support async EJS rendering; use renderAsync() (or copyTplAsync()) instead',
+    );
   });
 
   it('appends to file and processes contents as underscore template', () => {

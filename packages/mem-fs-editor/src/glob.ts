@@ -7,7 +7,8 @@ import {
   type GlobOptions as TinyGlobOptions,
 } from 'tinyglobby';
 
-import type { MemFsEditor, MemFsEditorFile } from './index.ts';
+import type { MemFsEditorFile } from './index.ts';
+import type { MemFsEditorBase } from './template.ts';
 import { matchPatterns, normalizePath } from './util.ts';
 
 export type GlobOptions = {
@@ -94,7 +95,7 @@ const resolveGlob = (patterns: string | string[], options: GlobOptions): Resolve
 };
 
 function matchFiles<EditorFile extends MemFsEditorFile>(
-  editor: MemFsEditor<EditorFile>,
+  editor: MemFsEditorBase<EditorFile>,
   diskFiles: string[],
   { fromBasePath, patternList }: { fromBasePath: string; patternList: string[] },
   options: GlobOptions,
@@ -134,7 +135,7 @@ function matchFiles<EditorFile extends MemFsEditorFile>(
 }
 
 export function globFiles<EditorFile extends MemFsEditorFile>(
-  editor: MemFsEditor<EditorFile>,
+  editor: MemFsEditorBase<EditorFile>,
   patterns: string | string[],
   options: GlobOptions,
 ): string[] {
@@ -148,7 +149,7 @@ export function globFiles<EditorFile extends MemFsEditorFile>(
 }
 
 export async function globFilesAsync<EditorFile extends MemFsEditorFile>(
-  editor: MemFsEditor<EditorFile>,
+  editor: MemFsEditorBase<EditorFile>,
   patterns: string | string[],
   options: GlobOptions,
 ): Promise<string[]> {
