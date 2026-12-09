@@ -11,12 +11,11 @@ import type { MemFsEditorFile, VinylMemFsEditorFile } from './index.ts';
 import type { MemFsEditorBase } from './template.ts';
 import {
   resolveFromPaths,
-  getCommonPath,
   type ResolvedFrom,
   resolveGlobOptions,
   globify,
   normalizePath,
-  resolveEditorPath,
+  resolveCopyBasePath,
 } from './util.ts';
 
 const debug = createDebug('mem-fs-editor:copy');
@@ -57,6 +56,12 @@ export type CopyOptions<
    */
   globOptions?: NonNullable<GlobOptions['globOptions']>;
   ignoreNoMatch?: boolean;
+  /**
+   * Base the patterns resolve against, and the root the relative
+   * destination structure is computed from. Defaults to the editor base (see
+   * `resolveCopyBasePath`), so it is mostly useful to copy from a folder
+   * outside it.
+   */
   fromBasePath?: string;
 };
 
@@ -97,7 +102,7 @@ function copySingle<
     transformData,
   } = options;
   const { path: destinationPath, contents } = fileTransform({
-    destinationPath: resolveEditorPath(editor, to),
+    destinationPath: editor.path(to),
     sourcePath: from,
     contents: file.contents,
     ...(transformOptions !== undefined && { options: transformOptions }),
@@ -144,11 +149,9 @@ export function copyFiles<
   options: CopyOptions<TransformData, TransformOptions> = {},
 ): void {
   assertValidGlobOptions(options);
-  // Without `fromBasePath`, patterns resolve against the editor cwd, then
-  // against the patterns' common directory. The editor cwd is preferred
-  // because, unlike the common directory, it resolves relative `to` paths
-  // consistently with the other methods.
-  const fromBasePath = options.fromBasePath ?? editor.cwd ?? getCommonPath(from);
+  // The base the patterns resolve against: an explicit `fromBasePath`, the
+  // editor base, or the patterns' common directory (see `resolveCopyBasePath`).
+  const fromBasePath = resolveCopyBasePath(editor, from, options.fromBasePath);
   const { noGlob = false } = options;
   const hasGlobOptions = Boolean(options.globOptions);
   assert.ok(
@@ -182,6 +185,7 @@ export function copyFiles<
   if (globResolved.length > 0) {
     const patterns = globResolved.flatMap((file) => globify(file.from));
     const globbedFiles = editor.glob(patterns, {
+      // oxlint-disable-next-line typescript/no-deprecated -- honoring the option until its removal
       fromBasePath,
       ...(options.globOptions !== undefined && { globOptions: options.globOptions }),
     });
@@ -207,7 +211,7 @@ export function copyFiles<
   const treatToAsDir = Array.isArray(from) || !preferFiles || globResolved.length > 0;
   if (treatToAsDir) {
     assert.ok(
-      !editor.exists(to) || fs.statSync(resolveEditorPath(editor, to)).isDirectory(),
+      !editor.exists(to) || fs.statSync(editor.path(to)).isDirectory(),
       'When copying multiple files, provide a directory as destination',
     );
   }

@@ -3,20 +3,23 @@ import path from 'node:path';
 import { isDynamicPattern } from 'tinyglobby';
 import picomatch from 'picomatch';
 
+import type { MemFsEditorFile } from './index.ts';
+import type { MemFsEditorBase } from './template.ts';
+
 const SLASH_SPLIT_RE = /[\/\\]+/v;
 const ABSOLUTE_PATH_RE = /^(?:[A-Za-z]:)?[\/\\]/v;
 const WIN32_NAMESPACE_RE = /^\\\\[?.]\\/v;
 
 /**
- * Resolve `filepath` against the editor cwd when one is configured, the same
- * way `path.resolve()` resolves against `process.cwd()` otherwise. Absolute
- * paths pass through unchanged.
+ * Base path `glob()` and `delete()` resolve their patterns from: the
+ * per-call `fromBasePath` when passed (itself resolved against the editor
+ * base, like any other path), the editor base otherwise.
  */
-export function resolveEditorPath(
-  editor: { cwd: string | undefined },
-  filepath: string,
+export function resolvePatternBasePath<EditorFile extends MemFsEditorFile>(
+  editor: MemFsEditorBase<EditorFile>,
+  fromBasePath: string | undefined,
 ): string {
-  return path.resolve(editor.cwd ?? process.cwd(), filepath);
+  return fromBasePath === undefined ? editor.path() : editor.path(fromBasePath);
 }
 
 export function normalizePath(filePath: string): string {
@@ -94,6 +97,21 @@ export function getCommonPath(filePath: string | string[]): string {
   }
 
   return path.dirname(filePath);
+}
+
+/**
+ * Base path `copy()`/`copyAsync()` resolve their patterns against, when no
+ * `fromBasePath` is passed. The editor base is preferred over the patterns'
+ * common directory so relative `from` and `to` resolve consistently with the
+ * other methods; the common directory stays the fallback for absolute
+ * patterns, whose relative destination structure it anchors.
+ */
+export function resolveCopyBasePath<EditorFile extends MemFsEditorFile>(
+  editor: MemFsEditorBase<EditorFile>,
+  from: string | string[],
+  fromBasePath: string | undefined,
+): string {
+  return editor.path(fromBasePath ?? editor.cwd ?? getCommonPath(from));
 }
 
 export function globify(inputFilePath: string): string | string[];

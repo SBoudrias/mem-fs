@@ -27,8 +27,9 @@ export function dumpFiles<EditorFile extends MemFsEditorFile>(
   cwd?: string,
   filter?: string | ((file: EditorFile, cwd: string) => boolean),
 ): Record<string, MemFsEditorFileDump> {
-  // The editor cwd only steps in when no cwd is passed here.
-  const resolvedCwd = cwd ?? editor.cwd ?? process.cwd();
+  // The editor base resolves a relative `cwd`; an omitted one dumps relative
+  // to the base itself.
+  const resolvedCwd = editor.path(cwd ?? '');
   const filterFile: (file: EditorFile, cwd: string) => boolean =
     typeof filter === 'string'
       ? createPatternDumpFilter(filter)

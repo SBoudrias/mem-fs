@@ -13,7 +13,6 @@ import { globFiles, globFilesAsync, type GlobOptions } from './glob.ts';
 import { dumpFiles, type MemFsEditorFileDump } from './dump.ts';
 import { deleteFiles } from './delete.ts';
 import { writeInternal, resolveWriteOptions, type WriteOptions } from './write.ts';
-import { resolveEditorPath } from './util.ts';
 import { ejs } from '@mem-fs/ejs';
 import { DEFAULT_JSON, type JSONOptions, type JSONReplacer } from './json.ts';
 import type {
@@ -146,9 +145,19 @@ export class MemFsEditor<
     }
   }
 
+  /**
+   * Resolve the segments into an absolute path, against the editor base set
+   * through `create(store, { cwd })`. The single resolution primitive every
+   * editor method builds on: absolute segments reset the resolution, like
+   * `path.resolve()`.
+   */
+  path(...segments: string[]): string {
+    return path.resolve(this.cwd ?? process.cwd(), ...segments);
+  }
+
   /** Check if a file exists in the store or on disk. */
   exists(filepath: string): boolean {
-    const file = this.store.get(resolveEditorPath(this, filepath));
+    const file = this.store.get(this.path(filepath));
 
     return file.contents !== null;
   }
@@ -184,7 +193,7 @@ export class MemFsEditor<
     options?: { raw?: boolean; defaults?: string | Buffer | null | undefined },
   ): Buffer | string | null | undefined {
     const resolvedOptions = options ?? { raw: false };
-    const file = this.store.get(resolveEditorPath(this, filepath));
+    const file = this.store.get(this.path(filepath));
 
     if (file.contents === null) {
       if ('defaults' in resolvedOptions) {
@@ -238,7 +247,7 @@ export class MemFsEditor<
     // Inline template: no source file, and the file appended to is `to`.
     const { contents: rendered } = render(
       {
-        destinationPath: resolveEditorPath(this, to),
+        destinationPath: this.path(to),
         to,
         contents: Buffer.from(contents),
       },
@@ -272,7 +281,7 @@ export class MemFsEditor<
     // assertion through `unknown`.
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion
     const file = new File({
-      path: resolveEditorPath(this, filepath),
+      path: this.path(filepath),
       contents: newContents,
       stat: resolved.stat,
       editorMetadata: resolved.metadata,

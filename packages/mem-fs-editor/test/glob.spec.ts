@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-deprecated -- intentionally testing the deprecated fromBasePath option */
 import { describe, beforeEach, it, expect } from 'vitest';
 import path from 'node:path';
 import { type MemFsEditor, type MemFsEditorFile, create } from '../src/index.ts';

@@ -32,6 +32,24 @@ describe('#create(store, { cwd })', () => {
     expect(editor.cwd).toBeUndefined();
   });
 
+  it('path() returns the editor base', () => {
+    expect(memFs.path()).toBe(base);
+  });
+
+  it('path() joins segments against the editor base', () => {
+    expect(memFs.path('src', 'a.js')).toBe(path.join(base, 'src', 'a.js'));
+  });
+
+  it('path() lets an absolute segment reset the resolution', () => {
+    expect(memFs.path('src', path.resolve('elsewhere'))).toBe(path.resolve('elsewhere'));
+  });
+
+  it('path() resolves against process.cwd() without an editor cwd', () => {
+    const editor = create(createMemFs<MemFsEditorFile>());
+
+    expect(editor.path('a.js')).toBe(path.resolve('a.js'));
+  });
+
   it('resolves write(), exists() and read() against the cwd', () => {
     memFs.write('file.txt', 'contents');
 
@@ -101,9 +119,10 @@ describe('#create(store, { cwd })', () => {
     memFs.write(path.join(base, 'nested', 'file.txt'), '');
     memFs.write('file.txt', '');
 
-    expect(memFs.glob('*.txt', { fromBasePath: path.join(base, 'nested') })).toEqual([
-      path.join(base, 'nested', 'file.txt'),
-    ]);
+    expect(
+      // oxlint-disable-next-line typescript/no-deprecated -- fromBasePath stays honored while deprecated
+      memFs.glob('*.txt', { fromBasePath: path.join(base, 'nested') }),
+    ).toEqual([path.join(base, 'nested', 'file.txt')]);
   });
 
   it('resolves delete() patterns against the cwd', () => {
@@ -117,6 +136,7 @@ describe('#create(store, { cwd })', () => {
 
   it('lets fromBasePath take precedence over the cwd in delete()', () => {
     memFs.write(path.join(base, 'nested', 'a.txt'), 'a');
+    // oxlint-disable-next-line typescript/no-deprecated -- fromBasePath stays honored while deprecated
     memFs.delete('*.txt', { fromBasePath: path.join(base, 'nested') });
 
     expect(memFs.exists(path.join(base, 'nested', 'a.txt'))).toBe(false);

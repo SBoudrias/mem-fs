@@ -9,12 +9,16 @@ import {
 
 import type { MemFsEditorFile } from './index.ts';
 import type { MemFsEditorBase } from './template.ts';
-import { matchPatterns, normalizePath } from './util.ts';
+import { matchPatterns, normalizePath, resolvePatternBasePath } from './util.ts';
 
 export type GlobOptions = {
   /**
-   * Folder the relative patterns are resolved from, like in `copy`. Defaults
-   * to the editor `cwd` when configured, `process.cwd()` otherwise.
+   * Folder the relative patterns are resolved from.
+   *
+   * @deprecated Resolve the patterns with `editor.path()` (or set the editor
+   * `cwd` through `create(store, { cwd })`, which they already resolve
+   * against) instead of passing a base here. Still honored when provided,
+   * relative bases included.
    */
   fromBasePath?: string;
   /**
@@ -83,13 +87,14 @@ type ResolvedGlob = {
   diskGlobOptions: TinyGlobOptions;
 };
 
-const resolveGlob = (
-  editor: { cwd: string | undefined },
+const resolveGlob = <EditorFile extends MemFsEditorFile>(
+  editor: MemFsEditorBase<EditorFile>,
   patterns: string | string[],
   options: GlobOptions,
 ): ResolvedGlob => {
   assertValidGlobOptions(options);
-  const fromBasePath = path.resolve(options.fromBasePath ?? editor.cwd ?? process.cwd());
+  // oxlint-disable-next-line typescript/no-deprecated -- honoring the option until its removal
+  const fromBasePath = resolvePatternBasePath(editor, options.fromBasePath);
   const patternList = [patterns].flat();
   const diskGlobOptions = {
     ...options.globOptions,
