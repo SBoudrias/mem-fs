@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { clearFileState, isFilePending, markCommitted } from 'mem-fs/state';
+import { clearFileState, isFilePending, markCommitted } from '@mem-fs/core/state';
 import type { MemFsEditorFile } from '../index.ts';
 
 function hasErrorCode(error: unknown): error is { code: string } {

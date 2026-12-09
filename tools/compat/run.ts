@@ -5,7 +5,9 @@
  *
  * For every entry in matrix.json, scaffolds an isolated throwaway project that
  * installs:
- *   - mem-fs, from a tarball packed from this repository (head), and
+ *   - mem-fs and @mem-fs/core (its dependency, which may not be published at
+ *     the version of head), from tarballs packed from this repository (head),
+ *     and
  *   - the pinned published versions of mem-fs-editor (or any other consumer
  *     listed in matrix.json),
  * then runs the shared test suite (tests/*.spec.ts) inside it.
@@ -34,16 +36,21 @@ type MatrixEntry = Record<string, unknown>;
 interface MemFsManifest {
   version: string;
   publishConfig?: Record<string, unknown>;
+  dependencies?: Record<string, string>;
 }
 
-interface PackedMemFs {
+interface PackedPackage {
   tarball: string;
   version: string;
 }
 
+interface PackedMemFs extends PackedPackage {
+  core: PackedPackage;
+}
+
 const compatDir = import.meta.dirname;
 const repoRoot = path.resolve(compatDir, '../..');
-const memFsPackageDir = path.join(repoRoot, 'packages', 'mem-fs');
+const corePackage = '@mem-fs/core';
 
 function run(command: string, args: string[], options: { cwd?: string } = {}): void {
   execFileSync(command, args, { stdio: 'inherit', ...options });
@@ -85,24 +92,50 @@ function readMatrix(filePath: string): MatrixEntry[] {
   return entries;
 }
 
-/** npm pack does not apply `publishConfig`; lerna does it when publishing. */
-function applyPublishConfig(manifest: MemFsManifest): Record<string, unknown> {
-  const { publishConfig, ...rest } = manifest;
-  return { ...rest, ...(publishConfig ? { ...publishConfig, access: undefined } : {}) };
+/**
+ * npm pack does not apply `publishConfig`, nor resolve the `workspace:`
+ * protocol; lerna does both when publishing.
+ */
+function toPublishedManifest(
+  manifest: MemFsManifest,
+  workspaceVersions: Record<string, string>,
+): Record<string, unknown> {
+  const { publishConfig, dependencies, ...rest } = manifest;
+  return {
+    ...rest,
+    ...(dependencies
+      ? {
+          dependencies: Object.fromEntries(
+            Object.entries(dependencies).map(([name, range]) => [
+              name,
+              workspaceVersions[name] ?? range,
+            ]),
+          ),
+        }
+      : {}),
+    ...(publishConfig ? { ...publishConfig, access: undefined } : {}),
+  };
 }
 
-/** Build and pack mem-fs into a tarball matching the published artifact. */
-function packMemFs(stagingDir: string): PackedMemFs {
-  const memFsManifest = readMemFsManifest(path.join(memFsPackageDir, 'package.json'));
+/** Build and pack a package into a tarball matching the published artifact. */
+function packPackage(
+  stagingDir: string,
+  directory: string,
+  workspaceVersions: Record<string, string> = {},
+): PackedPackage {
+  const packageDir = path.join(repoRoot, 'packages', directory);
+  const manifest = readMemFsManifest(path.join(packageDir, 'package.json'));
+  const packDir = path.join(stagingDir, directory);
+  mkdirSync(packDir);
 
-  console.log(`# Building mem-fs@${memFsManifest.version} (dist/)...`);
-  run('yarn', ['exec', 'tsc', '-p', 'packages/mem-fs'], { cwd: repoRoot });
+  console.log(`# Building ${directory}@${manifest.version} (dist/)...`);
+  run('yarn', ['exec', 'tsc', '-p', `packages/${directory}`], { cwd: repoRoot });
 
-  console.log('# Packing mem-fs...');
-  const rawPackDir = path.join(stagingDir, 'raw-pack');
+  console.log(`# Packing ${directory}...`);
+  const rawPackDir = path.join(packDir, 'raw-pack');
   mkdirSync(rawPackDir);
   run('npm', ['pack', '--silent', '--pack-destination', rawPackDir], {
-    cwd: memFsPackageDir,
+    cwd: packageDir,
   });
 
   const rawTarball = readdirSync(rawPackDir).find((file) => file.endsWith('.tgz'));
@@ -110,20 +143,27 @@ function packMemFs(stagingDir: string): PackedMemFs {
     throw new Error('npm pack did not produce a tarball');
   }
 
-  run('tar', ['-xzf', path.join(rawPackDir, rawTarball), '-C', stagingDir]);
+  run('tar', ['-xzf', path.join(rawPackDir, rawTarball), '-C', packDir]);
 
   // The tarball root is a `package/` directory; patch its manifest so imports
   // resolve to the built files exactly like a released version would.
-  const packedManifestPath = path.join(stagingDir, 'package', 'package.json');
+  const packedManifestPath = path.join(packDir, 'package', 'package.json');
   const packedManifest = readMemFsManifest(packedManifestPath);
   writeFileSync(
     packedManifestPath,
-    `${JSON.stringify(applyPublishConfig(packedManifest), null, 2)}\n`,
+    `${JSON.stringify(toPublishedManifest(packedManifest, workspaceVersions), null, 2)}\n`,
   );
 
-  const tarball = path.join(stagingDir, `mem-fs-${memFsManifest.version}.tgz`);
-  run('tar', ['-czf', tarball, 'package'], { cwd: stagingDir });
-  return { tarball, version: memFsManifest.version };
+  const tarball = path.join(stagingDir, `${directory}-${manifest.version}.tgz`);
+  run('tar', ['-czf', tarball, 'package'], { cwd: packDir });
+  return { tarball, version: manifest.version };
+}
+
+/** Pack mem-fs, and @mem-fs/core before it: mem-fs is built over its `dist/`. */
+function packMemFs(stagingDir: string): PackedMemFs {
+  const core = packPackage(stagingDir, 'core');
+  const memFs = packPackage(stagingDir, 'mem-fs', { [corePackage]: core.version });
+  return { ...memFs, core };
 }
 
 function scaffoldProject(entry: MatrixEntry, memFs: PackedMemFs): string {
@@ -136,6 +176,9 @@ function scaffoldProject(entry: MatrixEntry, memFs: PackedMemFs): string {
   const dependencies: Record<string, string> = {
     ...Object.fromEntries(Object.entries(entry).filter(([name]) => name !== '$comment')),
     'mem-fs': path.relative(projectDir, memFs.tarball),
+    // The fixture gives the dependency of the mem-fs tarball too: its version
+    // of head may not be on the registry.
+    [corePackage]: path.relative(projectDir, memFs.core.tarball),
   };
   const manifest = {
     name: 'mem-fs-compat-fixture',

@@ -307,4 +307,4 @@ To plug in a different parser, pass `{ json: { parse, stringify } }` to `create(
 
 ## File state
 
-File-state helpers (`setFileState`, `isFilePending`, `clearFileState`, `markCommitted`, `resetFile`) live in [`mem-fs/state`](../mem-fs/README.md#file-state-mem-fsstate). The `mem-fs-editor/state` subpath is deprecated and kept for backwards compatibility — import directly from `mem-fs/state` instead.
+File-state helpers (`setFileState`, `isFilePending`, `clearFileState`, `markCommitted`, `resetFile`) live in [`@mem-fs/core/state`](../core/README.md#file-state-mem-fscorestate), which `mem-fs/state` exports too. The `mem-fs-editor/state` subpath is deprecated and kept for backwards compatibility — import directly from `@mem-fs/core/state` instead.

@@ -38,6 +38,7 @@
     "tsc": "tsc"
   },
   "dependencies": {
+    "@mem-fs/core": "workspace:*",
     "vinyl": "^3.0.1",
     "vinyl-file": "^5.0.0"
   },

@@ -2,35 +2,24 @@ import { EventEmitter } from 'node:events';
 import path from 'node:path';
 import { vinylFileSync } from 'vinyl-file';
 import File from 'vinyl';
-import { type PipelineTransform, Readable, Transform } from 'node:stream';
+import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import fs from 'node:fs';
+import {
+  isFileTransform,
+  type FileTransform,
+  type PipelineOptions as CorePipelineOptions,
+  type Store as CoreStore,
+  type StreamOptions as CoreStreamOptions,
+} from '@mem-fs/core';
 
-export type FileTransform<StoreFile> = PipelineTransform<
-  AsyncIterable<StoreFile>,
-  StoreFile
->;
+export { isFileTransform, type FileTransform } from '@mem-fs/core';
 
-export type StreamOptions<StoreFile extends { path: string } = File> = {
-  filter?: (file: StoreFile) => boolean;
-};
+export type StreamOptions<StoreFile extends { path: string } = File> =
+  CoreStreamOptions<StoreFile>;
 
-export type PipelineOptions<StoreFile extends { path: string } = File> = {
-  filter?: (file: StoreFile) => boolean;
-  resolveConflict?: (current: StoreFile, newFile: StoreFile) => StoreFile;
-  refresh?: boolean;
-  allowOverride?: boolean;
-};
-
-export function isFileTransform<StoreFile extends { path: string } = File>(
-  transform: PipelineOptions<StoreFile> | FileTransform<StoreFile> | undefined,
-): transform is FileTransform<StoreFile> {
-  return (
-    typeof transform === 'function' ||
-    (typeof transform === 'object' &&
-      ('readable' in transform || 'writable' in transform))
-  );
-}
+export type PipelineOptions<StoreFile extends { path: string } = File> =
+  CorePipelineOptions<StoreFile>;
 
 export function loadFile(filepath: string): File {
   const stat = fs.statSync(filepath, { throwIfNoEntry: false });
@@ -57,8 +46,11 @@ export function loadFile(filepath: string): File {
 }
 
 // EventEmitter is part of the public API (`store.on('change', ...)`)
-// oxlint-disable-next-line unicorn/prefer-event-target
-export class Store<StoreFile extends { path: string } = File> extends EventEmitter {
+export class Store<StoreFile extends { path: string } = File>
+  // oxlint-disable-next-line unicorn/prefer-event-target
+  extends EventEmitter
+  implements CoreStore<StoreFile>
+{
   private store = new Map<string, StoreFile>();
 
   get(filepath: string): StoreFile {

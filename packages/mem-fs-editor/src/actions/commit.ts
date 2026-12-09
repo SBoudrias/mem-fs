@@ -1,9 +1,9 @@
-import { isFileTransform, type FileTransform, type PipelineOptions } from 'mem-fs';
+import { isFileTransform, type FileTransform, type PipelineOptions } from '@mem-fs/core';
 import type { MemFsEditorFile } from '../index.ts';
 import type { MemFsEditorBase } from '../template.ts';
 
 import { createCommitTransform } from '../transform.ts';
-import { isFilePending } from 'mem-fs/state';
+import { isFilePending } from '@mem-fs/core/state';
 
 async function commit<EditorFile extends MemFsEditorFile>(
   this: MemFsEditorBase<EditorFile>,

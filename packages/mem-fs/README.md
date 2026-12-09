@@ -63,6 +63,8 @@ If no transform is passed, files references are updated.
 
 `mem-fs/state` provides five lifecycle helpers for the file-state fields stored on file objects (`state`, `stateCleared`, `committed`, and `isNew`). Tools sharing a `mem-fs` store (such as `mem-fs-editor` and conflict resolvers) use these fields to coordinate pending changes and commits without depending on an editor. Read the fields directly on `StatefulFile` (`file.state`, `file.stateCleared`, `file.committed`).
 
+It is the file-state contract of [`@mem-fs/core`](../core/README.md#file-state-mem-fscorestate), exported again: a tool which doesn't create a store can take it from `@mem-fs/core/state`, without depending on `mem-fs`.
+
 ```js
 import { create } from 'mem-fs';
 import { isFilePending, markCommitted, setFileState } from 'mem-fs/state';

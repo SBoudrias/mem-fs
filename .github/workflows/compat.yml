@@ -8,6 +8,7 @@ on:
   pull_request:
     paths:
       - 'packages/mem-fs/**'
+      - 'packages/core/**'
       - 'tools/compat/**'
       - '.github/workflows/compat.yml'
   schedule:

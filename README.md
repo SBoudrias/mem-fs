@@ -6,6 +6,7 @@ This repository publishes four packages:
 
 - [`mem-fs`](./packages/mem-fs/README.md): a vinyl-backed in-memory file store.
 - [`mem-fs-editor`](./packages/mem-fs-editor/README.md): high-level read, write, copy, template, and commit helpers built on top of `mem-fs`.
+- [`@mem-fs/core`](./packages/core/README.md): the store types and the file-state contract shared by `mem-fs` and the tools working on a store.
 - [`@mem-fs/jsonc`](./packages/jsonc/README.md): comment-preserving JSONC adapter for `mem-fs-editor`.
 - [`@mem-fs/ejs`](./packages/ejs/README.md): default EJS template engine for `mem-fs-editor`.
 

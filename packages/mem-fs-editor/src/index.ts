@@ -1,5 +1,5 @@
-import type { Store } from 'mem-fs';
-import type { StatefulFile } from 'mem-fs/state';
+import type { Store } from '@mem-fs/core';
+import type { StatefulFile } from '@mem-fs/core/state';
 import assert from 'node:assert';
 import type fs from 'node:fs';
 import { EOL } from 'node:os';
@@ -62,7 +62,7 @@ function resolveCopyTplOptions<
   return options;
 }
 
-export type { PipelineOptions, FileTransform } from 'mem-fs';
+export type { PipelineOptions, FileTransform } from '@mem-fs/core';
 export type { GlobOptions } from './glob.ts';
 
 export interface MemFsEditorFile extends StatefulFile {

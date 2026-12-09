@@ -727,6 +727,17 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@mem-fs/core@workspace:*, @mem-fs/core@workspace:packages/core":
+  version: 0.0.0-use.local
+  resolution: "@mem-fs/core@workspace:packages/core"
+  peerDependencies:
+    "@types/node": ">=18"
+  peerDependenciesMeta:
+    "@types/node":
+      optional: true
+  languageName: unknown
+  linkType: soft
+
 "@mem-fs/ejs@workspace:*, @mem-fs/ejs@workspace:packages/ejs":
   version: 0.0.0-use.local
   resolution: "@mem-fs/ejs@workspace:packages/ejs"
@@ -3495,6 +3506,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "mem-fs-editor@workspace:packages/mem-fs-editor"
   dependencies:
+    "@mem-fs/core": "workspace:*"
     "@mem-fs/ejs": "workspace:*"
     "@types/debug": "npm:^4.1.12"
     "@types/deep-extend": "npm:^0.6.2"
@@ -3509,7 +3521,6 @@ __metadata:
     vinyl: "npm:^3.0.1"
   peerDependencies:
     "@types/node": ">=20"
-    mem-fs: ">=6.1.0"
   peerDependenciesMeta:
     "@types/node":
       optional: true
@@ -3520,6 +3531,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "mem-fs@workspace:packages/mem-fs"
   dependencies:
+    "@mem-fs/core": "workspace:*"
     vinyl: "npm:^3.0.1"
     vinyl-file: "npm:^5.0.0"
   peerDependencies:
