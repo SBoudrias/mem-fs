@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type ejsEngine from 'ejs';
-import { afterEach, beforeEach, describe, expect, expectTypeOf, it } from 'vitest';
+import ejsEngine from 'ejs';
+import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { ejs } from '../src/index.ts';
 
 describe('@mem-fs/ejs', () => {
@@ -13,7 +13,52 @@ describe('@mem-fs/ejs', () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  describe('destination path', () => {
+    it('does not render a destination path without EJS tags', async () => {
+      const compile = vi.spyOn(ejsEngine.Template.prototype, 'compile');
+      const { render, renderAsync } = ejs();
+      const binary = Buffer.from([0, 1, 2, 255]);
+      const file = {
+        sourcePath: '/templates/blob.bin.ejs',
+        destinationPath: '/out/blob (1) [2] {3}.bin.ejs',
+        to: '/out',
+        contents: binary,
+      };
+      const expected = { path: '/out/blob (1) [2] {3}.bin', contents: binary };
+
+      expect(render(file, {})).toEqual(expected);
+      await expect(renderAsync(file, {})).resolves.toEqual(expected);
+      expect(compile).not.toHaveBeenCalled();
+    });
+
+    it('renders a destination path with an EJS delimiter or with rmWhitespace', async () => {
+      const { render, renderAsync } = ejs();
+      const file = {
+        sourcePath: '/templates/blob.bin',
+        destinationPath: '/out/100%%>.bin',
+        to: '/out',
+        contents: Buffer.from([0, 1, 2, 255]),
+      };
+      // EJS drops a closing tag without an opening one.
+      const strayClosingTag = { ...file, destinationPath: '/out/a%>b.bin' };
+      const trailingSpace = { ...file, destinationPath: '/out/blob.bin ' };
+
+      expect(render(file, {}).path).toBe('/out/100%>.bin');
+      await expect(renderAsync(file, {})).resolves.toMatchObject({
+        path: '/out/100%>.bin',
+      });
+      expect(render(strayClosingTag, {}).path).toBe('/out/ab.bin');
+      await expect(renderAsync(strayClosingTag, {})).resolves.toMatchObject({
+        path: '/out/ab.bin',
+      });
+      expect(render(trailingSpace, {}, { rmWhitespace: true }).path).toBe(
+        '/out/blob.bin',
+      );
+    });
   });
 
   it('exposes ejs.Options on render() and renderAsync()', () => {
