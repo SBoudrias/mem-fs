@@ -1858,7 +1858,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/vinyl@npm:^2.0.12, @types/vinyl@npm:^2.0.7":
+"@types/vinyl@npm:^2.0.12":
   version: 2.0.12
   resolution: "@types/vinyl@npm:2.0.12"
   dependencies:
@@ -2743,13 +2743,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"first-chunk-stream@npm:^5.0.0":
-  version: 5.0.0
-  resolution: "first-chunk-stream@npm:5.0.0"
-  checksum: 10/78454db2f34ecea32b36216b758cfec8163b8c887ed1b708aed15c857bbe1ed7cf41a166ed064ab1a4fff54496b22f8eda2ad9b9ba90f09d289f8f514d452758
-  languageName: node
-  linkType: hard
-
 "fs-minipass@npm:^3.0.0":
   version: 3.0.3
   resolution: "fs-minipass@npm:3.0.3"
@@ -3520,8 +3513,8 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "mem-fs@workspace:packages/mem-fs"
   dependencies:
+    strip-bom-buf: "npm:^3.0.1"
     vinyl: "npm:^3.0.1"
-    vinyl-file: "npm:^5.0.0"
   peerDependencies:
     "@types/node": ">=18"
     "@types/vinyl": ^2.0.12
@@ -4616,22 +4609,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"strip-bom-buf@npm:^3.0.0, strip-bom-buf@npm:^3.0.1":
+"strip-bom-buf@npm:^3.0.1":
   version: 3.0.1
   resolution: "strip-bom-buf@npm:3.0.1"
   dependencies:
     is-utf8: "npm:^0.2.1"
   checksum: 10/eeee3d7bfdeec5ad901b61675145d3f0b3c5df95dfb50c3cffd0e38afa897ded90ccbd61949cf66507ec4b56d747d90cd10874b39b63affe61310c48d4f47ebf
-  languageName: node
-  linkType: hard
-
-"strip-bom-stream@npm:^5.0.0":
-  version: 5.0.0
-  resolution: "strip-bom-stream@npm:5.0.0"
-  dependencies:
-    first-chunk-stream: "npm:^5.0.0"
-    strip-bom-buf: "npm:^3.0.0"
-  checksum: 10/ce0099e832ab1587a6dc21bac15a8aa8da612d5565e496e8e2b86d134b3a05dec5c5480ad3d17dd78eaab58417d4c3b4bf611e07121f829377b793f119a69e5b
   languageName: node
   linkType: hard
 
@@ -5001,19 +4984,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"vinyl-file@npm:^5.0.0":
-  version: 5.0.0
-  resolution: "vinyl-file@npm:5.0.0"
-  dependencies:
-    "@types/vinyl": "npm:^2.0.7"
-    strip-bom-buf: "npm:^3.0.1"
-    strip-bom-stream: "npm:^5.0.0"
-    vinyl: "npm:^3.0.0"
-  checksum: 10/156eba602500be74e6ab920458db54dc01728699b8a3a6701b545aac5bb5e3fb8be21bcb7ba6872a87b101897bba67219ae2f91216dca1b676c5cb09cf61dcaf
-  languageName: node
-  linkType: hard
-
-"vinyl@npm:^3.0.0, vinyl@npm:^3.0.1":
+"vinyl@npm:^3.0.1":
   version: 3.0.1
   resolution: "vinyl@npm:3.0.1"
   dependencies:
