@@ -52,7 +52,15 @@ export function statFile<EditorFile extends MemFsEditorFile>(
     return pending.stat;
   }
 
-  return fs.statSync(resolvedPath, { throwIfNoEntry: false });
+  try {
+    return fs.statSync(resolvedPath);
+  } catch (error) {
+    if (isMissingPathError(error)) {
+      return undefined;
+    }
+
+    throw error;
+  }
 }
 
 /**

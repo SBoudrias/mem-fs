@@ -123,27 +123,25 @@ describe.each(['sync', 'async'] as const)('effective stat (%s)', (mode) => {
     expect(isStatFile(fileStat)).toBe(true);
     expect(isStatDirectory(dirStat)).toBe(true);
   });
-});
-
-describe('statFileAsync() error propagation', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
 
   it('rethrows non-missing filesystem errors', async () => {
-    const memFs = create(createMemFs<MemFsEditorFile>());
     const permissionError = Object.assign(new Error('permission denied'), {
       code: 'EACCES',
     });
-    vi.spyOn(fsPromises, 'stat').mockRejectedValueOnce(permissionError);
+    if (mode === 'sync') {
+      vi.spyOn(fs, 'statSync').mockImplementationOnce(() => {
+        throw permissionError;
+      });
+    } else {
+      vi.spyOn(fsPromises, 'stat').mockRejectedValueOnce(permissionError);
+    }
 
-    await expect(statFileAsync(memFs, getFixture('file-a.txt'))).rejects.toBe(
-      permissionError,
-    );
+    await expect(
+      Promise.resolve().then(() => resolveStat(memFs, getFixture('file-a.txt'))),
+    ).rejects.toBe(permissionError);
   });
 
-  it('rethrows non-object errors', async () => {
-    const memFs = create(createMemFs<MemFsEditorFile>());
+  it('rethrows non-object errors in async stat', async () => {
     vi.spyOn(fsPromises, 'stat').mockRejectedValueOnce('unexpected');
 
     await expect(statFileAsync(memFs, getFixture('file-a.txt'))).rejects.toBe(
