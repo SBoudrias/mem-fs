@@ -13,9 +13,9 @@ import type { MemFsEditor, MemFsEditorFile, VinylMemFsEditorFile } from './index
 import type { MemFsEditorBase } from './template.ts';
 import {
   resolveFromPaths,
-  getCommonPath,
   globify,
   normalizePath,
+  resolveCopyBasePath,
   resolveGlobOptions,
   type ResolvedFrom,
 } from './util.ts';
@@ -23,8 +23,11 @@ import { writeInternal } from './write.ts';
 
 const debug = createDebug('mem-fs-editor:copy-async');
 
-async function getOneFile(filepath: string): Promise<string | undefined> {
-  const resolved = path.resolve(filepath);
+async function getOneFile<EditorFile extends MemFsEditorFile>(
+  editor: MemFsEditorBase<EditorFile>,
+  filepath: string,
+): Promise<string | undefined> {
+  const resolved = editor.path(filepath);
   try {
     const stats = await fsPromises.stat(resolved);
     return stats.isFile() ? resolved : undefined;
@@ -74,6 +77,12 @@ export type CopyAsyncOptions<
    */
   globOptions?: NonNullable<GlobOptions['globOptions']>;
   ignoreNoMatch?: boolean;
+  /**
+   * Base the patterns resolve against, and the root the relative
+   * destination structure is computed from. Defaults to the editor base (see
+   * `resolveCopyBasePath`), so it is mostly useful to copy from a folder
+   * outside it.
+   */
   fromBasePath?: string;
 };
 
@@ -95,7 +104,7 @@ async function copySingleAsync<
   to: string,
   options: CopySingleAsyncOptions<TransformData, TransformOptions> = {},
 ): Promise<void> {
-  const resolvedFrom = path.resolve(from);
+  const resolvedFrom = editor.path(from);
 
   debug('Copying %s to %s with %o', resolvedFrom, to, options);
 
@@ -108,7 +117,7 @@ async function copySingleAsync<
     transformData,
   } = options;
   const { path: destinationPath, contents } = await fileTransform({
-    destinationPath: path.resolve(to),
+    destinationPath: editor.path(to),
     sourcePath: resolvedFrom,
     contents: file.contents,
     ...(transformOptions !== undefined && { options: transformOptions }),
@@ -155,7 +164,7 @@ export async function copyFilesAsync<
   options: CopyAsyncOptions<TransformData, TransformOptions> = {},
 ): Promise<void> {
   assertValidGlobOptions(options);
-  const resolvedTo = path.resolve(to);
+  const resolvedTo = editor.path(to);
   const { noGlob = false } = options;
   const hasGlobOptions = Boolean(options.globOptions);
   assert.ok(
@@ -164,13 +173,15 @@ export async function copyFilesAsync<
   );
 
   if (typeof from === 'string') {
-    const oneFile = await getOneFile(from);
+    const oneFile = await getOneFile(editor, from);
     if (oneFile != null) {
       return copySingleAsync(editor, oneFile, resolvedTo, options);
     }
   }
 
-  const { fromBasePath = getCommonPath(from) } = options;
+  // The base the patterns resolve against: an explicit `fromBasePath`, the
+  // editor base, or the patterns' common directory (see `resolveCopyBasePath`).
+  const fromBasePath = resolveCopyBasePath(editor, from, options.fromBasePath);
   const resolvedFromPaths = resolveFromPaths({ from, fromBasePath });
   const hasDynamicPattern = resolvedFromPaths.some((f) =>
     isDynamicPattern(normalizePath(f.from)),
@@ -196,6 +207,7 @@ export async function copyFilesAsync<
     const patterns = globResolved.flatMap((file) => globify(file.from));
     files.push(
       ...(await editor.globAsync(patterns, {
+        // oxlint-disable-next-line typescript/no-deprecated -- honoring the option until its removal
         fromBasePath,
         ...(options.globOptions !== undefined && { globOptions: options.globOptions }),
       })),

@@ -3,6 +3,9 @@ import path from 'node:path';
 import { isDynamicPattern } from 'tinyglobby';
 import picomatch from 'picomatch';
 
+import type { MemFsEditorFile } from './index.ts';
+import type { MemFsEditorBase } from './template.ts';
+
 const SLASH_SPLIT_RE = /[\/\\]+/v;
 const ABSOLUTE_PATH_RE = /^(?:[A-Za-z]:)?[\/\\]/v;
 const WIN32_NAMESPACE_RE = /^\\\\[?.]\\/v;
@@ -82,6 +85,21 @@ export function getCommonPath(filePath: string | string[]): string {
   }
 
   return path.dirname(filePath);
+}
+
+/**
+ * Base path `copy()`/`copyAsync()` resolve their patterns against, when no
+ * `fromBasePath` is passed. The editor base is preferred over the patterns'
+ * common directory so relative `from` and `to` resolve consistently with the
+ * other methods; the common directory stays the fallback for absolute
+ * patterns, whose relative destination structure it anchors.
+ */
+export function resolveCopyBasePath<EditorFile extends MemFsEditorFile>(
+  editor: MemFsEditorBase<EditorFile>,
+  from: string | string[],
+  fromBasePath: string | undefined,
+): string {
+  return editor.path(fromBasePath ?? editor.cwd ?? getCommonPath(from));
 }
 
 export function globify(inputFilePath: string): string | string[];

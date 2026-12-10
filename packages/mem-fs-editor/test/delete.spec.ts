@@ -98,6 +98,7 @@ describe('#delete()', () => {
   it('resolves patterns relative to fromBasePath', () => {
     const fromBasePath = getFixture();
     memFs.write(path.join(fromBasePath, 'file-tpl-new.txt'), 'new');
+    // oxlint-disable-next-line typescript/no-deprecated -- fromBasePath stays honored while deprecated
     memFs.delete(['file-tpl*.txt', '!file-tpl.txt'], { fromBasePath });
 
     expect(memFs.exists(getFixture('file-tpl.txt'))).toBe(true);

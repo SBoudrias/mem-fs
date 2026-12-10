@@ -138,7 +138,6 @@ describe('getChange()', () => {
 
     const file = path.join(output, 'same-mode.txt');
     fs.writeFileSync(file, 'same contents');
-    memFs.read(file);
 
     memFs.write(file, 'same contents', { stat: fs.statSync(file) });
 

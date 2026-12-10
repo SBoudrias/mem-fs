@@ -242,8 +242,9 @@ describe('#processChanges()', () => {
     const file = path.join(output, 'unchanged.txt');
     fs.writeFileSync(file, 'same contents');
     memFs.read(file);
-    // A write with identical contents still marks the file as modified
-    // (backwards compatible behavior).
+    // A file modified and then reverted back to the disk contents stays staged
+    // as modified, with changed: false.
+    memFs.write(file, 'temporary');
     memFs.write(file, 'same contents');
 
     const changes = await collectChanges(memFs);
@@ -291,7 +292,6 @@ describe('#processChanges()', () => {
 
     const file = path.join(output, 'same-mode.txt');
     fs.writeFileSync(file, 'same contents');
-    memFs.read(file);
 
     const onDiskStat = fs.statSync(file);
     memFs.write(file, 'same contents', { stat: onDiskStat });

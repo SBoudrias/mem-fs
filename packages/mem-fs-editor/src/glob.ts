@@ -12,7 +12,14 @@ import type { MemFsEditorBase } from './template.ts';
 import { matchPatterns, normalizePath } from './util.ts';
 
 export type GlobOptions = {
-  /** Folder the relative patterns are resolved from, like in `copy`, defaults to `process.cwd()`. */
+  /**
+   * Folder the relative patterns are resolved from.
+   *
+   * @deprecated Resolve the patterns with `editor.path()` (or set the editor
+   * `cwd` through `create(store, { cwd })`, which they already resolve
+   * against) instead of passing a base here. Still honored when provided,
+   * relative bases included.
+   */
   fromBasePath?: string;
   /**
    * Glob options. `braceExpansion`, `caseSensitiveMatch`, `dot`, `extglob` and `globstar` apply to the disk and the
@@ -80,9 +87,14 @@ type ResolvedGlob = {
   diskGlobOptions: TinyGlobOptions;
 };
 
-const resolveGlob = (patterns: string | string[], options: GlobOptions): ResolvedGlob => {
+const resolveGlob = <EditorFile extends MemFsEditorFile>(
+  editor: MemFsEditorBase<EditorFile>,
+  patterns: string | string[],
+  options: GlobOptions,
+): ResolvedGlob => {
   assertValidGlobOptions(options);
-  const fromBasePath = path.resolve(options.fromBasePath ?? process.cwd());
+  // oxlint-disable-next-line typescript/no-deprecated -- honoring the option until its removal
+  const fromBasePath = editor.path(options.fromBasePath);
   const patternList = [patterns].flat();
   const diskGlobOptions = {
     ...options.globOptions,
@@ -139,7 +151,7 @@ export function globFiles<EditorFile extends MemFsEditorFile>(
   patterns: string | string[],
   options: GlobOptions,
 ): string[] {
-  const resolved = resolveGlob(patterns, options);
+  const resolved = resolveGlob(editor, patterns, options);
   return matchFiles(
     editor,
     globDiskSync(resolved.patternList, resolved.diskGlobOptions),
@@ -153,7 +165,7 @@ export async function globFilesAsync<EditorFile extends MemFsEditorFile>(
   patterns: string | string[],
   options: GlobOptions,
 ): Promise<string[]> {
-  const resolved = resolveGlob(patterns, options);
+  const resolved = resolveGlob(editor, patterns, options);
   return matchFiles(
     editor,
     await globDisk(resolved.patternList, resolved.diskGlobOptions),
