@@ -8,6 +8,9 @@ import { type MemFsEditor, type MemFsEditorFile, create } from '../src/index.ts'
 describe('#dump()', () => {
   let testDir: string;
   let memFs: MemFsEditor;
+  // The dumped paths, sorted: the store order is not what these tests check.
+  const dumpKeys = (cwd: string, pattern: string): string[] =>
+    Object.keys(memFs.dump(path.join(testDir, cwd), pattern)).toSorted();
 
   beforeEach(async () => {
     const subdir = 'foo';
@@ -83,6 +86,38 @@ describe('#dump()', () => {
           },
         }
       `);
+    });
+  });
+
+  describe('with a relative pattern', () => {
+    it('matches the paths relative to cwd, like the keys of the dump', () => {
+      expect(dumpKeys('.', 'foo/*committed')).toEqual([
+        'foo/committed',
+        'foo/not-committed',
+      ]);
+      expect(dumpKeys('foo', '*committed')).toEqual(['committed', 'not-committed']);
+    });
+
+    it('does not match a path outside cwd with **', () => {
+      expect(dumpKeys('bar', '**/*committed')).toEqual([]);
+      expect(dumpKeys('bar', '../foo/*committed')).toEqual([
+        '../foo/committed',
+        '../foo/not-committed',
+      ]);
+    });
+  });
+
+  describe('with an absolute pattern', () => {
+    it('matches the absolute paths', () => {
+      const pattern = path.join(testDir, 'foo/not-*');
+
+      expect(dumpKeys('foo', pattern)).toEqual(['not-committed', 'not-committed-delete']);
+      expect(dumpKeys('foo', `!${pattern}`)).toEqual([
+        'committed',
+        'committed-changed',
+        'committed-delete',
+        'committed-delete-changed',
+      ]);
     });
   });
 

@@ -270,6 +270,7 @@ When metadata is not provided, behavior is unchanged and no `editorMetadata` is 
 Dump files to compare expected result.
 Provide a `cwd` for relative path. Allows to omit temporary path.
 Provide a `filter` function or a pattern to focus on specific files.
+A relative pattern matches the paths relative to `cwd`, the keys of the dump (`**` does not match a file outside `cwd`); an absolute pattern matches the absolute paths.
 `dump` returns only modified (committed or not) files when no filter or a pattern is provided.
 
 ## Templates
