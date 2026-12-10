@@ -23,6 +23,7 @@ export const isMemFsEditorFileEqual = (a: CompareFile, b: CompareFile): boolean 
 export function writeInternal<EditorFile extends MemFsEditorFile>(
   store: Store<EditorFile>,
   file: EditorFile,
+  { force = false }: Pick<WriteOptions, 'force'> = {},
 ): void {
   if (store.existsInMemory(file.path)) {
     // Merge the write onto the existing file so custom properties added by earlier
@@ -30,10 +31,14 @@ export function writeInternal<EditorFile extends MemFsEditorFile>(
     const existingFile = store.get(file.path);
     // Writing identical contents to a file already in the store keeps its current
     // state, so `commit()` leaves unchanged files untouched on disk. A deleted file
-    // is always written back, and differing contents or mode mark the file as
-    // modified. editorMetadata never reaches the disk, so a write only carrying it
-    // is merged without marking the file modified.
-    if (existingFile.state === 'deleted' || !isMemFsEditorFileEqual(existingFile, file)) {
+    // or a forced write is always written back, and differing contents or mode mark
+    // the file as modified. editorMetadata never reaches the disk, so a write only
+    // carrying it is merged without marking the file modified.
+    if (
+      force ||
+      existingFile.state === 'deleted' ||
+      !isMemFsEditorFileEqual(existingFile, file)
+    ) {
       const { contents, stat } = file;
       setFileState(existingFile, 'modified');
       Object.assign(existingFile, {
@@ -61,6 +66,11 @@ export function writeInternal<EditorFile extends MemFsEditorFile>(
 export type WriteOptions = {
   stat?: fs.Stats;
   metadata?: Record<string, unknown>;
+  /**
+   * Mark the file as modified even when the contents are identical to the file
+   * in the store, so `commit()` passes it through the pipeline and writes it.
+   */
+  force?: boolean;
 };
 
 export function resolveWriteOptions(options?: fs.Stats | WriteOptions): WriteOptions {

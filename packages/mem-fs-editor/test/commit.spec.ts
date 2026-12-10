@@ -176,6 +176,21 @@ describe('#commit()', () => {
     expect(fs.statSync(file).mtimeMs).toBeLessThan(Date.now() - 30_000);
   });
 
+  it('rewrites a file when identical contents were written over the disk version with force', async () => {
+    const file = path.join(output, 'forced.txt');
+    fs.mkdirSync(output, { recursive: true });
+    fs.writeFileSync(file, 'same content');
+    const oldTime = new Date(Date.now() - 60_000);
+    fs.utimesSync(file, oldTime, oldTime);
+
+    memFs.read(file);
+    memFs.write(file, 'same content', { force: true });
+    await memFs.commit();
+
+    expect(fs.readFileSync(file, 'utf8')).toBe('same content');
+    expect(fs.statSync(file).mtimeMs).toBeGreaterThan(Date.now() - 30_000);
+  });
+
   it('rewrites a file when different contents were written over the disk version', async () => {
     const file = path.join(output, 'changed.txt');
     fs.mkdirSync(output, { recursive: true });

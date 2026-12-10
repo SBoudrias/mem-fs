@@ -76,6 +76,9 @@ Optionally pass an `options` object:
 
 - `options.stat`: A `fs.Stats` object to attach to the file.
 - `options.metadata`: An arbitrary object attached to the file as `editorMetadata`, available during `store.each()` and commit transforms. See [File metadata](#file-metadata).
+- `options.force`: Mark the file as modified even when the new contents are identical to the file in memory, so `commit()` passes it through the pipeline and writes it.
+
+Writing contents identical to the file already in memory (or loaded from disk) keeps the file's state, so `commit()` leaves it untouched; pass `options.force` to have it committed anyway.
 
 > **Deprecated:** Passing a bare `fs.Stats` as the third argument (`write(filepath, contents, stat)`) is deprecated. Use the `WriteOptions` object form instead: `write(filepath, contents, { stat })`.
 

@@ -295,7 +295,7 @@ export class MemFsEditor<
       editorMetadata: resolved.metadata,
     }) as unknown as EditorFile;
 
-    writeInternal(this.store, file);
+    writeInternal(this.store, file, resolved);
 
     return contents.toString();
   }
