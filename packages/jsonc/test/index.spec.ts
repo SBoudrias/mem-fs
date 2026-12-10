@@ -21,6 +21,9 @@ const tsconfigJSONC = `{
 }
 `;
 
+const drop = (key: string, value: unknown): unknown =>
+  key === 'drop' ? undefined : value;
+
 describe('@mem-fs/jsonc', () => {
   let fs: MemFsEditor;
 
@@ -190,6 +193,37 @@ describe('@mem-fs/jsonc', () => {
     );
   });
 
+  it('applies the replacer and toJSON() when patching, as for a new file', () => {
+    fs.write(tsconfigPath, '{\n  // keep\n  "keep": 0,\n  "nested": { "a": 1 }\n}\n');
+    fs.writeJSON(tsconfigPath, { keep: 1, drop: 2, nested: { a: 1 } }, drop);
+
+    expect(fs.read(tsconfigPath)).toBe(
+      '{\n  // keep\n  "keep": 1,\n  "nested": { "a": 1 }\n}\n',
+    );
+
+    fs.writeJSON(tsconfigPath, { keep: 2, drop: 2, nested: { a: 1 } }, [
+      'keep',
+      'nested',
+      'a',
+    ]);
+
+    expect(fs.read(tsconfigPath)).toBe(
+      '{\n  // keep\n  "keep": 2,\n  "nested": { "a": 1 }\n}\n',
+    );
+
+    fs.extendJSON(tsconfigPath, { drop: 3 }, drop);
+
+    expect(fs.read(tsconfigPath)).toBe(
+      '{\n  // keep\n  "keep": 2,\n  "nested": { "a": 1 }\n}\n',
+    );
+
+    fs.writeJSON(tsconfigPath, { keep: 2, nested: { toJSON: () => ({ a: 3 }) } });
+
+    expect(fs.read(tsconfigPath)).toBe(
+      '{\n  // keep\n  "keep": 2,\n  "nested": { "a": 3 }\n}\n',
+    );
+  });
+
   it('preserves a leading BOM and CRLF line endings', () => {
     const crlf = `\uFEFF{\r\n  // keep\r\n  "a": 1\r\n}\r\n`;
     fs.write(tsconfigPath, crlf);
@@ -208,5 +242,17 @@ describe('@mem-fs/jsonc', () => {
     expect(stringify({ a: 2 }, { originalText: '{ /* ok */ "a": 1 }' })).toBe(
       '{ /* ok */ "a": 2 }',
     );
+  });
+
+  it('throws when patching with a value that has no JSON', () => {
+    expect(() =>
+      stringify(
+        { a: 2 },
+        {
+          originalText: '{ "a": 1 }',
+          replacer: (key, value) => (key === '' ? undefined : value),
+        },
+      ),
+    ).toThrow('Can not delete in empty document');
   });
 });
