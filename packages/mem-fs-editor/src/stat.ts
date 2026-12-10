@@ -9,38 +9,58 @@ type EffectiveStat<EditorFile extends MemFsEditorFile = MemFsEditorFile> =
   | fs.Stats
   | NonNullable<EditorFile['stat']>;
 
-function isMissingPathError(error: unknown): boolean {
-  return (
-    typeof error === 'object' &&
-    error != null &&
-    'code' in error &&
-    (error.code === 'ENOENT' || error.code === 'ENOTDIR')
-  );
-}
+type PendingResolution<EditorFile extends MemFsEditorFile> =
+  | { kind: 'resolved'; stat: NonNullable<EditorFile['stat']> | undefined }
+  | { kind: 'fallback-file' }
+  | { kind: 'disk' };
 
 function resolvePendingStat<EditorFile extends MemFsEditorFile>(
   editor: MemFsEditorBase<EditorFile>,
   resolvedPath: string,
-):
-  | { pending: true; stat: NonNullable<EditorFile['stat']> | undefined }
-  | { pending: false } {
+): PendingResolution<EditorFile> {
   if (editor.store.existsInMemory(resolvedPath)) {
     const file = editor.store.get(resolvedPath);
     if (isFilePending(file)) {
-      return {
-        pending: true,
-        stat: file.state === 'deleted' ? undefined : (file.stat ?? undefined),
-      };
+      if (file.state === 'deleted') {
+        return { kind: 'resolved', stat: undefined };
+      }
+
+      if (file.stat != null) {
+        return { kind: 'resolved', stat: file.stat };
+      }
+
+      // `commit()` preserves the existing disk file's mode when a modified
+      // file carries no stat, so fall back to disk only when disk holds a
+      // regular file (never when the pending file replaces a directory).
+      return { kind: 'fallback-file' };
     }
   }
 
-  return { pending: false };
+  return { kind: 'disk' };
+}
+
+function statDiskSync(resolvedPath: string): fs.Stats | undefined {
+  try {
+    return fs.statSync(resolvedPath);
+  } catch {
+    return undefined;
+  }
+}
+
+async function statDiskAsync(resolvedPath: string): Promise<fs.Stats | undefined> {
+  try {
+    return await fsPromises.stat(resolvedPath);
+  } catch {
+    return undefined;
+  }
 }
 
 /**
  * Resolve the effective stat of `filepath`: when a pending file exists in the
- * store, return its stat (`undefined` for pending deletes or when no stat is
- * attached); otherwise return the on-disk `fs.Stats`, or `undefined` if absent.
+ * store, return `undefined` for pending deletes, `file.stat` when attached, or
+ * the on-disk stat when modifying an existing regular disk file (`commit()`
+ * preserves its mode). Otherwise return the on-disk `fs.Stats`, or `undefined`
+ * when absent or inaccessible.
  */
 export function statFile<EditorFile extends MemFsEditorFile>(
   editor: MemFsEditorBase<EditorFile>,
@@ -48,19 +68,16 @@ export function statFile<EditorFile extends MemFsEditorFile>(
 ): EffectiveStat<EditorFile> | undefined {
   const resolvedPath = editor.path(filepath);
   const pending = resolvePendingStat(editor, resolvedPath);
-  if (pending.pending) {
+  if (pending.kind === 'resolved') {
     return pending.stat;
   }
 
-  try {
-    return fs.statSync(resolvedPath);
-  } catch (error) {
-    if (isMissingPathError(error)) {
-      return undefined;
-    }
-
-    throw error;
+  const diskStat = statDiskSync(resolvedPath);
+  if (pending.kind === 'fallback-file') {
+    return diskStat?.isFile() === true ? diskStat : undefined;
   }
+
+  return diskStat;
 }
 
 /**
@@ -72,19 +89,16 @@ export async function statFileAsync<EditorFile extends MemFsEditorFile>(
 ): Promise<EffectiveStat<EditorFile> | undefined> {
   const resolvedPath = editor.path(filepath);
   const pending = resolvePendingStat(editor, resolvedPath);
-  if (pending.pending) {
+  if (pending.kind === 'resolved') {
     return pending.stat;
   }
 
-  try {
-    return await fsPromises.stat(resolvedPath);
-  } catch (error) {
-    if (isMissingPathError(error)) {
-      return undefined;
-    }
-
-    throw error;
+  const diskStat = await statDiskAsync(resolvedPath);
+  if (pending.kind === 'fallback-file') {
+    return diskStat?.isFile() === true ? diskStat : undefined;
   }
+
+  return diskStat;
 }
 
 export function isStatFile(stat?: { mode?: number; isFile?: () => boolean }): boolean {

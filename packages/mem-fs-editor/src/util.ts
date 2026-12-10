@@ -143,9 +143,9 @@ export function globify<EditorFile extends MemFsEditorFile>(
   const statTarget =
     basePath === undefined ? inputFilePath : path.resolve(basePath, inputFilePath);
   const stats = statFile(editor, statTarget);
-  if (stats === undefined) {
-    // The target of a pattern that is not a glob and has no effective stat is
-    // ambiguous. As such, match both files and directories.
+  if (stats === undefined || !('isFile' in stats)) {
+    // The target of a pattern that is not a glob and has no effective stat
+    // with file-type predicates is ambiguous. Match both files and directories.
     return [filePath, normalizePath(path.join(filePath, '**'))];
   }
 
@@ -155,12 +155,6 @@ export function globify<EditorFile extends MemFsEditorFile>(
 
   if (isStatDirectory(stats)) {
     return normalizePath(path.join(filePath, '**'));
-  }
-
-  if (!('isFile' in stats)) {
-    // A pending store file with a mode-only stat object has no file-type
-    // predicates; treat it as ambiguous rather than throwing.
-    return [filePath, normalizePath(path.join(filePath, '**'))];
   }
 
   throw new Error('Only file path or directory path are supported.');

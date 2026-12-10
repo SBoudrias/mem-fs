@@ -113,11 +113,13 @@ function copySingle<
     editor.append(destinationPath, contents, { create: true, ...options });
   } else if (File.isVinyl(file)) {
     const clonedFile = file.clone({ contents: false, deep: false });
+    const stat = clonedFile.stat ?? statFile(editor, file.path) ?? null;
     writeInternal(
       editor.store,
       Object.assign(clonedFile, {
         contents: Buffer.from(contents),
         path: destinationPath,
+        stat,
         editorMetadata: options.metadata ?? clonedFile.editorMetadata,
       }),
     );

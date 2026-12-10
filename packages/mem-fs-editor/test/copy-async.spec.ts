@@ -485,18 +485,62 @@ describe.each(['copy', 'copyAsync'] as const)('#%s()', (method) => {
     expect(memFs.store.get(newPath).stat?.mode).toBe(0o755);
   });
 
-  it('does not inherit stale disk stat when copying a modified non-vinyl file without stat', async () => {
-    const filepath = getFixture('file-a.txt');
+  it('preserves disk file mode when copying a modified non-vinyl file without stat', async () => {
+    const filename = path.join(outputDir, 'exec-non-vinyl.sh');
+    await fs.writeFile(filename, '#!/bin/sh\n', { mode: 0o755, encoding: 'utf8' });
+    const diskStat = await fs.stat(filename);
+    memFs.store.add({
+      contents: Buffer.from('#!/bin/sh\necho hi\n'),
+      path: filename,
+      state: 'modified',
+    });
+    const newPath = path.join(outputDir, 'copied-exec-non-vinyl.sh');
+
+    await memFs[method](filename, newPath);
+
+    expect(memFs.store.get(newPath).stat?.mode).toBe(diskStat.mode);
+  });
+
+  it('preserves disk file mode when copying a modified vinyl file without stat', async () => {
+    const filename = path.join(outputDir, 'exec-vinyl.sh');
+    await fs.writeFile(filename, '#!/bin/sh\n', { mode: 0o755, encoding: 'utf8' });
+    const diskStat = await fs.stat(filename);
+    memFs.write(filename, '#!/bin/sh\necho hi\n');
+    const newPath = path.join(outputDir, 'copied-exec-vinyl.sh');
+
+    await memFs[method](filename, newPath);
+
+    expect(memFs.store.get(newPath).stat?.mode).toBe(diskStat.mode);
+  });
+
+  it('leaves stat null when copying a modified non-vinyl file without stat and no disk file', async () => {
+    const filepath = path.join(outputDir, 'in-memory-non-vinyl.txt');
     memFs.store.add({
       contents: Buffer.from('content'),
       path: filepath,
       state: 'modified',
     });
-    const newPath = path.join(outputDir, 'copied-non-vinyl-no-stat.txt');
+    const newPath = path.join(outputDir, 'copied-in-memory-non-vinyl.txt');
 
     await memFs[method](filepath, newPath);
 
     expect(memFs.store.get(newPath).stat).toBeNull();
+  });
+
+  it('ignores ENAMETOOLONG from long braces-only patterns in sync copy', async () => {
+    if (method !== 'copy') {
+      return;
+    }
+
+    const sourceDir = path.join(outputDir, 'braces-src');
+    const destDir = path.join(outputDir, 'braces-dest');
+    await fs.mkdir(sourceDir, { recursive: true });
+    await fs.writeFile(path.join(sourceDir, 'name0.txt'), 'matched');
+
+    const longBraces = `{${Array.from({ length: 80 }, (_, index) => `name${String(index)}`).join(',')}}.txt`;
+    memFs.copy(path.join(sourceDir, longBraces), destDir);
+
+    expect(memFs.read(path.join(destDir, 'name0.txt'))).toBe('matched');
   });
 
   it('respects pending deletes when copying a single disk file', async () => {

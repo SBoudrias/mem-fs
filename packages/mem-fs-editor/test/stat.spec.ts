@@ -75,7 +75,7 @@ describe.each(['sync', 'async'] as const)('effective stat (%s)', (mode) => {
     expect(isStatDirectory(result)).toBe(false);
   });
 
-  it('returns undefined when a pending file has no stat, even if a disk entry exists', async () => {
+  it('returns undefined when a pending file without stat replaces a disk directory', async () => {
     const dirpath = getFixture('nested');
     memFs.write(dirpath, 'replacing directory without stat');
 
@@ -83,6 +83,25 @@ describe.each(['sync', 'async'] as const)('effective stat (%s)', (mode) => {
 
     expect(result).toBeUndefined();
     expect(isStatDirectory(result)).toBe(false);
+  });
+
+  it('falls back to disk stat when a pending file without stat modifies an existing disk file', async () => {
+    const filepath = getFixture('file-a.txt');
+    memFs.write(filepath, 'updated without stat');
+
+    const result = await resolveStat(memFs, filepath);
+
+    expect(isStatFile(result)).toBe(true);
+    expect(result?.mode).toBe(fs.statSync(filepath).mode);
+  });
+
+  it('returns undefined for a new pending file without stat', async () => {
+    const filepath = path.join(os.tmpdir(), 'mem-fs-stat-new-only', 'new.txt');
+    memFs.write(filepath, 'brand new');
+
+    const result = await resolveStat(memFs, filepath);
+
+    expect(result).toBeUndefined();
   });
 
   it('returns undefined for a pending delete of an existing disk file', async () => {
@@ -124,7 +143,7 @@ describe.each(['sync', 'async'] as const)('effective stat (%s)', (mode) => {
     expect(isStatDirectory(dirStat)).toBe(true);
   });
 
-  it('rethrows non-missing filesystem errors', async () => {
+  it('returns undefined when disk stat fails with non-ENOENT errors such as EACCES or ENAMETOOLONG', async () => {
     const permissionError = Object.assign(new Error('permission denied'), {
       code: 'EACCES',
     });
@@ -136,17 +155,9 @@ describe.each(['sync', 'async'] as const)('effective stat (%s)', (mode) => {
       vi.spyOn(fsPromises, 'stat').mockRejectedValueOnce(permissionError);
     }
 
-    await expect(
-      Promise.resolve().then(() => resolveStat(memFs, getFixture('file-a.txt'))),
-    ).rejects.toBe(permissionError);
-  });
+    const result = await resolveStat(memFs, getFixture('file-a.txt'));
 
-  it('rethrows non-object errors in async stat', async () => {
-    vi.spyOn(fsPromises, 'stat').mockRejectedValueOnce('unexpected');
-
-    await expect(statFileAsync(memFs, getFixture('file-a.txt'))).rejects.toBe(
-      'unexpected',
-    );
+    expect(result).toBeUndefined();
   });
 });
 
