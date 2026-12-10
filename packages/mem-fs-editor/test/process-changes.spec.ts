@@ -4,8 +4,13 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { create as createMemFs } from 'mem-fs';
 import { clearFileState } from 'mem-fs/state';
-import { create, type MemFsEditor, type MemFsEditorFile } from '../src/index.ts';
-import type { FileChange, FileChangeError } from '../src/change.ts';
+import {
+  create,
+  type FileChange,
+  type FileChangeError,
+  type MemFsEditor,
+  type MemFsEditorFile,
+} from '../src/index.ts';
 import { getFixture } from './fixtures.ts';
 
 function diffLines(a: string, b: string): string[] {
@@ -703,11 +708,11 @@ describe('#processChanges()', () => {
       return 'discarded';
     });
 
-    // discard() falls back to null for a missing baseline (original?.contents
-    // ?? null and original?.stat ?? null), clearing the pending state.
+    // discard() clears the pending state without overwriting contents/stat with
+    // null when the baseline could not be read from disk.
     expect(settled).toEqual([true]);
-    expect([storeFile.contents, storeFile.stat, storeFile.state]).toEqual([
-      null,
+    expect([storeFile.contents?.toString(), storeFile.stat, storeFile.state]).toEqual([
+      'updated',
       null,
       undefined,
     ]);
@@ -1252,7 +1257,7 @@ describe('#processChanges()', () => {
       ]).toEqual(['modified', true]);
     });
 
-    it('propagates the first error cleanly when multiple in-flight handlers fail', async () => {
+    it('throws an AggregateError containing all errors when multiple in-flight handlers fail', async () => {
       const memFs = create(createMemFs<MemFsEditorFile>());
 
       const first = path.join(output, 'a.txt');
@@ -1292,7 +1297,19 @@ describe('#processChanges()', () => {
       await Promise.resolve();
       releaseSecond();
 
-      await expect(run).rejects.toThrow(/first boom/v);
+      const caught: unknown = await run.catch((error: unknown) => error);
+
+      expect(caught).toBeInstanceOf(AggregateError);
+      expect(caught instanceof AggregateError ? caught.message : undefined).toBe(
+        'mem-fs-editor: processChanges() failed for 2 files',
+      );
+      expect(
+        caught instanceof AggregateError
+          ? caught.errors.map((error: unknown) =>
+              error instanceof Error ? error.message : String(error),
+            )
+          : undefined,
+      ).toEqual(['first boom', 'second boom']);
       expect([memFs.store.get(first).state, memFs.store.get(second).state]).toEqual([
         'modified',
         'modified',

@@ -236,9 +236,9 @@ Your handler (sync or async) must return one of three statuses for each file:
 - `'discarded'` — put the file back to what is on disk and drop the pending change. Use this when you skip a _changed_ file you do not want to persist (such as a conflict you keep as-is).
 - `'pending'` — leave the file in the store as pending for a later `#processChanges()` or `#commit()`.
 
-Handlers run concurrently with a fixed internal pool of 8 (not configurable); a failed handler (thrown error or invalid return value) stops starting new files, files already being processed are settled individually, and the error is rethrown.
+Handlers run concurrently with a fixed internal pool of 8 (not configurable); a failed handler (thrown error or invalid return value) stops starting new files, files already being processed are settled individually, and the error is rethrown (wrapped in an `AggregateError` if multiple in-flight handlers fail).
 
-Each `file` passed to `handler` is a discriminated-union change snapshot:
+Each `file` passed to `handler` is a discriminated-union change snapshot (typed as `FileChange | FileChangeError`, both exported as types from `mem-fs-editor` when writing standalone handler functions):
 
 - `path`: absolute file path
 - `contents`: pending contents (`Buffer`, or `null` for deletions/errors)
@@ -246,7 +246,7 @@ Each `file` passed to `handler` is a discriminated-union change snapshot:
 - `original`: plain `{ path, contents, stat }` baseline snapshot (`original.path` is always absolute — use `path.relative(base, original.path)` if you need a relative path), or `undefined` when `state` is `'added'` (or if reading disk failed)
 - `state`: `'added'`, `'modified'`, `'deleted'`, or `'error'` (narrows `contents`, `original`, `changed`, and `error`)
 - `changed`: `false` when pending contents (byte-for-byte) and mode (`& 0o777`) match `original`, `true` otherwise (omitted when `state` is `'error'`)
-- `error`: present only when `state` is `'error'` (e.g. `EISDIR` when writing over a directory, `EINVAL` for a FIFO, or a disk read/stat error) — return a status to handle it per file, or throw `file.error` to abort
+- `error`: present only when `state` is `'error'` (e.g. `EISDIR` when writing over a directory, `EINVAL` for a FIFO, or a disk read/stat error) — return a status to handle it per file (returning `'discarded'` when `original` could not be read clears pending state without overwriting `file.contents`), or throw `file.error` to abort
 - `file`: the underlying store file
 
 `processChanges()` never writes to disk and does not run `#commit()` pipeline transforms. It snapshots the pending files when called, so writes made inside `handler` are not visited in the same run. Pass `{ filter }` as the second argument to narrow which pending files are visited.
@@ -277,11 +277,11 @@ await fs.commit(
 - `change.discard()` restores `contents` and `stat` from `original` and clears pending state without setting `committed` or `stateCleared`. Use it to skip a _changed_ file so the store matches disk again.
 - Both return a `boolean` and are no-ops (`false`) if `path`, `state`, `contents`, or `stat` changed after `getChange()` resolved, so a newer write is never lost.
 
-`getChange()` resolves to `undefined` when a file has no pending state or deletes a path absent from disk. It throws when persisting would fail: `EISDIR` when writing over a directory, `EINVAL` when writing over another non-regular file (such as a FIFO), or an error when writing empty (`null`) contents.
+`getChange()` resolves to `undefined` when a file has no pending state or deletes a path absent from disk. It throws when persisting would fail: `EISDIR` when writing over a directory, `EINVAL` when writing over another non-regular file (such as a FIFO), or an error when writing `null` contents.
 
 #### Custom baselines (`file.original`)
 
-By default, `getChange()` (and `#processChanges()`) loads the on-disk baseline lazily once per modification cycle as a plain `{ path, contents, stat }` object on `file.original` (`path` is always absolute; derive any relative path with `path.relative(base, original.path)`). Concurrent calls share one read, renaming `file.path` marks a prior `file.original` stale, and resetting state (`commit()`, `markCommitted()`, `clearFileState()`, `resetFile()`, `discard()`) clears `file.original`. Every state helper acting on the file must come from this version of `mem-fs` — older copies do not clear `file.original` or advance the cycle, so the next cycle would reuse a stale baseline.
+By default, `getChange()` (and `#processChanges()`) loads the on-disk baseline lazily once per modification cycle as a plain `{ path, contents, stat }` object on `file.original` (`path` is always absolute; derive any relative path with `path.relative(base, original.path)`). Concurrent calls share one read, renaming `file.path` marks a prior `file.original` stale, and resetting state (`commit()`, `markCommitted()`, `clearFileState()`, `resetFile()`, `discard()`) clears `file.original`. `write()` and `delete()` also drop stale disk-resolved originals if an older copy cleared `file.state` without clearing `file.original`; for full cross-cycle guarantees when multiple copies share a store, every state helper acting on the file should still come from this version of `mem-fs`.
 
 Setting `file.original` by hand before calling `getChange()` is supported for custom baselines (such as a git tree or archive) and skips disk reads:
 

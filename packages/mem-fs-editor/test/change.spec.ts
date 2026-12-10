@@ -212,14 +212,16 @@ describe('getChange()', () => {
     expect(isDirectoryStat(change?.original?.stat)).toBe(true);
   });
 
-  it('throws for a modified file holding no contents', async () => {
+  it('throws for a modified file holding null contents', async () => {
     const file: MemFsEditorFile = {
-      path: path.join(output, 'empty.txt'),
+      path: path.join(output, 'null-contents.txt'),
       contents: null,
       state: 'modified',
     };
 
-    await expect(getChange(file)).rejects.toThrow(/cannot write an empty file/v);
+    await expect(getChange(file)).rejects.toThrow(
+      `mem-fs-editor: cannot write ${file.path} with null contents`,
+    );
   });
 
   it('throws an EISDIR error for a modified file pointing to a directory', async () => {
@@ -1331,6 +1333,133 @@ describe('getChange()', () => {
       expect(storeFile.original?.contents?.toString()).toBe('disk v1');
       expect(staleChange?.original?.contents?.toString()).toBe('disk v1');
       expect(reads).toBeGreaterThanOrEqual(2);
+    });
+  });
+
+  describe('stale original across older copies', () => {
+    it('drops a stale resolved original when write() starts a new cycle after an older copy committed', async () => {
+      const memFs = create(createMemFs<MemFsEditorFile>());
+
+      const file = path.join(output, 'revert-after-old-commit.txt');
+      fs.writeFileSync(file, 'A');
+      memFs.write(file, 'B');
+      const storeFile = memFs.store.get(file);
+
+      const first = await getChange(storeFile);
+
+      expect([first?.changed, first?.original?.contents?.toString()]).toEqual([
+        true,
+        'A',
+      ]);
+
+      // Simulate an older mem-fs / mem-fs-editor commit: persists 'B' and clears
+      // state without dropping file.original or bumping the cycle.
+      fs.writeFileSync(file, 'B');
+      storeFile.committed = true;
+      storeFile.stateCleared = 'modified';
+      delete storeFile.state;
+      delete storeFile.isNew;
+
+      // Reverting back to 'A' must diff against 'B' on disk, not stale 'A'.
+      memFs.write(file, 'A');
+      const second = await getChange(storeFile);
+
+      expect([second?.changed, second?.original?.contents?.toString()]).toEqual([
+        true,
+        'B',
+      ]);
+
+      // Repeat a second old-copy commit cycle (committed is already true):
+      // write() still drops the stale disk-resolved original.
+      fs.writeFileSync(file, 'A');
+      storeFile.stateCleared = 'modified';
+      delete storeFile.state;
+      delete storeFile.isNew;
+
+      memFs.write(file, 'B');
+      const third = await getChange(storeFile);
+
+      expect([third?.changed, third?.original?.contents?.toString()]).toEqual([
+        true,
+        'A',
+      ]);
+    });
+
+    it('drops a stale resolved original when delete() starts a new cycle after an older copy committed', async () => {
+      const memFs = create(createMemFs<MemFsEditorFile>());
+
+      const file = path.join(output, 'delete-after-old-commit.txt');
+      fs.writeFileSync(file, 'A');
+      memFs.write(file, 'B');
+      const storeFile = memFs.store.get(file);
+
+      await getChange(storeFile);
+
+      // Older copy commits 'B' without clearing file.original.
+      fs.writeFileSync(file, 'B');
+      storeFile.committed = true;
+      storeFile.stateCleared = 'modified';
+      delete storeFile.state;
+      delete storeFile.isNew;
+
+      memFs.delete(file);
+      const deleted = await getChange(storeFile);
+
+      expect([deleted?.state, deleted?.original?.contents?.toString()]).toEqual([
+        'deleted',
+        'B',
+      ]);
+    });
+
+    it('re-resolves in getChange() when committed flipped to true via an older copy', async () => {
+      const memFs = create(createMemFs<MemFsEditorFile>());
+
+      const file = path.join(output, 'old-commit-and-old-write.txt');
+      fs.writeFileSync(file, 'A');
+      memFs.write(file, 'B');
+      const storeFile = memFs.store.get(file);
+
+      await getChange(storeFile);
+
+      // Older copy commits 'B' and another older editor writes 'A' directly
+      // without going through this editor's write().
+      fs.writeFileSync(file, 'B');
+      storeFile.committed = true;
+      storeFile.stateCleared = 'modified';
+      delete storeFile.state;
+      delete storeFile.isNew;
+      storeFile.contents = Buffer.from('A');
+      storeFile.state = 'modified';
+
+      const second = await getChange(storeFile);
+
+      expect([second?.changed, second?.original?.contents?.toString()]).toEqual([
+        true,
+        'B',
+      ]);
+    });
+
+    it('preserves a hand-set custom baseline placed before write()', async () => {
+      const memFs = create(createMemFs<MemFsEditorFile>());
+
+      const file = path.join(output, 'custom-before-write.txt');
+      fs.writeFileSync(file, 'on disk');
+      const storeFile = memFs.store.get(file);
+      storeFile.original = {
+        path: file,
+        contents: Buffer.from('custom baseline'),
+        stat: null,
+      };
+
+      const readSpy = vi.spyOn(fs.promises, 'readFile');
+      memFs.write(file, 'pending');
+      const change = await getChange(storeFile);
+
+      expect([
+        change?.changed,
+        change?.original?.contents?.toString(),
+        readSpy.mock.calls.length,
+      ]).toEqual([true, 'custom baseline', 0]);
     });
   });
 });

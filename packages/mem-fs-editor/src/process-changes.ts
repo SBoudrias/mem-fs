@@ -115,7 +115,14 @@ export async function processChanges<EditorFile extends MemFsEditorFile>(
   const workerCount = Math.min(PROCESS_CHANGES_CONCURRENCY, files.length);
   await Promise.all(Array.from({ length: workerCount }, worker));
 
-  if (errors.length > 0) {
+  if (errors.length === 1) {
     throw errors[0];
+  }
+
+  if (errors.length > 1) {
+    throw new AggregateError(
+      errors,
+      `mem-fs-editor: processChanges() failed for ${String(errors.length)} files`,
+    );
   }
 }

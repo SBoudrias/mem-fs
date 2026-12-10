@@ -11,12 +11,48 @@ type PendingOriginalLoad = {
 };
 
 const STATE_CYCLE = Symbol.for('mem-fs.state.cycle');
+const RESOLVED_ORIGINAL = Symbol.for('mem-fs.original.resolved');
 
 const pendingOriginalLoads = new WeakMap<MemFsEditorFile, PendingOriginalLoad>();
 
 function getStateCycle(file: MemFsEditorFile): number {
   const current: unknown = Object.getOwnPropertyDescriptor(file, STATE_CYCLE)?.value;
   return typeof current === 'number' ? current : 0;
+}
+
+function markResolvedOriginal(original: FileOriginal, committed: boolean): void {
+  Object.defineProperty(original, RESOLVED_ORIGINAL, {
+    value: committed,
+    configurable: true,
+  });
+}
+
+function getResolvedOriginalCommitted(
+  original: FileOriginal | undefined,
+): boolean | undefined {
+  if (original === undefined) {
+    return undefined;
+  }
+
+  const value: unknown = Object.getOwnPropertyDescriptor(
+    original,
+    RESOLVED_ORIGINAL,
+  )?.value;
+  return typeof value === 'boolean' ? value : undefined;
+}
+
+/**
+ * Drop a previously disk-resolved `file.original` when starting a new
+ * modification cycle on a file with no pending state. Guards against older
+ * copies of `mem-fs` or `mem-fs-editor` clearing `file.state` without dropping
+ * `file.original`, while preserving custom baselines set manually before
+ * `write()` / `delete()`.
+ */
+export function clearStaleOriginalOnStage(file: MemFsEditorFile): void {
+  if (file.state == null && getResolvedOriginalCommitted(file.original) !== undefined) {
+    delete file.original;
+    setFileState(file, undefined);
+  }
 }
 
 function isMissingPathError(error: unknown): boolean {
@@ -103,7 +139,12 @@ async function loadOriginalFromDisk(filepath: string): Promise<FileOriginal> {
  * started while the disk read was in flight.
  */
 async function resolveOriginal(file: MemFsEditorFile): Promise<FileOriginal | undefined> {
-  if (file.original !== undefined && file.original.path === file.path) {
+  const resolvedCommitted = getResolvedOriginalCommitted(file.original);
+  if (
+    file.original !== undefined &&
+    file.original.path === file.path &&
+    !(resolvedCommitted === false && Boolean(file.committed))
+  ) {
     return file.original;
   }
 
@@ -131,6 +172,7 @@ async function resolveOriginal(file: MemFsEditorFile): Promise<FileOriginal | un
     return resolveOriginal(file);
   }
 
+  markResolvedOriginal(original, Boolean(file.committed));
   file.original = original;
   return original;
 }
@@ -301,8 +343,11 @@ function createChangeSnapshot<EditorFile extends MemFsEditorFile>(
       return false;
     }
 
-    file.contents = original?.contents ?? null;
-    file.stat = original?.stat ?? null;
+    if (original !== undefined) {
+      file.contents = original.contents;
+      file.stat = original.stat ?? null;
+    }
+
     setFileState(file, undefined);
     delete file.isNew;
     delete file.original;
@@ -419,7 +464,7 @@ export async function getChange<EditorFile extends MemFsEditorFile>(
   }
 
   if (snapshotContents == null) {
-    throw new Error(`${snapshotPath} cannot write an empty file`);
+    throw new Error(`mem-fs-editor: cannot write ${snapshotPath} with null contents`);
   }
 
   if (!hasBufferContents(original)) {

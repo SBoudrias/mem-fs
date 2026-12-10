@@ -3,6 +3,7 @@ import { setFileState } from 'mem-fs/state';
 import type { Store } from 'mem-fs';
 
 import type { MemFsEditorFile } from './index.ts';
+import { clearStaleOriginalOnStage } from './change.ts';
 
 type CompareFile = { contents: null | Buffer; stat?: { mode?: number } | null };
 
@@ -29,6 +30,7 @@ export function writeInternal<EditorFile extends MemFsEditorFile>(
       !isMemFsEditorFileEqual(existingFile, file)
     ) {
       const { contents, stat } = file;
+      clearStaleOriginalOnStage(existingFile);
       setFileState(existingFile, 'modified');
       Object.assign(existingFile, {
         contents,

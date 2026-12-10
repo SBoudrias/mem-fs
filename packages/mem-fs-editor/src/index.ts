@@ -65,7 +65,7 @@ function resolveCopyTplOptions<
 }
 
 export type { PipelineOptions, FileTransform } from 'mem-fs';
-export { getChange } from './change.ts';
+export { getChange, type FileChange, type FileChangeError } from './change.ts';
 export type { GlobOptions } from './glob.ts';
 
 export interface MemFsEditorFile extends StatefulFile {
