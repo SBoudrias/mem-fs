@@ -65,18 +65,22 @@ function getFormattingOptions(
   return { eol, insertSpaces: true, tabSize: space ?? DEFAULT_INDENTATION };
 }
 
+function toJSON(
+  value: unknown,
+  replacer: JSONStringifyContext['replacer'],
+  space?: string | number,
+): string | undefined {
+  return typeof replacer === 'function'
+    ? JSON.stringify(value, replacer, space)
+    : JSON.stringify(value, replacer, space);
+}
+
 function serialize(
   value: unknown,
   replacer: JSONStringifyContext['replacer'],
   space: string | number | undefined,
 ): string {
-  const indentation = space ?? DEFAULT_INDENTATION;
-  const json =
-    typeof replacer === 'function'
-      ? JSON.stringify(value, replacer, indentation)
-      : JSON.stringify(value, replacer, indentation);
-
-  return `${json}\n`;
+  return `${toJSON(value, replacer, space ?? DEFAULT_INDENTATION)}\n`;
 }
 
 /**
@@ -119,10 +123,14 @@ export function stringify(value: unknown, context: JSONStringifyContext): string
     return serialize(value, replacer, space);
   }
 
+  // Patch with the value a new file gets: the replacer and the toJSON()
+  // methods applied.
+  const json = toJSON(value, replacer);
+  const newValue: unknown = json === undefined ? undefined : JSON.parse(json);
   const formattingOptions = getFormattingOptions(originalText, space);
   let text = originalText;
 
-  for (const [jsonPath, editValue] of collectEdits([], value, original)) {
+  for (const [jsonPath, editValue] of collectEdits([], newValue, original)) {
     text = applyEdits(text, modify(text, jsonPath, editValue, { formattingOptions }));
   }
 
