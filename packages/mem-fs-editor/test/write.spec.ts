@@ -116,6 +116,26 @@ describe('#write()', () => {
     expect(memFs.store.get(filepath).editorMetadata).toEqual({ cleanupMarks: true });
   });
 
+  it('marks a file loaded from disk as modified when forcing a write of identical contents', () => {
+    const filepath = getFixture('file-a.txt');
+    const contents = memFs.read(filepath);
+
+    memFs.write(filepath, contents, { force: true });
+
+    expect(addSpy).toHaveBeenCalledOnce();
+    expect(memFs.store.get(filepath).state).toBe('modified');
+  });
+
+  it('merges metadata of a forced identical write and marks the file modified', () => {
+    const filepath = getFixture('file-a.txt');
+    const contents = memFs.read(filepath);
+
+    memFs.write(filepath, contents, { force: true, metadata: { writeOnce: true } });
+
+    expect(memFs.store.get(filepath).state).toBe('modified');
+    expect(memFs.store.get(filepath).editorMetadata).toEqual({ writeOnce: true });
+  });
+
   it('writes a file back after deleting it, even with identical contents', () => {
     const filepath = getFixture('file-a.txt');
     const contents = memFs.read(filepath);
