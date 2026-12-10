@@ -11,7 +11,7 @@ File edition helpers working on top of [mem-fs](https://github.com/SBoudrias/mem
 npm install mem-fs-editor
 ```
 
-`mem-fs-editor` brings its own `mem-fs` dependency for [`mem-fs/state`](../mem-fs/README.md#file-state-mem-fsstate) rather than requiring `mem-fs` as a peer dependency. If your project creates the store itself, install any `mem-fs` version `>= 4.0.0` alongside `mem-fs-editor` (`npm install mem-fs mem-fs-editor`); if a host (such as Yeoman) passes a store to you, you only need `mem-fs-editor`.
+`mem-fs-editor` brings everything it needs. Install `mem-fs` too if you create the store yourself (`npm install mem-fs mem-fs-editor`). If your project already has `mem-fs`, or receives a store from a host like `yeoman-environment`, any version works alongside it without version conflicts.
 
 ## Usage
 
