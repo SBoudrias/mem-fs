@@ -41,6 +41,12 @@ await fs.copyTplAsync(
 );
 ```
 
+## Compiled templates
+
+`ejs()` compiles a template once and keeps it, for every adapter, for the next renders of the same template: one rendered for every entity, or rendered again by another generation in the same process. A compiled template is found by its contents and the options EJS compiles with (the filename and the delimiters among them), and `context`, the `this` of the template, is applied at each render. Up to 2000 compiled templates are kept, dropping the least recently used one. EJS's own `cache` option is not needed for that: it still caches included partials by filename, as in EJS. Templates rendered with `async: true` are compiled at each render.
+
+A destination path without the EJS delimiter (`%` by default) is not rendered.
+
 ## Write your own template engine
 
 Pass a sync function (`{ template: render }`) or an object (`{ template: { render, renderAsync } }`) to `create(store, options)`. A single function handles `copyTpl()`, `appendTpl()`, and `copyTplAsync()`. Add `renderAsync` only if you need async rendering in `copyTplAsync()`.

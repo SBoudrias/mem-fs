@@ -1,9 +1,28 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type ejsEngine from 'ejs';
-import { afterEach, beforeEach, describe, expect, expectTypeOf, it } from 'vitest';
+import ejsEngine from 'ejs';
+import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { ejs } from '../src/index.ts';
+
+const upper = (value: unknown): string => String(value).toUpperCase();
+const lower = (value: unknown): string => String(value).toLowerCase();
+
+const renderFile = (
+  name: string,
+  contents: string,
+  options?: ejsEngine.Options,
+): ReturnType<ReturnType<typeof ejs>['render']> =>
+  ejs().render(
+    {
+      sourcePath: `/templates/${name}`,
+      destinationPath: `/out/${name}`,
+      to: '/out',
+      contents: Buffer.from(contents),
+    },
+    { name: 'data' },
+    options,
+  );
 
 describe('@mem-fs/ejs', () => {
   let tmpDir: string;
@@ -13,7 +32,122 @@ describe('@mem-fs/ejs', () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  describe('compiled templates', () => {
+    it('compiles a template once for renders with different contexts', () => {
+      const compile = vi.spyOn(ejsEngine.Template.prototype, 'compile');
+
+      const first = renderFile('context.txt', '<%= this.name %> <%= name %>', {
+        context: { name: 'first' },
+      });
+      const second = renderFile('context.txt', '<%= this.name %> <%= name %>', {
+        context: { name: 'second' },
+      });
+
+      expect(first.contents).toBe('first data');
+      expect(second.contents).toBe('second data');
+      expect(compile).toHaveBeenCalledOnce();
+    });
+
+    it('compiles a template again when its contents or options change', () => {
+      const compile = vi.spyOn(ejsEngine.Template.prototype, 'compile');
+
+      expect(renderFile('changed.txt', 'a <%= name %>').contents).toBe('a data');
+      expect(renderFile('changed.txt', 'b <%= name %>').contents).toBe('b data');
+      expect(
+        renderFile('changed.txt', 'b <?= name ?>', { delimiter: '?' }).contents,
+      ).toBe('b data');
+      expect(renderFile('changed.txt', 'b <%= name %>').contents).toBe('b data');
+      expect(compile).toHaveBeenCalledTimes(3);
+    });
+
+    it('compiles a template again for another function option', () => {
+      const compile = vi.spyOn(ejsEngine.Template.prototype, 'compile');
+
+      expect(renderFile('escape.txt', '<%= name %>', { escape: upper }).contents).toBe(
+        'DATA',
+      );
+      expect(renderFile('escape.txt', '<%= name %>', { escape: upper }).contents).toBe(
+        'DATA',
+      );
+      expect(renderFile('escape.txt', '<%= name %>', { escape: lower }).contents).toBe(
+        'data',
+      );
+      expect(compile).toHaveBeenCalledTimes(2);
+    });
+
+    it('compiles a template once whatever the options EJS does not read', () => {
+      const compile = vi.spyOn(ejsEngine.Template.prototype, 'compile');
+      const circular: { self?: unknown } = {};
+      circular.self = circular;
+      const first: ejsEngine.Options & Record<string, unknown> = { circular };
+      const second: ejsEngine.Options & Record<string, unknown> = { other: 'value' };
+
+      expect(renderFile('unread.txt', '<%= name %>', first).contents).toBe('data');
+      expect(renderFile('unread.txt', '<%= name %>', second).contents).toBe('data');
+      expect(compile).toHaveBeenCalledOnce();
+    });
+
+    it('applies `scope`, the EJS 1 name of `context`', () => {
+      const options: ejsEngine.Options & { scope?: unknown } = {
+        scope: { name: 'scope' },
+      };
+
+      expect(renderFile('scope.txt', '<%= this.name %>', options).contents).toBe('scope');
+    });
+
+    it('drops the least recently used template past 2000', () => {
+      const compile = vi.spyOn(ejsEngine.Template.prototype, 'compile');
+
+      renderFile('evicted.txt', 'evicted');
+      for (let index = 0; index < 2000; index += 1) {
+        renderFile(`filler-${index}.txt`, `filler ${index}`);
+      }
+
+      renderFile('evicted.txt', 'evicted');
+
+      expect(compile).toHaveBeenCalledTimes(2002);
+    });
+
+    it('does not render a destination path without EJS tags', () => {
+      const compile = vi.spyOn(ejsEngine.Template.prototype, 'compile');
+      const binary = Buffer.from([0, 1, 2, 255]);
+
+      const result = ejs().render(
+        {
+          sourcePath: '/templates/blob.bin.ejs',
+          destinationPath: '/out/blob (1) [2] {3}.bin.ejs',
+          to: '/out',
+          contents: binary,
+        },
+        {},
+      );
+
+      expect(result).toEqual({ path: '/out/blob (1) [2] {3}.bin', contents: binary });
+      expect(compile).not.toHaveBeenCalled();
+    });
+
+    it('renders a destination path with an EJS delimiter or with rmWhitespace', async () => {
+      const { render, renderAsync } = ejs();
+      const file = {
+        sourcePath: '/templates/blob.bin',
+        destinationPath: '/out/100%%>.bin',
+        to: '/out',
+        contents: Buffer.from([0, 1, 2, 255]),
+      };
+      const trailingSpace = { ...file, destinationPath: '/out/blob.bin ' };
+
+      expect(render(file, {}).path).toBe('/out/100%>.bin');
+      await expect(renderAsync(file, {})).resolves.toMatchObject({
+        path: '/out/100%>.bin',
+      });
+      expect(render(trailingSpace, {}, { rmWhitespace: true }).path).toBe(
+        '/out/blob.bin',
+      );
+    });
   });
 
   it('exposes ejs.Options on render() and renderAsync()', () => {
