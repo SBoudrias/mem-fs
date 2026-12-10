@@ -5,6 +5,7 @@ import createDebug from 'debug';
 import { isDynamicPattern } from 'tinyglobby';
 import { assertValidGlobOptions, type GlobOptions } from './glob.ts';
 import File from 'vinyl';
+import { resetFile } from 'mem-fs/state';
 import { writeInternal } from './write.ts';
 
 import type { MemFsEditorFile, VinylMemFsEditorFile } from './index.ts';
@@ -113,6 +114,8 @@ function copySingle<
     editor.append(destinationPath, contents, { create: true, ...options });
   } else if (File.isVinyl(file)) {
     const clonedFile = file.clone({ contents: false, deep: false });
+    // The copy is a new file: it does not carry the commit state of the source.
+    resetFile(clonedFile);
     writeInternal(
       editor.store,
       Object.assign(clonedFile, {

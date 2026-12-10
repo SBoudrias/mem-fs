@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { type MemFsEditor, type MemFsEditorFile, create } from '../src/index.ts';
 import { create as createMemFs } from 'mem-fs';
+import { isFilePending } from 'mem-fs/state';
 import { getFixture } from './fixtures.ts';
 
 describe.each(['copy', 'copyAsync'] as const)('#%s()', (method) => {
@@ -101,6 +102,38 @@ describe.each(['copy', 'copyAsync'] as const)('#%s()', (method) => {
     await memFs[method](filepath, newPath);
 
     expect(memFs.store.get(newPath).editorMetadata).toEqual({ foo: 1 });
+  });
+
+  it('does not carry the commit state of the source to the copy', async () => {
+    const source = path.join(outputDir, 'source.txt');
+    const destination = path.join(outputDir, 'destination.txt');
+    memFs.write(source, 'source');
+    await memFs.commit();
+
+    await memFs[method](source, destination);
+    const file = memFs.store.get(destination);
+
+    expect(file.state).toBe('modified');
+    expect(file.committed).toBeUndefined();
+    expect(file.stateCleared).toBeUndefined();
+  });
+
+  it('deletes on commit a copy over a file on disk, from a source not on disk', async () => {
+    const source = path.join(outputDir, 'new.txt');
+    const destination = path.join(outputDir, 'existing.txt');
+    await fs.writeFile(destination, 'existing');
+    memFs.write(source, 'new');
+    memFs.delete(source);
+
+    // Caches `isNew` on the source, which is not on disk.
+    expect(isFilePending(memFs.store.get(source))).toBe(false);
+
+    memFs.write(source, 'new');
+    await memFs[method](source, destination);
+    memFs.delete(destination);
+    await memFs.commit();
+
+    await expect(fs.access(destination)).rejects.toThrow();
   });
 
   it('skips the globbed files deleted in the store', async () => {
