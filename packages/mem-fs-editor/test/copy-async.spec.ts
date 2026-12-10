@@ -441,4 +441,119 @@ describe.each(['copy', 'copyAsync'] as const)('#%s()', (method) => {
       });
     }
   });
+
+  it('rejects copying multiple files to a disk directory replaced by a pending file', async () => {
+    memFs.write(outputDir, 'now a file');
+
+    await expect(
+      Promise.resolve().then(() => memFs[method](getFixture('file-*.txt'), outputDir)),
+    ).rejects.toThrow('When copying multiple files, provide a directory as destination');
+  });
+
+  it('rejects copying multiple files to an in-memory-only pending file', async () => {
+    const pendingFile = path.join(outputDir, 'only-in-store.txt');
+    memFs.write(pendingFile, 'in memory');
+
+    await expect(
+      Promise.resolve().then(() => memFs[method](getFixture('file-*.txt'), pendingFile)),
+    ).rejects.toThrow('When copying multiple files, provide a directory as destination');
+  });
+
+  it('allows copying multiple files to a disk file with a pending delete', async () => {
+    const dest = path.join(outputDir, 'was-file');
+    await fs.writeFile(dest, 'old file');
+    memFs.delete(dest);
+
+    await memFs[method]([getFixture('file-a.txt'), getFixture('file-tpl.txt')], dest);
+
+    expect(memFs.read(path.join(dest, 'file-a.txt'))).toBe(`foo${os.EOL}`);
+    expect(memFs.read(path.join(dest, 'file-tpl.txt'))).toBe(`<%= name %>${os.EOL}`);
+  });
+
+  it('preserves pending stat mode when copying a modified non-vinyl file', async () => {
+    const filepath = getFixture('file-a.txt');
+    memFs.store.add({
+      contents: Buffer.from('content'),
+      path: filepath,
+      state: 'modified',
+      stat: { mode: 0o755 },
+    });
+    const newPath = path.join(outputDir, 'copied-non-vinyl.txt');
+
+    await memFs[method](filepath, newPath);
+
+    expect(memFs.store.get(newPath).stat?.mode).toBe(0o755);
+  });
+
+  it('preserves disk file mode when copying a modified non-vinyl file without stat', async () => {
+    const filename = path.join(outputDir, 'exec-non-vinyl.sh');
+    await fs.writeFile(filename, '#!/bin/sh\n', { mode: 0o755, encoding: 'utf8' });
+    const diskStat = await fs.stat(filename);
+    memFs.store.add({
+      contents: Buffer.from('#!/bin/sh\necho hi\n'),
+      path: filename,
+      state: 'modified',
+    });
+    const newPath = path.join(outputDir, 'copied-exec-non-vinyl.sh');
+
+    await memFs[method](filename, newPath);
+
+    expect(memFs.store.get(newPath).stat?.mode).toBe(diskStat.mode);
+  });
+
+  it('preserves disk file mode when copying a modified vinyl file without stat', async () => {
+    const filename = path.join(outputDir, 'exec-vinyl.sh');
+    await fs.writeFile(filename, '#!/bin/sh\n', { mode: 0o755, encoding: 'utf8' });
+    const diskStat = await fs.stat(filename);
+    memFs.write(filename, '#!/bin/sh\necho hi\n');
+    const newPath = path.join(outputDir, 'copied-exec-vinyl.sh');
+
+    await memFs[method](filename, newPath);
+
+    expect(memFs.store.get(newPath).stat?.mode).toBe(diskStat.mode);
+  });
+
+  it('leaves stat null when copying a modified non-vinyl file without stat and no disk file', async () => {
+    const filepath = path.join(outputDir, 'in-memory-non-vinyl.txt');
+    memFs.store.add({
+      contents: Buffer.from('content'),
+      path: filepath,
+      state: 'modified',
+    });
+    const newPath = path.join(outputDir, 'copied-in-memory-non-vinyl.txt');
+
+    await memFs[method](filepath, newPath);
+
+    expect(memFs.store.get(newPath).stat).toBeNull();
+  });
+
+  it('ignores ENAMETOOLONG from long braces-only patterns in sync copy', async () => {
+    if (method !== 'copy') {
+      return;
+    }
+
+    const sourceDir = path.join(outputDir, 'braces-src');
+    const destDir = path.join(outputDir, 'braces-dest');
+    await fs.mkdir(sourceDir, { recursive: true });
+    await fs.writeFile(path.join(sourceDir, 'name0.txt'), 'matched');
+
+    const longBraces = `{${Array.from({ length: 80 }, (_, index) => `name${String(index)}`).join(',')}}.txt`;
+    memFs.copy(path.join(sourceDir, longBraces), destDir);
+
+    expect(memFs.read(path.join(destDir, 'name0.txt'))).toBe('matched');
+  });
+
+  it('respects pending deletes when copying a single disk file', async () => {
+    const filepath = getFixture('file-a.txt');
+    const dest = path.join(outputDir, 'deleted-copy.txt');
+    memFs.delete(filepath);
+
+    await expect(
+      Promise.resolve().then(() => memFs[method](filepath, dest)),
+    ).rejects.toThrow('Trying to copy from a source that does not exist');
+
+    await memFs[method](filepath, dest, { ignoreNoMatch: true });
+
+    expect(memFs.exists(dest)).toBe(false);
+  });
 });

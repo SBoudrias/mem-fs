@@ -16,7 +16,7 @@ export function deleteFiles<EditorFile extends MemFsEditorFile>(
   const resolvedPaths = [paths].flat().flatMap((filePath) => {
     const negated = filePath.startsWith('!');
     const positive = negated ? filePath.slice(1) : filePath;
-    const patterns = globify([path.resolve(fromBasePath, positive)]);
+    const patterns = globify(editor, [path.resolve(fromBasePath, positive)]);
     return negated ? patterns.map((pattern) => `!${pattern}`) : patterns;
   });
 

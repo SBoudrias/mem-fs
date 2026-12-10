@@ -1,6 +1,9 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
+import { create as createMemFs } from 'mem-fs';
+import { setFileState } from 'mem-fs/state';
+import { create, type MemFsEditor, type MemFsEditorFile } from '../src/index.ts';
 import {
   commonDir,
   getCommonPath,
@@ -88,52 +91,86 @@ describe('commonDir()', () => {
 });
 
 describe('getCommonPath()', () => {
+  let memFs: MemFsEditor;
+
+  beforeEach(() => {
+    memFs = create(createMemFs<MemFsEditorFile>());
+  });
+
   it('find the common root of /a/b/c, where /a/b/c is an existing directory', () => {
     const filePath = getFixture();
 
-    expect(getCommonPath(filePath)).toBe(filePath);
+    expect(getCommonPath(memFs, filePath)).toBe(filePath);
   });
 
   it('find the common root of /a/b/c, where /a/b/c is an existing file', () => {
     const filePath = getFixture();
 
-    expect(getCommonPath(path.join(filePath, 'file-a.txt'))).toBe(filePath);
+    expect(getCommonPath(memFs, path.join(filePath, 'file-a.txt'))).toBe(filePath);
   });
 
   it('find the common root of /a/b/c, where /a/b/c is a non-existing file', () => {
     const filePath = getFixture();
 
-    expect(getCommonPath(path.join(filePath, 'does-not-exists.txt'))).toBe(filePath);
+    expect(getCommonPath(memFs, path.join(filePath, 'does-not-exists.txt'))).toBe(
+      filePath,
+    );
   });
 
   it('find the common root of glob /a/b/**', () => {
-    expect(getCommonPath('/a/b/**')).toBe('/a/b');
+    expect(getCommonPath(memFs, '/a/b/**')).toBe('/a/b');
   });
 
   it('find the common root of glob /a/b*/c', () => {
-    expect(getCommonPath('/a/b*/c')).toBe('/a');
+    expect(getCommonPath(memFs, '/a/b*/c')).toBe('/a');
   });
 
   it('find the common root of glob /a/b/*.ext', () => {
-    expect(getCommonPath('/a/b/*.ext')).toBe('/a/b');
+    expect(getCommonPath(memFs, '/a/b/*.ext')).toBe('/a/b');
   });
 
   it('find the common root of multiple globs', () => {
-    expect(getCommonPath(['/a/b/*.ext', '/a/b/c/*.ext', '!**/c/**'])).toBe('/a/b');
+    expect(getCommonPath(memFs, ['/a/b/*.ext', '/a/b/c/*.ext', '!**/c/**'])).toBe('/a/b');
+  });
+
+  it('returns the parent directory when a pending file replaces a disk directory', () => {
+    const dirPath = getFixture('nested');
+    memFs.write(dirPath, 'now a file');
+
+    expect(getCommonPath(memFs, dirPath)).toBe(path.dirname(dirPath));
+  });
+
+  it('returns the parent directory when a disk directory has a pending delete', () => {
+    const dirPath = getFixture('nested');
+    const dirFile = memFs.store.get(dirPath);
+    setFileState(dirFile, 'deleted');
+    memFs.store.add(dirFile);
+
+    expect(getCommonPath(memFs, dirPath)).toBe(path.dirname(dirPath));
   });
 });
 
 describe('globify()', () => {
+  let memFs: MemFsEditor;
+
+  beforeEach(() => {
+    memFs = create(createMemFs<MemFsEditorFile>());
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('returns path for file path', () => {
     const filePath = getFixture('file-a.txt');
 
-    expect(globify(filePath)).toBe(normalizePath(filePath));
+    expect(globify(memFs, filePath)).toBe(normalizePath(filePath));
   });
 
   it('returns pattern matching both files and directory for nonexisting paths', () => {
     const filePath = '/nonexisting.file';
 
-    expect(globify(filePath)).toEqual([
+    expect(globify(memFs, filePath)).toEqual([
       normalizePath(filePath),
       normalizePath(path.join(filePath, '**')),
     ]);
@@ -142,17 +179,50 @@ describe('globify()', () => {
   it('returns glob for glob path', () => {
     const filePath = getFixture('*.txt');
 
-    expect(globify(filePath)).toBe(normalizePath(filePath));
+    expect(globify(memFs, filePath)).toBe(normalizePath(filePath));
 
     const filePath2 = getFixture('file-{a,b}.txt');
 
-    expect(globify(filePath2)).toBe(normalizePath(filePath2));
+    expect(globify(memFs, filePath2)).toBe(normalizePath(filePath2));
   });
 
   it('returns globified path for directory path', () => {
     const filePath = getFixture('nested');
 
-    expect(globify(filePath)).toBe(normalizePath(path.join(filePath, '**')));
+    expect(globify(memFs, filePath)).toBe(normalizePath(path.join(filePath, '**')));
+  });
+
+  it('returns path for a disk directory replaced by a pending file with a file stat', () => {
+    const dirPath = getFixture('nested');
+    const fileStat = fs.statSync(getFixture('file-a.txt'));
+    memFs.write(dirPath, 'replacing directory', { stat: fileStat });
+
+    expect(globify(memFs, dirPath)).toBe(normalizePath(dirPath));
+  });
+
+  it('returns ambiguous patterns for a pending file with a mode-only stat', () => {
+    const filePath = getFixture('file-a.txt');
+    memFs.store.add({
+      path: filePath,
+      contents: Buffer.from('content'),
+      state: 'modified',
+      stat: { mode: 0o755 },
+    });
+
+    expect(globify(memFs, filePath)).toEqual([
+      normalizePath(filePath),
+      normalizePath(path.join(filePath, '**')),
+    ]);
+  });
+
+  it('returns ambiguous patterns when a disk file has a pending delete', () => {
+    const filePath = getFixture('file-a.txt');
+    memFs.delete(filePath);
+
+    expect(globify(memFs, filePath)).toEqual([
+      normalizePath(filePath),
+      normalizePath(path.join(filePath, '**')),
+    ]);
   });
 
   it('throws if target path is neither a file or a directory', () => {
@@ -163,7 +233,7 @@ describe('globify()', () => {
 
     const filePath = getFixture('file-a.txt');
 
-    expect(() => globify(filePath)).toThrow();
+    expect(() => globify(memFs, filePath)).toThrow();
   });
 });
 
