@@ -41,7 +41,7 @@
   },
   "peerDependencies": {
     "@types/node": ">=20",
-    "mem-fs-editor": ">=12.2.0"
+    "mem-fs-editor": ">=13.0.0"
   },
   "peerDependenciesMeta": {
     "@types/node": {
