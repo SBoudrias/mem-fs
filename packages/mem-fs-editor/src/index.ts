@@ -11,6 +11,8 @@ import { copyFilesAsync, type CopyAsyncOptions } from './copy-async.ts';
 import commit from './actions/commit.ts';
 import { globFiles, globFilesAsync, type GlobOptions } from './glob.ts';
 import { dumpFiles, type MemFsEditorFileDump } from './dump.ts';
+import { processChanges } from './process-changes.ts';
+import type { FileChange, FileChangeError } from './change.ts';
 import { deleteFiles } from './delete.ts';
 import { writeInternal, resolveWriteOptions, type WriteOptions } from './write.ts';
 import { ejs } from '@mem-fs/ejs';
@@ -79,6 +81,7 @@ function resolveCopyTplOptions<
 }
 
 export type { PipelineOptions, FileTransform } from 'mem-fs';
+export { getChange, type FileChange, type FileChangeError } from './change.ts';
 export type { GlobOptions } from './glob.ts';
 
 export interface MemFsEditorFile extends StatefulFile {
@@ -307,6 +310,29 @@ export class MemFsEditor<
     filter?: string | ((file: EditorFile, cwd: string) => boolean),
   ): Record<string, MemFsEditorFileDump> {
     return dumpFiles(this, cwd, filter);
+  }
+
+  /**
+   * Process each pending change concurrently through `handler`, settling each
+   * file as its handler resolves from the returned status (`'committed'`,
+   * `'discarded'`, or `'pending'`). Resolution failures (such as `EISDIR` or
+   * `EINVAL`) are passed to `handler` with `state: 'error'` and `error` so the
+   * handler can decide how to settle or rethrow them.
+   */
+  processChanges<
+    const Status extends 'committed' | 'discarded' | 'pending' =
+      | 'committed'
+      | 'discarded'
+      | 'pending',
+  >(
+    handler: (
+      change: FileChange<EditorFile> | FileChangeError<EditorFile>,
+    ) => Status | Promise<Status>,
+    options: {
+      filter?: (file: EditorFile) => boolean;
+    } = {},
+  ): Promise<void> {
+    return processChanges(this, handler, options);
   }
 
   /**

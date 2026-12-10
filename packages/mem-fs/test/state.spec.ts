@@ -12,6 +12,12 @@ import {
 
 const fixtureFile = path.join(import.meta.dirname, 'fixtures', 'file-a.txt');
 
+/** Mirror of the private cycle marker in `mem-fs/state`. */
+const STATE_CYCLE = Symbol.for('mem-fs.state.cycle');
+
+const getStateCycle = (file: StatefulFile): unknown =>
+  Object.getOwnPropertyDescriptor(file, STATE_CYCLE)?.value;
+
 describe('state', () => {
   let file: StatefulFile;
 
@@ -34,32 +40,68 @@ describe('state', () => {
     expect('state' in file).toBe(false);
   });
 
+  it('setFileState(file, undefined) resets the state and bumps the cycle each time', () => {
+    setFileState(file, 'modified');
+
+    // Staging a state does not start a new cycle.
+    expect(getStateCycle(file)).toBeUndefined();
+
+    setFileState(file, undefined);
+    const first = getStateCycle(file);
+
+    setFileState(file, undefined);
+    const second = getStateCycle(file);
+
+    expect([file.state, 'state' in file, first, second]).toEqual([
+      undefined,
+      false,
+      1,
+      2,
+    ]);
+  });
+
   it('resetFile()', () => {
     file.state = 'modified';
     file.isNew = true;
     file.stateCleared = 'deleted';
     file.committed = true;
+    file.original = {
+      path: '/orig',
+      contents: Buffer.from('orig'),
+      stat: { mode: 0o644 },
+    };
 
     resetFile(file);
 
-    expect(file.state).toBeUndefined();
-    expect('state' in file).toBe(false);
-    expect(file.isNew).toBeUndefined();
-    expect(file.stateCleared).toBeUndefined();
-    expect(file.committed).toBeUndefined();
+    expect([
+      file.state,
+      'state' in file,
+      file.isNew,
+      file.stateCleared,
+      file.committed,
+      file.original,
+    ]).toEqual([undefined, false, undefined, undefined, undefined, undefined]);
   });
 
   describe('clearFileState()', () => {
-    it('moves state to stateCleared and clears isNew', () => {
+    it('moves state to stateCleared and clears isNew and originals', () => {
       file.state = 'modified';
       file.isNew = true;
+      file.original = {
+        path: '/orig',
+        contents: Buffer.from('orig'),
+        stat: { mode: 0o644 },
+      };
 
       clearFileState(file);
 
-      expect(file.state).toBeUndefined();
-      expect('state' in file).toBe(false);
-      expect(file.stateCleared).toBe('modified');
-      expect(file.isNew).toBeUndefined();
+      expect([
+        file.state,
+        'state' in file,
+        file.stateCleared,
+        file.isNew,
+        file.original,
+      ]).toEqual([undefined, false, 'modified', undefined, undefined]);
     });
 
     it('leaves stateCleared unset when state is undefined', () => {
@@ -74,17 +116,25 @@ describe('state', () => {
   });
 
   describe('markCommitted()', () => {
-    it('marks a modified file committed and clears pending state', () => {
+    it('marks a modified file committed and clears pending state and original', () => {
       file.state = 'modified';
       file.isNew = true;
+      file.original = {
+        path: '/orig',
+        contents: Buffer.from('orig'),
+        stat: { mode: 0o644 },
+      };
 
       markCommitted(file);
 
-      expect(file.committed).toBe(true);
-      expect(file.state).toBeUndefined();
-      expect('state' in file).toBe(false);
-      expect(file.stateCleared).toBe('modified');
-      expect(file.isNew).toBeUndefined();
+      expect([
+        file.committed,
+        file.state,
+        'state' in file,
+        file.stateCleared,
+        file.isNew,
+        file.original,
+      ]).toEqual([true, undefined, false, 'modified', undefined, undefined]);
     });
 
     it('preserves deleted state in stateCleared', () => {

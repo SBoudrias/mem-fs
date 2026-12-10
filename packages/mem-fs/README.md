@@ -82,6 +82,6 @@ Available helpers:
 
 - `setFileState(file, state)` — stage `'modified'` or `'deleted'`, or pass `undefined` to clear `file.state`.
 - `isFilePending(file)` — returns `true` when the file is modified, or marked deleted and exists on disk.
-- `clearFileState(file)` — moves `file.state` to `file.stateCleared` and clears `file.state` and `file.isNew`.
-- `markCommitted(file)` — marks the file committed (`committed = true`, defaulting `stateCleared` to `'modified'` when no state is pending) and clears its pending state.
-- `resetFile(file)` — clears all state fields (`state`, `stateCleared`, `committed`, `isNew`).
+- `clearFileState(file)` — moves `file.state` to `file.stateCleared` and clears `file.state`, `file.isNew`, and `file.original`.
+- `markCommitted(file)` — marks the file committed (`committed = true`, defaulting `stateCleared` to `'modified'` when no state is pending) and clears its pending state and `file.original`.
+- `resetFile(file)` — clears all state fields (`state`, `stateCleared`, `committed`, `isNew`, `original`).
