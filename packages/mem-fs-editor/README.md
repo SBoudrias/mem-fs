@@ -32,7 +32,7 @@ fs.write('src/new-file.js', 'console.log("hello");'); // writes into /path/to/pr
 
 This applies to every method that takes a path: `read()`, `write()`, `append()`, `appendTpl()`, `exists()`, `readJSON()`, `writeJSON()`, `extendJSON()`, `glob()`, `delete()`, `copy()`, `copyAsync()`, `copyTpl()`, `move()` and `dump()`.
 
-Absolute paths are used as-is. Without the option, relative paths keep resolving against `process.cwd()` like before.
+Absolute paths are used as-is. Without the option, relative paths resolve against `process.cwd()` as it was when the editor was created: a later `process.chdir()` does not move the editor.
 
 ### `#path(...segments)`
 
@@ -76,6 +76,9 @@ Optionally pass an `options` object:
 
 - `options.stat`: A `fs.Stats` object to attach to the file.
 - `options.metadata`: An arbitrary object attached to the file as `editorMetadata`, available during `store.each()` and commit transforms. See [File metadata](#file-metadata).
+- `options.force`: Mark the file as modified even when the new contents are identical to the file in memory, so `commit()` passes it through the pipeline and writes it.
+
+Writing contents identical to the file already in memory (or loaded from disk) keeps the file's state, so `commit()` leaves it untouched; pass `options.force` to have it committed anyway.
 
 > **Deprecated:** Passing a bare `fs.Stats` as the third argument (`write(filepath, contents, stat)`) is deprecated. Use the `WriteOptions` object form instead: `write(filepath, contents, { stat })`.
 
@@ -192,7 +195,7 @@ See the [EJS documentation](https://ejs.co/) for full syntax.
 
 ### `#copyTplAsync(from, to, data[, options])`
 
-Async version of `copyTpl` built on `copyAsync`. It supports async templates, such as EJS with `{ transformOptions: { async: true } }`.
+Async version of `copyTpl`, copying files like `copyAsync`. It supports async templates, such as EJS with `{ transformOptions: { async: true } }`.
 
 When a custom template engine is set, `copyTplAsync` calls `template.renderAsync` if provided, and falls back to `template.render`.
 
@@ -346,3 +349,23 @@ To plug in a different parser, pass `{ json: { parse, stringify } }` to `create(
 ## File state
 
 File-state helpers (`setFileState`, `isFilePending`, `clearFileState`, `markCommitted`, `resetFile`) live in [`mem-fs/state`](../mem-fs/README.md#file-state-mem-fsstate). The `mem-fs-editor/state` subpath is deprecated and kept for backwards compatibility — import directly from `mem-fs/state` instead.
+
+## Migration notes
+
+### From 12.x to 13.0.0
+
+- Store and disk matching use picomatch (minimatch and multimatch before):
+  - `copy()` and `copyAsync()` no longer take `storeMatchOptions` (passing it throws): pass its options (`dot`, `nocase`, …) in `globOptions`.
+  - `globOptions.cwd` is removed: use `fromBasePath`, which resolves the patterns for both the disk and the store.
+  - A negated pattern (`!`) excludes a path wherever it appears: a later positive pattern no longer adds the path back.
+  - `copy()` and `copyAsync()` skip globbed files deleted in the store instead of throwing "Trying to copy from a source that does not exist".
+- The `mem-fs` peer dependency is `>=6.1.0`, for its `mem-fs/state` subpath. The file-state helpers moved there; `mem-fs-editor/state` still exports them, deprecated (see [File state](#file-state)).
+- `copyTpl()`, `copyTplAsync()` and `appendTpl()` render with the renderer given to `create(store, { template })`, [`@mem-fs/ejs`](../ejs/README.md) (EJS 7, EJS 6 before) by default. `copyTpl()` and `copyTplAsync()` no longer call `copy()` and `copyAsync()`: code that wrapped or overrode those methods to see the rendered files must pass its own renderer in the `template` option instead (see [Templates](#templates)).
+- `read(path, { defaults: undefined })` returns `undefined` instead of `null`.
+
+### After 13.0.0
+
+These changes are on `main`, for the next release:
+
+- Writing contents identical to a file already in the store keeps the file's state: a file loaded from disk and written back unchanged is not pending, so `commit()` leaves it untouched and its transforms (a conflict checker, for example) do not get it. Pass `{ force: true }` to `write()` to make such a write pending anyway.
+- Relative paths resolve against `create(store, { cwd })` when given, and otherwise against `process.cwd()` as it was when the editor was created: a later `process.chdir()` no longer moves the editor (see [`createEditor(store, { cwd })`](#createeditorstore--cwd-)).
