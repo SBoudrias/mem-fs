@@ -3503,20 +3503,22 @@ __metadata:
     debug: "npm:^4.4.3"
     deep-extend: "npm:^0.6.0"
     escape-regexp: "npm:0.0.1"
-    mem-fs: "workspace:*"
+    mem-fs: "workspace:^"
     picomatch: "npm:^4.0.4"
     tinyglobby: "npm:^0.2.15"
     vinyl: "npm:^3.0.1"
   peerDependencies:
     "@types/node": ">=20"
-    mem-fs: ">=6.1.0"
+    "@types/vinyl": ^2.0.12
   peerDependenciesMeta:
     "@types/node":
+      optional: true
+    "@types/vinyl":
       optional: true
   languageName: unknown
   linkType: soft
 
-"mem-fs@workspace:*, mem-fs@workspace:packages/mem-fs":
+"mem-fs@workspace:*, mem-fs@workspace:^, mem-fs@workspace:packages/mem-fs":
   version: 0.0.0-use.local
   resolution: "mem-fs@workspace:packages/mem-fs"
   dependencies:

@@ -5,6 +5,14 @@
 
 File edition helpers working on top of [mem-fs](https://github.com/SBoudrias/mem-fs)
 
+## Install
+
+```sh
+npm install mem-fs-editor
+```
+
+`mem-fs-editor` brings everything it needs. Install `mem-fs` too if you create the store yourself (`npm install mem-fs mem-fs-editor`). If your project already has `mem-fs`, or receives a store from a host like `yeoman-environment`, any version works alongside it without version conflicts.
+
 ## Usage
 
 ```js
