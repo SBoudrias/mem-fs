@@ -45,6 +45,7 @@
     "@mem-fs/ejs": "workspace:*",
     "debug": "^4.4.3",
     "deep-extend": "^0.6.0",
+    "mem-fs": "workspace:^",
     "picomatch": "^4.0.4",
     "tinyglobby": "^0.2.15",
     "vinyl": "^3.0.1"
@@ -54,15 +55,17 @@
     "@types/deep-extend": "^0.6.2",
     "@types/escape-regexp": "^0.0.3",
     "@types/picomatch": "^4.0.2",
-    "escape-regexp": "0.0.1",
-    "mem-fs": "workspace:*"
+    "escape-regexp": "0.0.1"
   },
   "peerDependencies": {
     "@types/node": ">=20",
-    "mem-fs": ">=6.1.0"
+    "@types/vinyl": "^2.0.12"
   },
   "peerDependenciesMeta": {
     "@types/node": {
+      "optional": true
+    },
+    "@types/vinyl": {
       "optional": true
     }
   },
