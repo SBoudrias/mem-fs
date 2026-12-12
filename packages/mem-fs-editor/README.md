@@ -382,5 +382,6 @@ File-state helpers (`setFileState`, `isFilePending`, `clearFileState`, `markComm
 
 These changes are on `main`, for the next release:
 
-- Writing contents identical to a file already in the store keeps the file's state: a file loaded from disk and written back unchanged is not pending, so `commit()` leaves it untouched and its transforms (a conflict checker, for example) do not get it. Pass `{ force: true }` to `write()` to make such a write pending anyway.
+- Writing contents identical to a file already in the store keeps the file's state: a file loaded from disk and written back unchanged is not pending, so `commit()` leaves it untouched and its transforms (a conflict checker, for example) do not get it.
 - Relative paths resolve against `create(store, { cwd })` when given, and otherwise against `process.cwd()` as it was when the editor was created: a later `process.chdir()` no longer moves the editor (see [`createEditor(store, { cwd })`](#createeditorstore--cwd-)).
+- `mem-fs` moved from `peerDependencies` to `dependencies`, so installing `mem-fs-editor` installs `mem-fs` directly without requiring consumers to declare it separately.
