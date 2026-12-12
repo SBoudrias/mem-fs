@@ -2,7 +2,7 @@ import { describe, beforeEach, it, expect, vi, type MockInstance } from 'vitest'
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { type MemFsEditor, type MemFsEditorFile, create } from '../src/index.ts';
+import { type MemFsEditor, type MemFsEditorFile, create } from './src/index.ts';
 import { create as createMemFs, type Store } from 'mem-fs';
 import { clearFileState } from 'mem-fs/state';
 import { getFixture } from './fixtures.ts';

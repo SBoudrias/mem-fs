@@ -51,10 +51,10 @@ When adding or changing a method, declare it in the `MemFsEditor` class; do not 
 
 ## Testing Guidelines
 
-- Unit tests live in `packages/<pkg>/test/*.spec.ts` (and `*.test.ts`), with fixtures in `test/fixtures/` and snapshots in `test/__snapshots__/`.
+- Unit tests live at each package root as `*.vitest.ts`, property tests as `*.prop.vitest.ts` (Inquirer.js nomenclature), with fixtures in `packages/<pkg>/fixtures/` and snapshots in `packages/<pkg>/__snapshots__/`.
 - `tools/compat` specs are excluded from the monorepo Vitest run and executed independently via `node tools/compat/run.ts`.
 - Vitest enforces **100% coverage** (`thresholds: { '100': true }`) on `packages/*/src/**/*.ts` with `pool: 'forks'` and a 5-second test timeout. Every new branch in `src/` must be covered by tests.
-- Keep tests focused on observable behavior and reuse existing fixtures and helpers (`packages/mem-fs-editor/test/fixtures.ts`). Update snapshots with `yarn vitest run --update`.
+- Keep tests focused on observable behavior and reuse existing fixtures and helpers (`packages/mem-fs-editor/fixtures.ts`). Update snapshots with `yarn vitest run --update`.
 
 ## Commit & Pull Request Guidelines
 

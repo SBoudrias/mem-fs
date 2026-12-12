@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { describe, beforeEach, it, expect } from 'vitest';
-import { create } from '../src/index.ts';
+import { create } from './src/index.ts';
 import {
   clearFileState,
   isFilePending,
@@ -8,7 +8,7 @@ import {
   resetFile,
   setFileState,
   type StatefulFile,
-} from '../src/state.ts';
+} from './src/state.ts';
 
 const fixtureFile = path.join(import.meta.dirname, 'fixtures', 'file-a.txt');
 

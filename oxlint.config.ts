@@ -146,10 +146,9 @@ export default defineConfig({
         caughtErrorsIgnorePattern: '^_',
       },
     ],
-    // Tests live in `.spec.ts` and `.test.ts` files
-    'vitest/consistent-test-filename': [
-      'error',
-      { pattern: String.raw`.*\.(test|spec)\.ts` },
-    ],
+    // Tests live in `*.vitest.ts` files (Inquirer.js nomenclature); the
+    // compat harness suite keeps `.spec.ts`, run inside its isolated
+    // scaffolded projects rather than the monorepo run.
+    'vitest/consistent-test-filename': ['error', { pattern: String.raw`.*\.vitest\.ts` }],
   },
 });

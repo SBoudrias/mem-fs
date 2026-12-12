@@ -4,14 +4,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { create as createMemFs } from 'mem-fs';
 import { ejs as ejsAdapter } from '@mem-fs/ejs';
-import { MemFsEditor, type MemFsEditorFile, create } from '../src/index.ts';
+import { MemFsEditor, type MemFsEditorFile, create } from './src/index.ts';
 import type {
   AsyncTemplate,
   DefaultTemplateOptions,
   Template,
   TemplateFile,
   TemplateOptions,
-} from '../src/template.ts';
+} from './src/template.ts';
 import { getFixture } from './fixtures.ts';
 
 type CustomOptions = { noEscape?: boolean; strictMode?: boolean };

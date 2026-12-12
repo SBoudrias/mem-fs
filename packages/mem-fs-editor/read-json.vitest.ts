@@ -1,5 +1,5 @@
 import { describe, beforeEach, it, expect, expectTypeOf, vi } from 'vitest';
-import { type MemFsEditor, type MemFsEditorFile, create } from '../src/index.ts';
+import { type MemFsEditor, type MemFsEditorFile, create } from './src/index.ts';
 import { create as createMemFs } from 'mem-fs';
 import escape from 'escape-regexp';
 import { getFixture } from './fixtures.ts';

@@ -8,7 +8,7 @@
  *   - mem-fs, from a tarball packed from this repository (head), and
  *   - the pinned published versions of mem-fs-editor (or any other consumer
  *     listed in matrix.json),
- * then runs the shared test suite (tests/*.spec.ts) inside it.
+ * then runs the shared test suite (tests/*.vitest.ts) inside it.
  *
  * The isolated project is created outside the repository tree on purpose:
  * the monorepo workspaces must not influence resolution, and the mem-fs
@@ -19,7 +19,7 @@
  * versions declare `mem-fs: ^4.0.0` as a peer dependency, and npm would
  * otherwise silently install a nested mem-fs@4 next to the head tarball,
  * making the tests pass against the wrong mem-fs. The resolution guard
- * (tests/compat-resolution.spec.ts) double-checks this at runtime.
+ * (tests/compat-resolution.vitest.ts) double-checks this at runtime.
  *
  * Run with a Node.js runtime with native type stripping (>= 22.18).
  */
@@ -150,6 +150,17 @@ function scaffoldProject(entry: MatrixEntry, memFs: PackedMemFs): string {
   writeFileSync(
     path.join(projectDir, 'package.json'),
     `${JSON.stringify(manifest, null, 2)}\n`,
+  );
+
+  // Vitest's default patterns don't include `*.vitest.ts` files.
+  writeFileSync(
+    path.join(projectDir, 'vitest.config.ts'),
+    `import { defineConfig } from 'vitest/config';
+
+export default defineConfig({
+  test: { include: ['tests/*.vitest.ts'] },
+});
+`,
   );
 
   fs.cpSync(path.join(compatDir, 'tests'), path.join(projectDir, 'tests'), {

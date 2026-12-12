@@ -2,7 +2,7 @@ import { describe, beforeEach, it, expect, vi, afterEach } from 'vitest';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { type MemFsEditor, type MemFsEditorFile, create } from '../src/index.ts';
+import { type MemFsEditor, type MemFsEditorFile, create } from './src/index.ts';
 import { create as createMemFs } from 'mem-fs';
 import { isFilePending } from 'mem-fs/state';
 import { getFixture } from './fixtures.ts';
@@ -186,8 +186,8 @@ describe.each(['copy', 'copyAsync'] as const)('#%s()', (method) => {
   });
 
   it('can copy directory not committed to disk', async () => {
-    const sourceDir = getFixture('../../test/foo');
-    const destDir = getFixture('../../test/bar');
+    const sourceDir = getFixture('../scratch/foo');
+    const destDir = getFixture('../scratch/bar');
     memFs.write(path.join(sourceDir, 'file-a.txt'), 'a');
     memFs.write(path.join(sourceDir, 'file-b.txt'), 'b');
 
@@ -198,8 +198,8 @@ describe.each(['copy', 'copyAsync'] as const)('#%s()', (method) => {
   });
 
   it('skips deleted in-memory files when copying a directory', async () => {
-    const sourceDir = getFixture('../../test/foo');
-    const destDir = getFixture('../../test/bar');
+    const sourceDir = getFixture('../scratch/foo');
+    const destDir = getFixture('../scratch/bar');
     memFs.write(path.join(sourceDir, 'file-a.txt'), 'a');
     memFs.delete(path.join(sourceDir, 'file-a.txt'));
     memFs.write(path.join(sourceDir, 'file-b.txt'), 'b');
@@ -211,8 +211,8 @@ describe.each(['copy', 'copyAsync'] as const)('#%s()', (method) => {
   });
 
   it('can copy relative directory not committed', async () => {
-    const sourceDir = getFixture('../../test/foo');
-    const destDir = getFixture('../../test/bar');
+    const sourceDir = getFixture('../scratch/foo');
+    const destDir = getFixture('../scratch/bar');
     memFs.write(path.join(sourceDir, 'file-a.txt'), 'a');
     memFs.write(path.join(sourceDir, 'file-b.txt'), 'b');
 
@@ -224,7 +224,7 @@ describe.each(['copy', 'copyAsync'] as const)('#%s()', (method) => {
 
   it('throws when trying to copy from a non-existing file', async () => {
     const filepath = getFixture('does-not-exits');
-    const newPath = getFixture('../../test/new/path/file.txt');
+    const newPath = getFixture('../scratch/new/path/file.txt');
     if (method === 'copy') {
       expect(() => {
         memFs[method](filepath, newPath);
@@ -236,7 +236,7 @@ describe.each(['copy', 'copyAsync'] as const)('#%s()', (method) => {
 
   it('throws when trying to copy from a non-existing file with noGlob option', async () => {
     const filepath = getFixture('does-not-exits');
-    const newPath = getFixture('../../test/new/path/file.txt');
+    const newPath = getFixture('../scratch/new/path/file.txt');
     if (method === 'copy') {
       expect(() => {
         memFs[method](filepath, newPath, { noGlob: true });
@@ -250,7 +250,7 @@ describe.each(['copy', 'copyAsync'] as const)('#%s()', (method) => {
 
   it('transforms file path and contents using fileTransform', async () => {
     const filepath = getFixture('file-a.txt');
-    const transformedPath = getFixture('../../test/transformed/path/file.txt');
+    const transformedPath = getFixture('../scratch/transformed/path/file.txt');
     const transformedContent = 'transformed content';
 
     await memFs[method](filepath, 'any', {

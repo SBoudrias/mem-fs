@@ -4,7 +4,7 @@ import { Duplex } from 'node:stream';
 import os from 'node:os';
 import { describe, beforeEach, it, expect, afterEach, vi } from 'vitest';
 import { create as createMemFs } from 'mem-fs';
-import { type MemFsEditor, type MemFsEditorFile, create } from '../src/index.ts';
+import { type MemFsEditor, type MemFsEditorFile, create } from './src/index.ts';
 import { getFixture } from './fixtures.ts';
 import { clearFileState, isFilePending } from 'mem-fs/state';
 

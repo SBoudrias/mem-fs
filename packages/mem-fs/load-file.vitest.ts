@@ -1,7 +1,7 @@
 import fs, { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { loadFile } from '../src/index.ts';
+import { loadFile } from './src/index.ts';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 describe('loadFile()', () => {

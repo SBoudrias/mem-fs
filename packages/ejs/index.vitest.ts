@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import ejsEngine from 'ejs';
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
-import { ejs } from '../src/index.ts';
+import { ejs } from './src/index.ts';
 
 describe('@mem-fs/ejs', () => {
   let tmpDir: string;
