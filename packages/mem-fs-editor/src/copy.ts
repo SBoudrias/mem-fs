@@ -4,7 +4,6 @@ import createDebug from 'debug';
 import { isDynamicPattern } from 'tinyglobby';
 import { assertValidGlobOptions, type GlobOptions } from './glob.ts';
 import File from 'vinyl';
-import { isStatDirectory, statFile } from './stat.ts';
 import { writeInternal } from './write.ts';
 
 import type { MemFsEditorFile, VinylMemFsEditorFile } from './index.ts';
@@ -113,31 +112,25 @@ function copySingle<
     editor.append(destinationPath, contents, { create: true, ...options });
   } else if (File.isVinyl(file)) {
     const clonedFile = file.clone({ contents: false, deep: false });
-    const stat = clonedFile.stat ?? statFile(editor, file.path) ?? null;
-    writeInternal(
-      editor.store,
-      Object.assign(clonedFile, {
-        contents: Buffer.from(contents),
-        path: destinationPath,
-        stat,
-        editorMetadata: options.metadata ?? clonedFile.editorMetadata,
-      }),
-    );
+    clonedFile.contents = Buffer.from(contents);
+    clonedFile.path = destinationPath;
+    clonedFile.stat ??= editor.stat(file.path) ?? null;
+    if (options.metadata !== undefined) {
+      clonedFile.editorMetadata = options.metadata;
+    }
+    writeInternal(editor.store, clonedFile);
   } else {
-    const stat = statFile(editor, file.path) ?? null;
     // The vinyl `File` cannot be proven to be an `EditorFile` subtype; the store was
     // previously typed through the default `MemFsEditor`, and TS2352 forces the
     // assertion through `unknown`.
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-    const newFile = Object.assign(
-      new File({
-        contents: Buffer.from(contents),
-        path: destinationPath,
-        history: [file.path],
-        editorMetadata: options.metadata,
-      }),
-      { stat },
-    ) as unknown as EditorFile;
+    const newFile = new File({
+      contents: Buffer.from(contents),
+      stat: editor.stat(file.path),
+      path: destinationPath,
+      history: [file.path],
+      editorMetadata: options.metadata,
+    }) as unknown as EditorFile;
 
     writeInternal(editor.store, newFile);
   }
@@ -218,7 +211,7 @@ export function copyFiles<
   const treatToAsDir = Array.isArray(from) || !preferFiles || globResolved.length > 0;
   if (treatToAsDir) {
     assert.ok(
-      !editor.exists(to) || isStatDirectory(statFile(editor, to)),
+      !editor.exists(to) || editor.stat(to)?.isDirectory() === true,
       'When copying multiple files, provide a directory as destination',
     );
   }

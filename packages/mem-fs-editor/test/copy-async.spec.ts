@@ -482,7 +482,10 @@ describe.each(['copy', 'copyAsync'] as const)('#%s()', (method) => {
 
     await memFs[method](filepath, newPath);
 
-    expect(memFs.store.get(newPath).stat?.mode).toBe(0o755);
+    const copiedStat = memFs.store.get(newPath).stat;
+
+    expect(copiedStat).toBeDefined();
+    expect((copiedStat?.mode ?? 0) & 0o777).toBe(0o755);
   });
 
   it('preserves disk file mode when copying a modified non-vinyl file without stat', async () => {

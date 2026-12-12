@@ -5,17 +5,17 @@ import os from 'node:os';
 import path from 'node:path';
 import { create as createMemFs } from 'mem-fs';
 import { create, type MemFsEditor, type MemFsEditorFile } from '../src/index.ts';
-import { isStatDirectory, isStatFile, statFile, statFileAsync } from '../src/stat.ts';
 import { getFixture } from './fixtures.ts';
 
-describe.each(['sync', 'async'] as const)('effective stat (%s)', (mode) => {
+describe.each(['stat', 'statAsync'] as const)('#%s()', (method) => {
   let memFs: MemFsEditor;
 
   const resolveStat = (
     editor: MemFsEditor,
     filepath: string,
-  ): Promise<ReturnType<typeof statFile>> | ReturnType<typeof statFile> =>
-    mode === 'sync' ? statFile(editor, filepath) : statFileAsync(editor, filepath);
+    options?: { uncommitted?: boolean },
+  ): Promise<fs.Stats | undefined> | fs.Stats | undefined =>
+    editor[method](filepath, options);
 
   beforeEach(() => {
     memFs = create(createMemFs<MemFsEditorFile>());
@@ -25,42 +25,84 @@ describe.each(['sync', 'async'] as const)('effective stat (%s)', (mode) => {
     vi.restoreAllMocks();
   });
 
-  it('returns disk stat for an existing file without loading it into the store', async () => {
+  it('returns disk fs.Stats for an existing file without loading it into the store', async () => {
     const filepath = getFixture('file-a.txt');
     const result = await resolveStat(memFs, filepath);
 
-    expect(isStatFile(result)).toBe(true);
-    expect(isStatDirectory(result)).toBe(false);
+    expect(result).toBeInstanceOf(fs.Stats);
+    expect(result?.isFile()).toBe(true);
+    expect(result?.isDirectory()).toBe(false);
     expect(memFs.store.existsInMemory(filepath)).toBe(false);
   });
 
-  it('returns disk stat for an existing directory', async () => {
+  it('returns disk fs.Stats for an existing directory', async () => {
     const dirpath = getFixture('nested');
     const result = await resolveStat(memFs, dirpath);
 
-    expect(isStatDirectory(result)).toBe(true);
-    expect(isStatFile(result)).toBe(false);
+    expect(result).toBeInstanceOf(fs.Stats);
+    expect(result?.isDirectory()).toBe(true);
+    expect(result?.isFile()).toBe(false);
   });
 
-  it('returns disk stat when the file is loaded in the store but not pending', async () => {
+  it('returns disk fs.Stats when the file is loaded in the store but not pending', async () => {
     const filepath = getFixture('file-a.txt');
     memFs.read(filepath);
     const result = await resolveStat(memFs, filepath);
 
-    expect(isStatFile(result)).toBe(true);
+    expect(result).toBeInstanceOf(fs.Stats);
+    expect(result?.isFile()).toBe(true);
     expect(result?.mode).toBe(fs.statSync(filepath).mode);
   });
 
-  it('returns the pending file stat over the disk stat for a mode-changed file', async () => {
+  it('returns the pending file fs.Stats over the disk stat for a mode-changed file', async () => {
     const filepath = getFixture('file-a.txt');
     const stagedStat = fs.statSync(filepath);
     stagedStat.mode = 0o10_0755;
     memFs.write(filepath, 'updated', { stat: stagedStat });
 
+    const statSpy =
+      method === 'stat' ? vi.spyOn(fs, 'statSync') : vi.spyOn(fsPromises, 'stat');
     const result = await resolveStat(memFs, filepath);
 
     expect(result).toBe(stagedStat);
     expect(result?.mode).toBe(0o10_0755);
+    expect(statSpy).not.toHaveBeenCalled();
+  });
+
+  it('upgrades a mode-only pending stat to a standard fs.Stats and caches it on file.stat', async () => {
+    const filepath = getFixture('file-a.txt');
+    memFs.store.add({
+      path: filepath,
+      contents: Buffer.from('hello'),
+      state: 'modified',
+      stat: { mode: 0o755 },
+    });
+
+    const first = await resolveStat(memFs, filepath);
+    const second = await resolveStat(memFs, filepath);
+
+    expect(first).toBeInstanceOf(fs.Stats);
+    expect(first?.isFile()).toBe(true);
+    expect(first).toMatchObject({ mode: fs.constants.S_IFREG | 0o755, size: 5 });
+    expect(second).toBe(first);
+    expect(memFs.store.get(filepath).stat).toBe(first);
+  });
+
+  it('preserves file-type bits and handles null contents when upgrading a mode-only pending stat', async () => {
+    const filepath = getFixture('file-a.txt');
+    memFs.store.add({
+      path: filepath,
+      contents: null,
+      state: 'modified',
+      stat: { mode: fs.constants.S_IFREG | 0o600 },
+    });
+
+    const result = await resolveStat(memFs, filepath);
+
+    expect(result).toBeInstanceOf(fs.Stats);
+    expect(result?.isFile()).toBe(true);
+    expect(result?.mode).toBe(fs.constants.S_IFREG | 0o600);
+    expect(result?.size).toBe(0);
   });
 
   it('returns the pending file stat when a pending file replaces a disk directory', async () => {
@@ -71,8 +113,8 @@ describe.each(['sync', 'async'] as const)('effective stat (%s)', (mode) => {
     const result = await resolveStat(memFs, dirpath);
 
     expect(result).toBe(fileStat);
-    expect(isStatFile(result)).toBe(true);
-    expect(isStatDirectory(result)).toBe(false);
+    expect(result?.isFile()).toBe(true);
+    expect(result?.isDirectory()).toBe(false);
   });
 
   it('returns undefined when a pending file without stat replaces a disk directory', async () => {
@@ -82,17 +124,25 @@ describe.each(['sync', 'async'] as const)('effective stat (%s)', (mode) => {
     const result = await resolveStat(memFs, dirpath);
 
     expect(result).toBeUndefined();
-    expect(isStatDirectory(result)).toBe(false);
+    expect(memFs.store.get(dirpath).stat).toBeNull();
   });
 
-  it('falls back to disk stat when a pending file without stat modifies an existing disk file', async () => {
+  it('falls back to disk fs.Stats and caches it on file.stat when modifying an existing disk file without stat', async () => {
     const filepath = getFixture('file-a.txt');
+    const expectedMode = fs.statSync(filepath).mode;
     memFs.write(filepath, 'updated without stat');
 
-    const result = await resolveStat(memFs, filepath);
+    const statSpy =
+      method === 'stat' ? vi.spyOn(fs, 'statSync') : vi.spyOn(fsPromises, 'stat');
 
-    expect(isStatFile(result)).toBe(true);
-    expect(result?.mode).toBe(fs.statSync(filepath).mode);
+    const first = await resolveStat(memFs, filepath);
+    const second = await resolveStat(memFs, filepath);
+
+    expect(first).toBeInstanceOf(fs.Stats);
+    expect(first?.mode).toBe(expectedMode);
+    expect(second).toBe(first);
+    expect(memFs.store.get(filepath).stat).toBe(first);
+    expect(statSpy).toHaveBeenCalledOnce();
   });
 
   it('returns undefined for a new pending file without stat', async () => {
@@ -124,6 +174,26 @@ describe.each(['sync', 'async'] as const)('effective stat (%s)', (mode) => {
     expect(result).toBeUndefined();
   });
 
+  it('reads on-disk fs.Stats directly when uncommitted is false without touching file.stat', async () => {
+    const filepath = getFixture('file-a.txt');
+    const dirpath = getFixture('nested');
+    const diskFileMode = fs.statSync(filepath).mode;
+
+    memFs.delete(filepath);
+    memFs.write(dirpath, 'replacing directory');
+
+    const deletedOnDisk = await resolveStat(memFs, filepath, { uncommitted: false });
+    const dirOnDisk = await resolveStat(memFs, dirpath, { uncommitted: false });
+    const missingOnDisk = await resolveStat(memFs, getFixture('does-not-exist.txt'), {
+      uncommitted: false,
+    });
+
+    expect(deletedOnDisk?.mode).toBe(diskFileMode);
+    expect(dirOnDisk?.isDirectory()).toBe(true);
+    expect(memFs.store.get(dirpath).stat).toBeNull();
+    expect(missingOnDisk).toBeUndefined();
+  });
+
   it('returns undefined for an absent path (ENOENT) and a path under a file (ENOTDIR)', async () => {
     const missing = getFixture('does-not-exist-anywhere.txt');
     const underFile = path.join(getFixture('file-a.txt'), 'child.txt');
@@ -139,15 +209,15 @@ describe.each(['sync', 'async'] as const)('effective stat (%s)', (mode) => {
     const fileStat = await resolveStat(scoped, 'file-a.txt');
     const dirStat = await resolveStat(scoped, 'nested');
 
-    expect(isStatFile(fileStat)).toBe(true);
-    expect(isStatDirectory(dirStat)).toBe(true);
+    expect(fileStat?.isFile()).toBe(true);
+    expect(dirStat?.isDirectory()).toBe(true);
   });
 
   it('returns undefined when disk stat fails with non-ENOENT errors such as EACCES or ENAMETOOLONG', async () => {
     const permissionError = Object.assign(new Error('permission denied'), {
       code: 'EACCES',
     });
-    if (mode === 'sync') {
+    if (method === 'stat') {
       vi.spyOn(fs, 'statSync').mockImplementationOnce(() => {
         throw permissionError;
       });
@@ -158,14 +228,5 @@ describe.each(['sync', 'async'] as const)('effective stat (%s)', (mode) => {
     const result = await resolveStat(memFs, getFixture('file-a.txt'));
 
     expect(result).toBeUndefined();
-  });
-});
-
-describe('isStatFile() / isStatDirectory()', () => {
-  it('returns false for undefined and mode-only stat objects', () => {
-    expect(isStatFile()).toBe(false);
-    expect(isStatDirectory()).toBe(false);
-    expect(isStatFile({ mode: 0o755 })).toBe(false);
-    expect(isStatDirectory({ mode: 0o755 })).toBe(false);
   });
 });

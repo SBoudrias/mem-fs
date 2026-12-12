@@ -5,34 +5,62 @@ import { isFilePending } from 'mem-fs/state';
 import type { MemFsEditorFile } from './index.ts';
 import type { MemFsEditorBase } from './template.ts';
 
-type EffectiveStat<EditorFile extends MemFsEditorFile = MemFsEditorFile> =
-  | fs.Stats
-  | NonNullable<EditorFile['stat']>;
+type StatOptions = { uncommitted?: boolean };
 
-type PendingResolution<EditorFile extends MemFsEditorFile> =
-  | { kind: 'resolved'; stat: NonNullable<EditorFile['stat']> | undefined }
-  | { kind: 'fallback-file' }
+type PendingResolution =
+  | { kind: 'resolved'; stat: fs.Stats | undefined }
+  | { kind: 'fallback-file'; file: MemFsEditorFile }
   | { kind: 'disk' };
+
+function createStats(mode: number, size: number): fs.Stats {
+  const fullMode =
+    (mode & fs.constants.S_IFMT) === 0 ? fs.constants.S_IFREG | mode : mode;
+  // `new fs.Stats()` emits DEP0180 in Node 22+; creating from `fs.Stats.prototype`
+  // yields a genuine `fs.Stats` instance without the deprecation warning.
+  // oxlint-disable-next-line typescript/no-unsafe-assignment -- Object.create returns any
+  const stats: fs.Stats = Object.create(fs.Stats.prototype);
+  stats.dev = 0;
+  stats.mode = fullMode;
+  stats.nlink = 1;
+  stats.uid = 0;
+  stats.gid = 0;
+  stats.rdev = 0;
+  stats.blksize = 4096;
+  stats.ino = 0;
+  stats.size = size;
+  stats.blocks = Math.ceil(size / 512);
+  stats.atimeMs = 0;
+  stats.mtimeMs = 0;
+  stats.ctimeMs = 0;
+  stats.birthtimeMs = 0;
+  return stats;
+}
 
 function resolvePendingStat<EditorFile extends MemFsEditorFile>(
   editor: MemFsEditorBase<EditorFile>,
   resolvedPath: string,
-): PendingResolution<EditorFile> {
+): PendingResolution {
   if (editor.store.existsInMemory(resolvedPath)) {
-    const file = editor.store.get(resolvedPath);
+    const file: MemFsEditorFile = editor.store.get(resolvedPath);
     if (isFilePending(file)) {
       if (file.state === 'deleted') {
         return { kind: 'resolved', stat: undefined };
       }
 
-      if (file.stat != null) {
+      if (file.stat instanceof fs.Stats) {
         return { kind: 'resolved', stat: file.stat };
+      }
+
+      if (file.stat?.mode != null) {
+        const stats = createStats(file.stat.mode, file.contents?.length ?? 0);
+        file.stat = stats;
+        return { kind: 'resolved', stat: stats };
       }
 
       // `commit()` preserves the existing disk file's mode when a modified
       // file carries no stat, so fall back to disk only when disk holds a
       // regular file (never when the pending file replaces a directory).
-      return { kind: 'fallback-file' };
+      return { kind: 'fallback-file', file };
     }
   }
 
@@ -55,18 +83,28 @@ async function statDiskAsync(resolvedPath: string): Promise<fs.Stats | undefined
   }
 }
 
-/**
- * Resolve the effective stat of `filepath`: when a pending file exists in the
- * store, return `undefined` for pending deletes, `file.stat` when attached, or
- * the on-disk stat when modifying an existing regular disk file (`commit()`
- * preserves its mode). Otherwise return the on-disk `fs.Stats`, or `undefined`
- * when absent or inaccessible.
- */
+function resolveDiskFallback(
+  file: MemFsEditorFile,
+  diskStat: fs.Stats | undefined,
+): fs.Stats | undefined {
+  if (diskStat?.isFile() === true) {
+    file.stat = diskStat;
+    return diskStat;
+  }
+
+  return undefined;
+}
+
 export function statFile<EditorFile extends MemFsEditorFile>(
   editor: MemFsEditorBase<EditorFile>,
   filepath: string,
-): EffectiveStat<EditorFile> | undefined {
+  options?: StatOptions,
+): fs.Stats | undefined {
   const resolvedPath = editor.path(filepath);
+  if (options?.uncommitted === false) {
+    return statDiskSync(resolvedPath);
+  }
+
   const pending = resolvePendingStat(editor, resolvedPath);
   if (pending.kind === 'resolved') {
     return pending.stat;
@@ -74,20 +112,22 @@ export function statFile<EditorFile extends MemFsEditorFile>(
 
   const diskStat = statDiskSync(resolvedPath);
   if (pending.kind === 'fallback-file') {
-    return diskStat?.isFile() === true ? diskStat : undefined;
+    return resolveDiskFallback(pending.file, diskStat);
   }
 
   return diskStat;
 }
 
-/**
- * Async sibling of `statFile()`, using `node:fs/promises` for the disk lookup.
- */
 export async function statFileAsync<EditorFile extends MemFsEditorFile>(
   editor: MemFsEditorBase<EditorFile>,
   filepath: string,
-): Promise<EffectiveStat<EditorFile> | undefined> {
+  options?: StatOptions,
+): Promise<fs.Stats | undefined> {
   const resolvedPath = editor.path(filepath);
+  if (options?.uncommitted === false) {
+    return statDiskAsync(resolvedPath);
+  }
+
   const pending = resolvePendingStat(editor, resolvedPath);
   if (pending.kind === 'resolved') {
     return pending.stat;
@@ -95,19 +135,8 @@ export async function statFileAsync<EditorFile extends MemFsEditorFile>(
 
   const diskStat = await statDiskAsync(resolvedPath);
   if (pending.kind === 'fallback-file') {
-    return diskStat?.isFile() === true ? diskStat : undefined;
+    return resolveDiskFallback(pending.file, diskStat);
   }
 
   return diskStat;
-}
-
-export function isStatFile(stat?: { mode?: number; isFile?: () => boolean }): boolean {
-  return typeof stat?.isFile === 'function' && stat.isFile();
-}
-
-export function isStatDirectory(stat?: {
-  mode?: number;
-  isDirectory?: () => boolean;
-}): boolean {
-  return typeof stat?.isDirectory === 'function' && stat.isDirectory();
 }

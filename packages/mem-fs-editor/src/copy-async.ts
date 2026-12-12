@@ -8,7 +8,6 @@ import File from 'vinyl';
 import { assertValidGlobOptions, type GlobOptions } from './glob.ts';
 
 import type { MemFsEditor, MemFsEditorFile, VinylMemFsEditorFile } from './index.ts';
-import { isStatDirectory, isStatFile, statFileAsync } from './stat.ts';
 import type { MemFsEditorBase } from './template.ts';
 import {
   resolveFromPaths,
@@ -27,8 +26,8 @@ async function getOneFile<EditorFile extends MemFsEditorFile>(
   filepath: string,
 ): Promise<string | undefined> {
   const resolved = editor.path(filepath);
-  const stats = await statFileAsync(editor, resolved);
-  return isStatFile(stats) ? resolved : undefined;
+  const stats = await editor.statAsync(resolved);
+  return stats?.isFile() === true ? resolved : undefined;
 }
 
 type CopySingleAsyncOptions<
@@ -123,31 +122,25 @@ async function copySingleAsync<
     editor.append(destinationPath, contents, { create: true, ...options });
   } else if (File.isVinyl(file)) {
     const clonedFile = file.clone({ contents: false, deep: false });
-    const stat = clonedFile.stat ?? (await statFileAsync(editor, file.path)) ?? null;
-    writeInternal(
-      editor.store,
-      Object.assign(clonedFile, {
-        contents: Buffer.from(contents),
-        path: destinationPath,
-        stat,
-        editorMetadata: options.metadata ?? clonedFile.editorMetadata,
-      }),
-    );
+    clonedFile.contents = Buffer.from(contents);
+    clonedFile.path = destinationPath;
+    clonedFile.stat ??= (await editor.statAsync(file.path)) ?? null;
+    if (options.metadata !== undefined) {
+      clonedFile.editorMetadata = options.metadata;
+    }
+    writeInternal(editor.store, clonedFile);
   } else {
-    const stat = (await statFileAsync(editor, file.path)) ?? null;
     // The vinyl `File` cannot be proven to be an `EditorFile` subtype; the store was
     // previously typed through the default `MemFsEditor`, and TS2352 forces the
     // assertion through `unknown`.
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-    const newFile = Object.assign(
-      new File({
-        contents: Buffer.from(contents),
-        path: destinationPath,
-        history: [file.path],
-        editorMetadata: options.metadata,
-      }),
-      { stat },
-    ) as unknown as EditorFile;
+    const newFile = new File({
+      contents: Buffer.from(contents),
+      stat: await editor.statAsync(file.path),
+      path: destinationPath,
+      history: [file.path],
+      editorMetadata: options.metadata,
+    }) as unknown as EditorFile;
 
     writeInternal(editor.store, newFile);
   }
@@ -226,11 +219,13 @@ export async function copyFilesAsync<
   const treatToAsDir = Array.isArray(from) || !preferFiles || globResolved.length > 0;
   let generateDestination: (filepath: string) => string = () => resolvedTo;
   if (treatToAsDir) {
-    assert.ok(
-      !editor.exists(resolvedTo) ||
-        isStatDirectory(await statFileAsync(editor, resolvedTo)),
-      'When copying multiple files, provide a directory as destination',
-    );
+    if (editor.exists(resolvedTo)) {
+      const toStat = await editor.statAsync(resolvedTo);
+      assert.ok(
+        toStat?.isDirectory() === true,
+        'When copying multiple files, provide a directory as destination',
+      );
+    }
 
     generateDestination = (filepath) =>
       path.join(resolvedTo, path.relative(fromBasePath, filepath));

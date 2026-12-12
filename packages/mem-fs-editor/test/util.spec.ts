@@ -200,7 +200,7 @@ describe('globify()', () => {
     expect(globify(memFs, dirPath)).toBe(normalizePath(dirPath));
   });
 
-  it('returns ambiguous patterns for a pending file with a mode-only stat', () => {
+  it('returns file path for a pending file with a mode-only stat', () => {
     const filePath = getFixture('file-a.txt');
     memFs.store.add({
       path: filePath,
@@ -209,10 +209,7 @@ describe('globify()', () => {
       stat: { mode: 0o755 },
     });
 
-    expect(globify(memFs, filePath)).toEqual([
-      normalizePath(filePath),
-      normalizePath(path.join(filePath, '**')),
-    ]);
+    expect(globify(memFs, filePath)).toBe(normalizePath(filePath));
   });
 
   it('returns ambiguous patterns when a disk file has a pending delete', () => {

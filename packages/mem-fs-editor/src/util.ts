@@ -3,7 +3,6 @@ import { isDynamicPattern } from 'tinyglobby';
 import picomatch from 'picomatch';
 
 import type { MemFsEditorFile } from './index.ts';
-import { isStatDirectory, isStatFile, statFile } from './stat.ts';
 import type { MemFsEditorBase } from './template.ts';
 
 const SLASH_SPLIT_RE = /[\/\\]+/v;
@@ -83,7 +82,7 @@ export function getCommonPath<EditorFile extends MemFsEditorFile>(
     return path.dirname(filePath.slice(0, globStartIndex + 1));
   }
 
-  if (isStatDirectory(statFile(editor, filePath))) {
+  if (editor.stat(filePath)?.isDirectory() === true) {
     return filePath;
   }
 
@@ -142,18 +141,18 @@ export function globify<EditorFile extends MemFsEditorFile>(
 
   const statTarget =
     basePath === undefined ? inputFilePath : path.resolve(basePath, inputFilePath);
-  const stats = statFile(editor, statTarget);
-  if (stats === undefined || !('isFile' in stats)) {
-    // The target of a pattern that is not a glob and has no effective stat
-    // with file-type predicates is ambiguous. Match both files and directories.
+  const stats = editor.stat(statTarget);
+  if (stats === undefined) {
+    // The target of a pattern that is not a glob and has no effective stat is
+    // ambiguous. As such, match both files and directories.
     return [filePath, normalizePath(path.join(filePath, '**'))];
   }
 
-  if (isStatFile(stats)) {
+  if (stats.isFile()) {
     return filePath;
   }
 
-  if (isStatDirectory(stats)) {
+  if (stats.isDirectory()) {
     return normalizePath(path.join(filePath, '**'));
   }
 
