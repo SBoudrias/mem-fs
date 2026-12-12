@@ -72,7 +72,7 @@ describe.each(['copy', 'copyAsync'] as const)('#%s()', (method) => {
     const metadata = { cleanupMarks: true };
     await memFs[method](filepath, newPath, { metadata });
 
-    expect(memFs.store.get(newPath).pendingStates?.editorMetadata).toEqual(metadata);
+    expect(memFs.store.get(newPath).editorMetadata).toEqual(metadata);
   });
 
   it('copy carries metadata from source file forward', async () => {
@@ -82,7 +82,7 @@ describe.each(['copy', 'copyAsync'] as const)('#%s()', (method) => {
     memFs.write(filepath, 'content', { metadata });
     await memFs[method](filepath, newPath);
 
-    expect(memFs.store.get(newPath).pendingStates?.editorMetadata).toEqual(metadata);
+    expect(memFs.store.get(newPath).editorMetadata).toEqual(metadata);
   });
 
   it('copy with explicit metadata overrides source metadata', async () => {
@@ -91,7 +91,7 @@ describe.each(['copy', 'copyAsync'] as const)('#%s()', (method) => {
     memFs.write(filepath, 'content', { metadata: { foo: 1 } });
     await memFs[method](filepath, newPath, { metadata: { bar: 2 } });
 
-    expect(memFs.store.get(newPath).pendingStates?.editorMetadata).toEqual({ bar: 2 });
+    expect(memFs.store.get(newPath).editorMetadata).toEqual({ bar: 2 });
   });
 
   it('copy without metadata preserves source file metadata', async () => {
@@ -100,21 +100,7 @@ describe.each(['copy', 'copyAsync'] as const)('#%s()', (method) => {
     memFs.write(filepath, 'content', { metadata: { foo: 1 } });
     await memFs[method](filepath, newPath);
 
-    expect(memFs.store.get(newPath).pendingStates?.editorMetadata).toEqual({ foo: 1 });
-  });
-
-  it('copy carries the other pending states of the source file, with an explicit metadata too', async () => {
-    const filepath = getFixture('file-a.txt');
-    const newPath = '/new/path/file.txt';
-    memFs.write(filepath, 'content', { metadata: { foo: 1 } });
-    const source = memFs.store.get(filepath);
-    source.pendingStates = { ...source.pendingStates, tool: 'pending' };
-    await memFs[method](filepath, newPath, { metadata: { bar: 2 } });
-
-    expect(memFs.store.get(newPath).pendingStates).toEqual({
-      tool: 'pending',
-      editorMetadata: { bar: 2 },
-    });
+    expect(memFs.store.get(newPath).editorMetadata).toEqual({ foo: 1 });
   });
 
   it('skips the globbed files deleted in the store', async () => {

@@ -235,7 +235,7 @@ returns promise that is resolved once the pipeline is finished.
 
 ## File metadata
 
-Editor actions that create or copy files (`write`, `writeJSON`, `extendJSON`, `append`, `appendTpl`, `copy`, `copyAsync`, `copyTpl`, `copyTplAsync`, `move`) accept an optional `metadata` option. The object is attached to the underlying mem-fs Vinyl file as `file.pendingStates.editorMetadata` and remains available during `store.each()`, `store.all()`, and commit transforms. When the file is committed, it moves with the other [pending states](../mem-fs/README.md#pending-states) of the file to `file.stateHistory`.
+Editor actions that create or copy files (`write`, `writeJSON`, `extendJSON`, `append`, `appendTpl`, `copy`, `copyAsync`, `copyTpl`, `copyTplAsync`, `move`) accept an optional `metadata` option. The object is attached to the underlying mem-fs Vinyl file as `editorMetadata` and remains available during `store.each()`, `store.all()`, and commit transforms.
 
 ```js
 import { Duplex } from 'node:stream';
@@ -249,7 +249,7 @@ fs.write('src/app.js', sourceContent, {
 await fs.commit(
   Duplex.from(async function* (generator) {
     for await (const file of generator) {
-      if (file.contents && file.pendingStates?.editorMetadata?.cleanupMarks) {
+      if (file.contents && file.editorMetadata?.cleanupMarks) {
         file.contents = cleanupMarks(file.contents);
       }
 
@@ -259,7 +259,7 @@ await fs.commit(
 );
 ```
 
-When copying, an explicit `metadata` option overrides the source file's metadata; when omitted, the source file's `editorMetadata` (if any) is carried forward to the copy, with its other pending states.
+When copying, an explicit `metadata` option overrides the source file's metadata; when omitted, the source file's `editorMetadata` (if any) is carried forward to the copy.
 
 When a file already in memory is written again, the new `metadata` is merged over its existing `editorMetadata` (a shallow merge), so metadata attached by previous actions is kept; set a key to `undefined` to clear it. When omitted, the existing `editorMetadata` is kept.
 

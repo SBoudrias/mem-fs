@@ -55,6 +55,6 @@ describe('#append()', () => {
     memFs.append('append.txt', 'b', { metadata });
 
     expect(memFs.read('append.txt')).toBe(`a${EOL}b`);
-    expect(memFs.store.get('append.txt').pendingStates?.editorMetadata).toEqual(metadata);
+    expect(memFs.store.get('append.txt').editorMetadata).toEqual(metadata);
   });
 });

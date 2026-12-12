@@ -19,7 +19,7 @@ import {
   resolveGlobOptions,
   type ResolvedFrom,
 } from './util.ts';
-import { editorMetadataStates, writeInternal } from './write.ts';
+import { writeInternal } from './write.ts';
 
 const debug = createDebug('mem-fs-editor:copy-async');
 
@@ -133,13 +133,7 @@ async function copySingleAsync<
       Object.assign(clonedFile, {
         contents: Buffer.from(contents),
         path: destinationPath,
-        // The pending states of the source file are carried to the copy, an explicit metadata overriding its metadata.
-        ...((options.metadata ?? clonedFile.pendingStates) && {
-          pendingStates: {
-            ...clonedFile.pendingStates,
-            ...(options.metadata && { editorMetadata: options.metadata }),
-          },
-        }),
+        editorMetadata: options.metadata ?? clonedFile.editorMetadata,
       }),
     );
   } else {
@@ -152,7 +146,7 @@ async function copySingleAsync<
       stat: fs.statSync(file.path, { throwIfNoEntry: false }),
       path: destinationPath,
       history: [file.path],
-      ...editorMetadataStates(options.metadata),
+      editorMetadata: options.metadata,
     }) as unknown as EditorFile;
 
     writeInternal(editor.store, newFile);
