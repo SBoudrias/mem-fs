@@ -1,6 +1,4 @@
 import assert from 'node:assert';
-import fs from 'node:fs';
-import fsPromises from 'node:fs/promises';
 import path from 'node:path';
 import createDebug from 'debug';
 
@@ -28,12 +26,8 @@ async function getOneFile<EditorFile extends MemFsEditorFile>(
   filepath: string,
 ): Promise<string | undefined> {
   const resolved = editor.path(filepath);
-  try {
-    const stats = await fsPromises.stat(resolved);
-    return stats.isFile() ? resolved : undefined;
-  } catch {
-    return undefined;
-  }
+  const stats = await editor.statAsync(resolved);
+  return stats?.isFile() === true ? resolved : undefined;
 }
 
 type CopySingleAsyncOptions<
@@ -128,14 +122,13 @@ async function copySingleAsync<
     editor.append(destinationPath, contents, { create: true, ...options });
   } else if (File.isVinyl(file)) {
     const clonedFile = file.clone({ contents: false, deep: false });
-    writeInternal(
-      editor.store,
-      Object.assign(clonedFile, {
-        contents: Buffer.from(contents),
-        path: destinationPath,
-        editorMetadata: options.metadata ?? clonedFile.editorMetadata,
-      }),
-    );
+    clonedFile.contents = Buffer.from(contents);
+    clonedFile.path = destinationPath;
+    clonedFile.stat ??= (await editor.statAsync(file.path)) ?? null;
+    if (options.metadata !== undefined) {
+      clonedFile.editorMetadata = options.metadata;
+    }
+    writeInternal(editor.store, clonedFile);
   } else {
     // The vinyl `File` cannot be proven to be an `EditorFile` subtype; the store was
     // previously typed through the default `MemFsEditor`, and TS2352 forces the
@@ -143,7 +136,7 @@ async function copySingleAsync<
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion
     const newFile = new File({
       contents: Buffer.from(contents),
-      stat: fs.statSync(file.path, { throwIfNoEntry: false }),
+      stat: await editor.statAsync(file.path),
       path: destinationPath,
       history: [file.path],
       editorMetadata: options.metadata,
@@ -204,7 +197,9 @@ export async function copyFilesAsync<
   }
 
   if (globResolved.length > 0) {
-    const patterns = globResolved.flatMap((file) => globify(file.from));
+    const patterns = globResolved.flatMap((file) =>
+      globify(editor, file.from, fromBasePath),
+    );
     files.push(
       ...(await editor.globAsync(patterns, {
         // oxlint-disable-next-line typescript/no-deprecated -- honoring the option until its removal
@@ -224,10 +219,13 @@ export async function copyFilesAsync<
   const treatToAsDir = Array.isArray(from) || !preferFiles || globResolved.length > 0;
   let generateDestination: (filepath: string) => string = () => resolvedTo;
   if (treatToAsDir) {
-    assert.ok(
-      !editor.exists(resolvedTo) || fs.statSync(resolvedTo).isDirectory(),
-      'When copying multiple files, provide a directory as destination',
-    );
+    if (editor.exists(resolvedTo)) {
+      const toStat = await editor.statAsync(resolvedTo);
+      assert.ok(
+        toStat?.isDirectory() === true,
+        'When copying multiple files, provide a directory as destination',
+      );
+    }
 
     generateDestination = (filepath) =>
       path.join(resolvedTo, path.relative(fromBasePath, filepath));

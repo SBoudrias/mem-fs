@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import path from 'node:path';
 import { isDynamicPattern } from 'tinyglobby';
 import picomatch from 'picomatch';
@@ -66,11 +65,14 @@ function notNullOrExclusion(file?: string): boolean {
   return file != null && !file.startsWith('!');
 }
 
-export function getCommonPath(filePath: string | string[]): string {
+export function getCommonPath<EditorFile extends MemFsEditorFile>(
+  editor: MemFsEditorBase<EditorFile>,
+  filePath: string | string[],
+): string {
   if (Array.isArray(filePath)) {
     const paths = filePath
       .filter((file) => notNullOrExclusion(file))
-      .map((file) => getCommonPath(file));
+      .map((file) => getCommonPath(editor, file));
 
     return commonDir(paths);
   }
@@ -80,7 +82,7 @@ export function getCommonPath(filePath: string | string[]): string {
     return path.dirname(filePath.slice(0, globStartIndex + 1));
   }
 
-  if (fs.existsSync(filePath) && fs.statSync(filePath).isDirectory()) {
+  if (editor.stat(filePath)?.isDirectory() === true) {
     return filePath;
   }
 
@@ -99,16 +101,28 @@ export function resolveCopyBasePath<EditorFile extends MemFsEditorFile>(
   from: string | string[],
   fromBasePath: string | undefined,
 ): string {
-  return editor.path(fromBasePath ?? editor.cwd ?? getCommonPath(from));
+  return editor.path(fromBasePath ?? editor.cwd ?? getCommonPath(editor, from));
 }
 
-export function globify(inputFilePath: string): string | string[];
-export function globify(inputFilePath: string[]): string[];
-export function globify(inputFilePath: string | string[]): string | string[] {
+export function globify<EditorFile extends MemFsEditorFile>(
+  editor: MemFsEditorBase<EditorFile>,
+  inputFilePath: string,
+  basePath?: string,
+): string | string[];
+export function globify<EditorFile extends MemFsEditorFile>(
+  editor: MemFsEditorBase<EditorFile>,
+  inputFilePath: string[],
+  basePath?: string,
+): string[];
+export function globify<EditorFile extends MemFsEditorFile>(
+  editor: MemFsEditorBase<EditorFile>,
+  inputFilePath: string | string[],
+  basePath?: string,
+): string | string[] {
   if (Array.isArray(inputFilePath)) {
     const globbed: string[] = [];
     for (const pattern of inputFilePath) {
-      const result = globify(pattern);
+      const result = globify(editor, pattern, basePath);
       if (Array.isArray(result)) {
         globbed.push(...result);
       } else {
@@ -125,18 +139,20 @@ export function globify(inputFilePath: string | string[]): string | string[] {
     return filePath;
   }
 
-  if (!fs.existsSync(filePath)) {
-    // The target of a pattern who's not a glob and doesn't match an existing
-    // Entity on the disk is ambiguous. As such, match both files and directories.
+  const statTarget =
+    basePath === undefined ? inputFilePath : path.resolve(basePath, inputFilePath);
+  const stats = editor.stat(statTarget);
+  if (stats === undefined) {
+    // The target of a pattern that is not a glob and has no effective stat is
+    // ambiguous. As such, match both files and directories.
     return [filePath, normalizePath(path.join(filePath, '**'))];
   }
 
-  const fsStats = fs.statSync(filePath);
-  if (fsStats.isFile()) {
+  if (stats.isFile()) {
     return filePath;
   }
 
-  if (fsStats.isDirectory()) {
+  if (stats.isDirectory()) {
     return normalizePath(path.join(filePath, '**'));
   }
 

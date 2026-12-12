@@ -36,7 +36,7 @@ fs.read('package.json'); // reads /path/to/project/package.json
 fs.write('src/new-file.js', 'console.log("hello");'); // writes into /path/to/project/src/
 ```
 
-This applies to every method that takes a path: `read()`, `write()`, `append()`, `appendTpl()`, `exists()`, `readJSON()`, `writeJSON()`, `extendJSON()`, `glob()`, `delete()`, `copy()`, `copyAsync()`, `copyTpl()`, `move()` and `dump()`.
+This applies to every method that takes a path: `read()`, `write()`, `append()`, `appendTpl()`, `exists()`, `stat()`, `statAsync()`, `readJSON()`, `writeJSON()`, `extendJSON()`, `glob()`, `delete()`, `copy()`, `copyAsync()`, `copyTpl()`, `move()` and `dump()`.
 
 Absolute paths are used as-is. Without the option, relative paths keep resolving against `process.cwd()` like before.
 
@@ -224,6 +224,18 @@ Async version of `glob`, which globs the disk asynchronously.
 ### `#exists(filepath)`
 
 Returns `true` if a file exists. Returns `false` if the file is not found or deleted.
+
+### `#stat(filepath, [options])`
+
+Return a standard `fs.Stats` object for `filepath`, or `undefined` if the path is absent or inaccessible.
+
+By default, pending changes in the store take precedence: pending deletes return `undefined`, pending files return their `stat` (upgrading mode-only stats to `fs.Stats` and caching the resolved stat on `file.stat`; when a modified file carries no `stat` over an existing disk file, the disk file's `fs.Stats` is returned and cached to match `commit()`'s mode-preservation rule), and unmodified paths fall back to disk without loading contents into the store.
+
+Pass `{ uncommitted: false }` to read the on-disk `fs.Stats` directly, ignoring pending store state without mutating `file.stat`.
+
+### `#statAsync(filepath, [options])`
+
+Async version of `stat`, using `node:fs/promises` for disk lookups.
 
 ### `#commit([options,] [...transforms])`
 
