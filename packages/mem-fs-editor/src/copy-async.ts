@@ -4,6 +4,7 @@ import createDebug from 'debug';
 
 import { isDynamicPattern } from 'tinyglobby';
 import File from 'vinyl';
+import { resetFile } from 'mem-fs/state';
 
 import { assertValidGlobOptions, type GlobOptions } from './glob.ts';
 
@@ -122,6 +123,8 @@ async function copySingleAsync<
     editor.append(destinationPath, contents, { create: true, ...options });
   } else if (File.isVinyl(file)) {
     const clonedFile = file.clone({ contents: false, deep: false });
+    // The copy is a new file: it does not carry the commit state of the source.
+    resetFile(clonedFile);
     clonedFile.contents = Buffer.from(contents);
     clonedFile.path = destinationPath;
     clonedFile.stat ??= (await editor.statAsync(file.path)) ?? null;
