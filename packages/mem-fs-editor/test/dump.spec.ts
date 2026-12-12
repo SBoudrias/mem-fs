@@ -105,6 +105,23 @@ describe('#dump()', () => {
         '../foo/not-committed',
       ]);
     });
+
+    it('matches negated relative patterns against cwd, including files outside cwd', () => {
+      expect(dumpKeys('.', '!foo/not-*')).toEqual([
+        'foo/committed',
+        'foo/committed-changed',
+        'foo/committed-delete',
+        'foo/committed-delete-changed',
+      ]);
+      expect(dumpKeys('bar', '!foo/*')).toEqual([
+        '../foo/committed',
+        '../foo/committed-changed',
+        '../foo/committed-delete',
+        '../foo/committed-delete-changed',
+        '../foo/not-committed',
+        '../foo/not-committed-delete',
+      ]);
+    });
   });
 
   describe('with an absolute pattern', () => {
