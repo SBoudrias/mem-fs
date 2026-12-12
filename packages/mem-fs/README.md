@@ -61,7 +61,7 @@ If no transform is passed, files references are updated.
 
 ## File state (`mem-fs/state`)
 
-`mem-fs/state` provides five lifecycle helpers for the file-state fields stored on file objects (`state`, `stateCleared`, `committed`, and `isNew`). Tools sharing a `mem-fs` store (such as `mem-fs-editor` and conflict resolvers) use these fields to coordinate pending changes and commits without depending on an editor. Read the fields directly on `StatefulFile` (`file.state`, `file.stateCleared`, `file.committed`).
+`mem-fs/state` provides lifecycle helpers for the file-state fields stored on file objects (`state`, `stateCleared`, `committed`, `isNew`, `pendingStates` and `stateHistory`). Tools sharing a `mem-fs` store (such as `mem-fs-editor` and conflict resolvers) use these fields to coordinate pending changes and commits without depending on an editor. Read the fields directly on `StatefulFile` (`file.state`, `file.stateCleared`, `file.committed`).
 
 ```js
 import { create } from 'mem-fs';
@@ -82,6 +82,22 @@ Available helpers:
 
 - `setFileState(file, state)` — stage `'modified'` or `'deleted'`, or pass `undefined` to clear `file.state`.
 - `isFilePending(file)` — returns `true` when the file is modified, or marked deleted and exists on disk.
-- `clearFileState(file)` — moves `file.state` to `file.stateCleared` and clears `file.state` and `file.isNew`.
+- `clearFileState(file)` — moves `file.state` to `file.stateCleared`, moves `file.pendingStates` with `file.state` to the end of `file.stateHistory`, and clears `file.state`, `file.pendingStates` and `file.isNew`.
+- `setPendingStates(file, states)` — merges `states` into `file.pendingStates`.
 - `markCommitted(file)` — marks the file committed (`committed = true`, defaulting `stateCleared` to `'modified'` when no state is pending) and clears its pending state.
-- `resetFile(file)` — clears all state fields (`state`, `stateCleared`, `committed`, `isNew`).
+- `resetFile(file)` — clears all state fields (`state`, `stateCleared`, `committed`, `isNew`, `pendingStates`, `stateHistory`).
+
+### Pending states
+
+`file.pendingStates` holds what is valid only until the next commit of the file, each tool under a key of its own (`mem-fs-editor` keeps the metadata of its actions as `editorMetadata`). `clearFileState`, which `markCommitted` calls, moves it with the state of the file to the end of `file.stateHistory`, the states of the earlier commits, the oldest first: a tool adding a state that must not survive a commit needs no clearing of its own.
+
+```js
+import { clearFileState, setFileState, setPendingStates } from 'mem-fs/state';
+
+setFileState(file, 'modified');
+setPendingStates(file, { conflicter: { status: 'force' } });
+
+clearFileState(file);
+file.pendingStates; // undefined
+file.stateHistory; // [{ conflicter: { status: 'force' }, state: 'modified' }]
+```

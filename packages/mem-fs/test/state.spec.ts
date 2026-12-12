@@ -7,6 +7,7 @@ import {
   markCommitted,
   resetFile,
   setFileState,
+  setPendingStates,
   type StatefulFile,
 } from '../src/state.ts';
 
@@ -39,14 +40,19 @@ describe('state', () => {
     file.isNew = true;
     file.stateCleared = 'deleted';
     file.committed = true;
+    file.pendingStates = { tool: 'pending' };
+    file.stateHistory = [{ state: 'modified' }];
 
     resetFile(file);
 
-    expect(file.state).toBeUndefined();
-    expect('state' in file).toBe(false);
-    expect(file.isNew).toBeUndefined();
-    expect(file.stateCleared).toBeUndefined();
-    expect(file.committed).toBeUndefined();
+    expect(Object.keys(file)).toEqual(['path']);
+  });
+
+  it('setPendingStates()', () => {
+    setPendingStates(file, { a: 1, b: 1 });
+    setPendingStates(file, { b: 2 });
+
+    expect(file.pendingStates).toEqual({ a: 1, b: 2 });
   });
 
   describe('clearFileState()', () => {
@@ -70,6 +76,36 @@ describe('state', () => {
       expect(file.state).toBeUndefined();
       expect(file.stateCleared).toBeUndefined();
       expect(file.isNew).toBeUndefined();
+    });
+
+    it('moves the pending states with the state to the end of stateHistory', () => {
+      setFileState(file, 'modified');
+      setPendingStates(file, { tool: 'first' });
+      clearFileState(file);
+
+      setFileState(file, 'deleted');
+      clearFileState(file);
+
+      expect(file.pendingStates).toBeUndefined();
+      expect('pendingStates' in file).toBe(false);
+      expect(file.stateHistory).toEqual([
+        { tool: 'first', state: 'modified' },
+        { state: 'deleted' },
+      ]);
+    });
+
+    it('moves the pending states of a file without state', () => {
+      setPendingStates(file, { tool: 'pending' });
+      clearFileState(file);
+
+      expect(file.stateHistory).toEqual([{ tool: 'pending' }]);
+      expect(file.stateCleared).toBeUndefined();
+    });
+
+    it('records nothing for a file without state nor pending states', () => {
+      clearFileState(file);
+
+      expect(file.stateHistory).toBeUndefined();
     });
   });
 
