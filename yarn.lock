@@ -302,14 +302,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@fast-check/vitest@npm:^0.6.2":
-  version: 0.6.2
-  resolution: "@fast-check/vitest@npm:0.6.2"
+"@fast-check/vitest@npm:^0.5.0":
+  version: 0.5.0
+  resolution: "@fast-check/vitest@npm:0.5.0"
   dependencies:
-    fast-check: "npm:^4.10.3 || >=5.0.0-alpha <5.0.0 || ^5.0.0"
+    fast-check: "npm:^3.0.0 || ^4.0.0"
   peerDependencies:
     vitest: ^4.1.0 || ^5.0.0
-  checksum: 10/962eeea611a54bee5caddffef9a9779cd32d2efe1e970b99fec572bd087bb6f9ae1560c80a898d91f7dd0d38c4d58d20a83929dea94017f76293aca2316d87af
+  checksum: 10/4b9c20cfed4e97a7046f2a4ae30bb29ef166400dfdd47cef4c2dc61b80d7131a648ffebaf7f8e8d111f9325483e8724dc0777c09cb9101b195639e29fcbaab45
   languageName: node
   linkType: hard
 
@@ -775,7 +775,7 @@ __metadata:
   dependencies:
     "@commitlint/cli": "npm:^21.3.0"
     "@commitlint/config-conventional": "npm:^21.3.0"
-    "@fast-check/vitest": "npm:^0.6.2"
+    "@fast-check/vitest": "npm:^0.5.0"
     "@lerna-lite/cli": "npm:^5.6.0"
     "@lerna-lite/publish": "npm:^5.6.0"
     "@repo/tsconfig": "workspace:*"
@@ -2647,12 +2647,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"fast-check@npm:^4.10.3 || >=5.0.0-alpha <5.0.0 || ^5.0.0":
-  version: 5.0.0-beta
-  resolution: "fast-check@npm:5.0.0-beta"
+"fast-check@npm:^3.0.0 || ^4.0.0":
+  version: 4.11.0
+  resolution: "fast-check@npm:4.11.0"
   dependencies:
     pure-rand: "npm:^8.0.0"
-  checksum: 10/28a9812323544f39f6f7e82f67da2f712d626dfc9c5e7810e838991cde1f1c8772306af297b71d3a4de22bb0054b2119d71a463ad30c25955662593e8a02e1a1
+  checksum: 10/3a774ca9995fa1fd5b622d225a99870fc987a20401dc2442005b9d7cfef3160ed5c01546d48af3ec4b30fd7e51af6f0818396d67dd00979771b06977723f280f
   languageName: node
   linkType: hard
 
