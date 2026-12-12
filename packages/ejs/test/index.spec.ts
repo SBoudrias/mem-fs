@@ -59,6 +59,36 @@ describe('@mem-fs/ejs', () => {
         '/out/blob.bin',
       );
     });
+
+    it('respects a custom delimiter on destination paths', async () => {
+      const compile = vi.spyOn(ejsEngine.Template.prototype, 'compile');
+      const { render, renderAsync } = ejs({ delimiter: '?' });
+      const binary = Buffer.from([0, 1, 2, 255]);
+      const plain = {
+        sourcePath: '/templates/blob.bin.ejs',
+        destinationPath: '/out/100%/blob.bin.ejs',
+        to: '/out',
+        contents: binary,
+      };
+      const expectedPlain = { path: '/out/100%/blob.bin', contents: binary };
+
+      expect(render(plain, { name: 'custom' })).toEqual(expectedPlain);
+      await expect(renderAsync(plain, { name: 'custom' })).resolves.toEqual(
+        expectedPlain,
+      );
+      expect(compile).not.toHaveBeenCalled();
+
+      const tagged = {
+        ...plain,
+        destinationPath: '/out/<?= name ?>/blob.bin.ejs',
+      };
+      const expectedTagged = { path: '/out/custom/blob.bin', contents: binary };
+
+      expect(render(tagged, { name: 'custom' })).toEqual(expectedTagged);
+      await expect(renderAsync(tagged, { name: 'custom' })).resolves.toEqual(
+        expectedTagged,
+      );
+    });
   });
 
   it('exposes ejs.Options on render() and renderAsync()', () => {
