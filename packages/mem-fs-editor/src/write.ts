@@ -34,7 +34,18 @@ export function writeInternal<EditorFile extends MemFsEditorFile>(
     // is always written back, and differing contents or mode mark the file as
     // modified. editorMetadata never reaches the disk, so a write only carrying it
     // is merged without marking the file modified.
-    if (existingFile.state === 'deleted' || !isMemFsEditorFileEqual(existingFile, file)) {
+    //
+    // A cleared state (`stateCleared`) means the memory copy may be stale relative
+    // to the disk: after a `commit()`, or a `resolveConflict` callback calling
+    // `clearFileState`, disk and memory can disagree. In that case the identical
+    // contents comparison is not a faithful baseline, so the write always marks the
+    // file modified again.
+    const isFaithfulBaseline = existingFile.stateCleared == null;
+    if (
+      existingFile.state === 'deleted' ||
+      !isFaithfulBaseline ||
+      !isMemFsEditorFileEqual(existingFile, file)
+    ) {
       const { contents, stat } = file;
       clearStaleOriginalOnStage(existingFile);
       setFileState(existingFile, 'modified');

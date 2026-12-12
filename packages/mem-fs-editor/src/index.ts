@@ -10,6 +10,7 @@ import { copyFiles, type CopyOptions } from './copy.ts';
 import { copyFilesAsync, type CopyAsyncOptions } from './copy-async.ts';
 import commit from './actions/commit.ts';
 import { globFiles, globFilesAsync, type GlobOptions } from './glob.ts';
+import { statFile, statFileAsync } from './stat.ts';
 import { dumpFiles, type MemFsEditorFileDump } from './dump.ts';
 import { processChanges } from './process-changes.ts';
 import type { FileChange, FileChangeError } from './change.ts';
@@ -171,6 +172,25 @@ export class MemFsEditor<
     const file = this.store.get(this.path(filepath));
 
     return file.contents !== null;
+  }
+
+  /**
+   * Return the effective `fs.Stats` for `filepath`, or `undefined` if absent or
+   * inaccessible. Pending store changes take precedence by default; pass
+   * `{ uncommitted: false }` to read the on-disk stat directly.
+   */
+  stat(filepath: string, options?: { uncommitted?: boolean }): fs.Stats | undefined {
+    return statFile(this, filepath, options);
+  }
+
+  /**
+   * Async sibling of `stat()`, using `node:fs/promises` for disk lookups.
+   */
+  statAsync(
+    filepath: string,
+    options?: { uncommitted?: boolean },
+  ): Promise<fs.Stats | undefined> {
+    return statFileAsync(this, filepath, options);
   }
 
   /**

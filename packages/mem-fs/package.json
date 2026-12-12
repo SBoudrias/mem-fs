@@ -38,8 +38,8 @@
     "tsc": "tsc"
   },
   "dependencies": {
-    "vinyl": "^3.0.1",
-    "vinyl-file": "^5.0.0"
+    "strip-bom-buf": "^3.0.1",
+    "vinyl": "^3.0.1"
   },
   "peerDependencies": {
     "@types/node": ">=18",

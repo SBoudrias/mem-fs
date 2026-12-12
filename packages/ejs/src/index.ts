@@ -39,6 +39,16 @@ function shouldSkipBinary(file: RenderFile): boolean {
   return file.sourcePath !== undefined && isBinaryFileSync(file.contents);
 }
 
+// Every EJS tag has the delimiter: a text without it renders as itself, unless
+// `rmWhitespace` trims it. Checking the delimiter alone, and not `<%`, keeps the
+// paths EJS changes without an opening tag: it drops a stray `%>`.
+function hasEjsTags(text: string, options: ejsEngine.Options): boolean {
+  return (
+    options.rmWhitespace === true ||
+    text.includes(options.delimiter ?? ejsEngine.delimiter ?? '%')
+  );
+}
+
 /**
  * Create an EJS template adapter for `create(store, { template: ejs() })`
  * (and compatible with `RenderFormat`: `{ render, renderAsync }` taking
@@ -69,11 +79,13 @@ export function ejs(defaultOptions: ejsEngine.Options = {}): EjsAdapter {
         file.sourcePath === undefined
           ? file.destinationPath
           : stripEjsSuffix(
-              ejsEngine.render(file.destinationPath, data, {
-                ...merged,
-                cache: false,
-                async: false,
-              }),
+              hasEjsTags(file.destinationPath, merged)
+                ? ejsEngine.render(file.destinationPath, data, {
+                    ...merged,
+                    cache: false,
+                    async: false,
+                  })
+                : file.destinationPath,
               file.to,
             );
 
@@ -93,10 +105,12 @@ export function ejs(defaultOptions: ejsEngine.Options = {}): EjsAdapter {
         file.sourcePath === undefined
           ? file.destinationPath
           : stripEjsSuffix(
-              await ejsEngine.render(file.destinationPath, data, {
-                ...merged,
-                cache: false,
-              }),
+              hasEjsTags(file.destinationPath, merged)
+                ? await ejsEngine.render(file.destinationPath, data, {
+                    ...merged,
+                    cache: false,
+                  })
+                : file.destinationPath,
               file.to,
             );
 

@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events';
 import path from 'node:path';
-import { vinylFileSync } from 'vinyl-file';
+import stripBomBuffer from 'strip-bom-buf';
 import File from 'vinyl';
 import { type PipelineTransform, Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -44,16 +44,28 @@ export function loadFile(filepath: string): File {
     });
   }
 
-  try {
-    return vinylFileSync(filepath);
-  } catch {
-    return new File({
-      cwd: process.cwd(),
-      base: process.cwd(),
-      path: filepath,
-      contents: null,
-    });
+  // One stat and one read, where vinyl-file stat again; a path that does not
+  // exist is not read.
+  if (stat !== undefined) {
+    try {
+      return new File({
+        cwd: process.cwd(),
+        base: process.cwd(),
+        path: path.resolve(filepath),
+        stat,
+        contents: stripBomBuffer(fs.readFileSync(filepath)),
+      });
+    } catch {
+      // Unreadable: a file without contents, like a missing one.
+    }
   }
+
+  return new File({
+    cwd: process.cwd(),
+    base: process.cwd(),
+    path: filepath,
+    contents: null,
+  });
 }
 
 // EventEmitter is part of the public API (`store.on('change', ...)`)
