@@ -5,6 +5,12 @@
 
 File edition helpers working on top of [mem-fs](https://github.com/SBoudrias/mem-fs)
 
+## Install
+
+```sh
+npm install mem-fs-editor
+```
+
 ## Usage
 
 ```js
