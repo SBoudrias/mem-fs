@@ -20,6 +20,15 @@ export default defineConfig({
     es2024: true,
     node: true,
   },
+  overrides: [
+    {
+      // Ambient declaration files are scripts by definition: `declare
+      // module` blocks must stay outside a module for the declarations to
+      // apply globally (tools/compat/tests/aliases.d.ts).
+      files: ['**/*.d.ts'],
+      rules: { 'import/unambiguous': 'off' },
+    },
+  ],
   ignorePatterns: [
     'coverage/**',
     '.yarn/**',

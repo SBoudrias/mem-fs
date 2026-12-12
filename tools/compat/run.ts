@@ -25,7 +25,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import fs, { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
+import fs, { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -129,7 +129,10 @@ function packMemFs(stagingDir: string): PackedMemFs {
 function scaffoldProject(entry: MatrixEntry, memFs: PackedMemFs): string {
   const slug = Object.entries(entry)
     .filter(([name]) => name !== '$comment')
-    .map(([name, version]) => `${name.replaceAll('/', '-')}-${String(version)}`)
+    .map(
+      ([name, version]) =>
+        `${name.replaceAll('/', '-')}-${String(version).replaceAll(/[:@]/gu, '-')}`,
+    )
     .join('+');
   const projectDir = mkdtempSync(path.join(os.tmpdir(), `mem-fs-compat-${slug}-`));
 
@@ -166,6 +169,20 @@ export default defineConfig({
   fs.cpSync(path.join(compatDir, 'tests'), path.join(projectDir, 'tests'), {
     recursive: true,
   });
+
+  // Only the suites whose dependencies the entry pins: the single-editor
+  // suite needs `mem-fs-editor`, the pairs suite needs the `writer` and
+  // `committer` aliases.
+  if (!('mem-fs-editor' in entry)) {
+    rmSync(path.join(projectDir, 'tests', 'editor.vitest.ts'));
+    rmSync(path.join(projectDir, 'tests', 'compat-resolution.vitest.ts'));
+  }
+
+  if (!('writer' in entry && 'committer' in entry)) {
+    rmSync(path.join(projectDir, 'tests', 'pairs.vitest.ts'));
+    rmSync(path.join(projectDir, 'tests', 'aliases.d.ts'));
+  }
+
   // Runtime metadata the tests use to guard the fixture itself.
   writeFileSync(
     path.join(projectDir, 'tests', 'compat-fixture.json'),

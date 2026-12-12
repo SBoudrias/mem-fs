@@ -39,6 +39,18 @@ Requires a Node.js runtime with native type stripping (`>= 22.18`) —
 
 4. Fails if any matrix entry's tests fail.
 
+## Pairs entries
+
+A matrix entry with `writer` and `committer` keys (npm aliases pinning two
+published mem-fs-editor versions) runs the pairs suite instead: two editors
+built on one shared store, one writing, the other committing — the mixed-store
+shape of [issue #180](https://github.com/SBoudrias/mem-fs/issues/180), where
+a yeoman environment commits with its own editor version while each generator
+writes with its. The suite ports the issue's eleven scenarios; whatever the
+writer and the committer versions, the pair must leave the same disk. npm
+aliases cannot point at file tarballs, so both versions are pinned published
+ones; the head mem-fs tarball is always the shared store.
+
 ## Maintenance
 
 - New consumer to cover? Add an entry to `matrix.json`. The suite only requires
