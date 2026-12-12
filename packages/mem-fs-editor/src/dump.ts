@@ -10,10 +10,15 @@ const defaultDumpFilter = (file: MemFsEditorFile): boolean =>
 
 const createPatternDumpFilter = (
   pattern: string,
-): ((file: MemFsEditorFile) => boolean) => {
+): ((file: MemFsEditorFile, cwd: string) => boolean) => {
   // Pass an options object so picomatch picks the platform separator.
   const isMatch = picomatch(pattern, {});
-  return (file) => defaultDumpFilter(file) && isMatch(file.path);
+  // A relative pattern matches the path relative to the dump `cwd`, the key of
+  // the file in the dump; an absolute one matches the absolute path.
+  const isRelative = !path.isAbsolute(pattern.replace(/^!+/v, ''));
+  return (file, cwd) =>
+    defaultDumpFilter(file) &&
+    isMatch(isRelative ? normalizePath(path.relative(cwd, file.path)) : file.path);
 };
 
 export type MemFsEditorFileDump = {
