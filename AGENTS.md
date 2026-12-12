@@ -26,16 +26,13 @@ Treat `packages/*/dist` as generated build output.
 
 ## Architecture & Package-Specific Patterns
 
-### Typed `this` Actions (`packages/mem-fs-editor/src/actions/`)
+### Editor Methods (`packages/mem-fs-editor/src/index.ts`)
 
-Each editor method lives in its own module under `packages/mem-fs-editor/src/actions/` and declares an explicit `this: MemFsEditor` parameter (for example, `function read(this: MemFsEditor, filepath: string, ...)`).
+`MemFsEditor` is a class: its methods (`read`, `write`, `copy`, `copyTpl`, `writeJSON`, …) are declared in the class body in `packages/mem-fs-editor/src/index.ts`. The larger ones delegate to helper modules in `packages/mem-fs-editor/src/` that take the editor as their first argument, typed `MemFsEditorBase` (`template.ts`): for example `copyFiles(editor, …)` in `copy.ts`, `deleteFiles` in `delete.ts`, `globFiles` in `glob.ts`, and `dumpFiles` in `dump.ts`.
 
-`packages/mem-fs-editor/src/index.ts` wires these modules onto `MemFsEditor` via two coordinated steps:
+`packages/mem-fs-editor/src/actions/` keeps the last typed `this` action, `commit` (`commit.ts`, with an explicit `this: MemFsEditorBase` parameter), and `commitFileAsync` (`commit-file-async.ts`, used by the commit transform in `transform.ts`). `commit` is attached with `MemFsEditor.prototype.commit = commit` and typed through the `interface MemFsEditor` declaration merging at the end of `index.ts`, which goes away once `commit` becomes a class method.
 
-1. TypeScript class/interface declaration merging (`export interface MemFsEditor`) exposes the typed method signatures on `MemFsEditor`.
-2. `MemFsEditor.prototype.<action> = <action>` attaches each implementation at runtime.
-
-When adding or changing an action, update both the `interface MemFsEditor` declaration and the `MemFsEditor.prototype` assignment in `packages/mem-fs-editor/src/index.ts`.
+When adding or changing a method, declare it in the `MemFsEditor` class; do not add prototype actions.
 
 ### ESM-First TypeScript & Imports
 
