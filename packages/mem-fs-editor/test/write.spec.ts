@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { type MemFsEditor, type MemFsEditorFile, create } from '../src/index.ts';
 import { create as createMemFs, type Store } from 'mem-fs';
+import { clearFileState } from 'mem-fs/state';
 import { getFixture } from './fixtures.ts';
 
 describe('#write()', () => {
@@ -124,6 +125,19 @@ describe('#write()', () => {
     memFs.write(filepath, contents);
 
     expect(memFs.read(filepath)).toBe(contents);
+    expect(memFs.store.get(filepath).state).toBe('modified');
+  });
+
+  it('marks a file modified when writing identical contents after its state was cleared', () => {
+    const filepath = getFixture('file-a.txt');
+    memFs.write(filepath, 'some text');
+    // A commit, or a conflict resolver skipping a write, clears the pending
+    // state: the memory copy is then no longer a faithful baseline of the disk.
+    clearFileState(memFs.store.get(filepath));
+
+    memFs.write(filepath, 'some text');
+
+    expect(memFs.read(filepath)).toBe('some text');
     expect(memFs.store.get(filepath).state).toBe('modified');
   });
 

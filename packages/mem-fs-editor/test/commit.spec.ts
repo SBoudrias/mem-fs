@@ -6,7 +6,7 @@ import { describe, beforeEach, it, expect, afterEach, vi } from 'vitest';
 import { create as createMemFs } from 'mem-fs';
 import { type MemFsEditor, type MemFsEditorFile, create } from '../src/index.ts';
 import { getFixture } from './fixtures.ts';
-import { isFilePending } from 'mem-fs/state';
+import { clearFileState, isFilePending } from 'mem-fs/state';
 
 describe('#commit()', () => {
   const fixtureDir = path.join(os.tmpdir(), '/mem-fs-editor-test-fixture');
@@ -189,6 +189,51 @@ describe('#commit()', () => {
 
     expect(fs.readFileSync(file, 'utf8')).toBe('new content');
     expect(fs.statSync(file).mtimeMs).toBeGreaterThan(Date.now() - 30_000);
+  });
+
+  it('rewrites a file when identical contents are written after an external disk change', async () => {
+    const file = path.join(output, 'stale-memory.txt');
+    memFs.write(file, 'a');
+    await memFs.commit();
+
+    // The memory copy stays 'a' while the disk moves on: only the write can
+    // bring the disk back to the editor's contents.
+    fs.writeFileSync(file, 'changed on disk');
+    memFs.write(file, 'a');
+    await memFs.commit();
+
+    expect(fs.readFileSync(file, 'utf8')).toBe('a');
+  });
+
+  it('rewrites a file when a commit resolver skipped its write and identical contents are written again', async () => {
+    const file = path.join(output, 'skipped-by-resolver.txt');
+    fs.mkdirSync(output, { recursive: true });
+    fs.writeFileSync(file, 'disk content');
+
+    memFs.read(file);
+    memFs.write(file, 'editor content');
+
+    await memFs.commit(
+      Duplex.from(async function* keepDiskVersion(
+        generator: AsyncIterable<MemFsEditorFile>,
+      ) {
+        for await (const committedFile of generator) {
+          // The conflict resolver keeps the disk version: clearing the pending
+          // state makes commit() skip the write, so the memory copy stays
+          // 'editor content' while the disk keeps its own contents.
+          clearFileState(committedFile);
+          yield committedFile;
+        }
+      }),
+    );
+
+    expect(fs.readFileSync(file, 'utf8')).toBe('disk content');
+    expect(memFs.store.get(file).stateCleared).toBe('modified');
+
+    memFs.write(file, 'editor content');
+    await memFs.commit();
+
+    expect(fs.readFileSync(file, 'utf8')).toBe('editor content');
   });
 
   it('does not commit files who are deleted before being commited', async () => {
