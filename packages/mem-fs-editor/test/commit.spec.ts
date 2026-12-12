@@ -82,7 +82,7 @@ describe('#commit()', () => {
         generator: AsyncIterable<MemFsEditorFile>,
       ) {
         for await (const file of generator) {
-          if (file.editorMetadata?.['uppercase'] === true) {
+          if (file.pendingStates?.editorMetadata?.['uppercase'] === true) {
             file.contents = Buffer.from(file.contents?.toString().toUpperCase() ?? '');
           }
           yield file;
@@ -92,6 +92,24 @@ describe('#commit()', () => {
 
     expect(memFs.read(metadataFile)).toBe('ORIGINAL');
     expect(memFs.read(path.join(output, 'file-plain.txt'))).toBe('original');
+  });
+
+  it('moves the editorMetadata of a committed file to its state history', async () => {
+    const metadataFile = path.join(output, 'file-metadata.txt');
+    memFs.write(metadataFile, 'original', { metadata: { cleanupMarks: true } });
+
+    await memFs.commit();
+
+    const file = memFs.store.get(metadataFile);
+
+    expect(file.pendingStates).toBeUndefined();
+    expect(file.stateHistory).toEqual([
+      { editorMetadata: { cleanupMarks: true }, state: 'modified' },
+    ]);
+
+    memFs.write(metadataFile, 'changed');
+
+    expect(memFs.store.get(metadataFile).pendingStates?.editorMetadata).toBeUndefined();
   });
 
   it('call filters, update memory model and commit selected files', async () => {

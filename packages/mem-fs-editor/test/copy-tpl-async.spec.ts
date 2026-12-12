@@ -87,7 +87,7 @@ describe.each(['copyTpl', 'copyTplAsync'] as const)('#%s()', (method) => {
     memFs.write(filepath, 'content', { metadata });
     await memFs[method](filepath, newPath, { name: 'bar' }, { metadata });
 
-    expect(memFs.store.get(newPath).editorMetadata).toEqual(metadata);
+    expect(memFs.store.get(newPath).pendingStates?.editorMetadata).toEqual(metadata);
   });
 
   it('fallback to memory file', async () => {

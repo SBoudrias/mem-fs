@@ -5,7 +5,7 @@ import createDebug from 'debug';
 import { isDynamicPattern } from 'tinyglobby';
 import { assertValidGlobOptions, type GlobOptions } from './glob.ts';
 import File from 'vinyl';
-import { writeInternal } from './write.ts';
+import { editorMetadataStates, writeInternal } from './write.ts';
 
 import type { MemFsEditorFile, VinylMemFsEditorFile } from './index.ts';
 import type { MemFsEditorBase } from './template.ts';
@@ -118,7 +118,13 @@ function copySingle<
       Object.assign(clonedFile, {
         contents: Buffer.from(contents),
         path: destinationPath,
-        editorMetadata: options.metadata ?? clonedFile.editorMetadata,
+        // The pending states of the source file are carried to the copy, an explicit metadata overriding its metadata.
+        ...((options.metadata ?? clonedFile.pendingStates) && {
+          pendingStates: {
+            ...clonedFile.pendingStates,
+            ...(options.metadata && { editorMetadata: options.metadata }),
+          },
+        }),
       }),
     );
   } else {
@@ -131,7 +137,7 @@ function copySingle<
       stat: fs.statSync(file.path, { throwIfNoEntry: false }),
       path: destinationPath,
       history: [file.path],
-      editorMetadata: options.metadata,
+      ...editorMetadataStates(options.metadata),
     }) as unknown as EditorFile;
 
     writeInternal(editor.store, newFile);

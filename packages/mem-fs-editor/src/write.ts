@@ -1,5 +1,5 @@
 import type fs from 'node:fs';
-import { setFileState } from 'mem-fs/state';
+import { setFileState, setPendingStates } from 'mem-fs/state';
 import type { Store } from 'mem-fs';
 
 import type { MemFsEditorFile } from './index.ts';
@@ -20,6 +20,26 @@ export const isMemFsEditorFileEqual = (a: CompareFile, b: CompareFile): boolean 
   );
 };
 
+/**
+ * Merge, so a write carrying some metadata keeps the metadata other writes attached to the file until its commit.
+ */
+const mergeEditorMetadata = (
+  file: MemFsEditorFile,
+  editorMetadata: Record<string, unknown>,
+): void => {
+  setPendingStates(file, {
+    editorMetadata: { ...file.pendingStates?.editorMetadata, ...editorMetadata },
+  });
+};
+
+/**
+ * The properties of a new file carrying the metadata of an editor action in its pending states.
+ */
+export const editorMetadataStates = (
+  metadata: Record<string, unknown> | undefined,
+): Pick<MemFsEditorFile, 'pendingStates'> =>
+  metadata ? { pendingStates: { editorMetadata: metadata } } : {};
+
 export function writeInternal<EditorFile extends MemFsEditorFile>(
   store: Store<EditorFile>,
   file: EditorFile,
@@ -33,23 +53,17 @@ export function writeInternal<EditorFile extends MemFsEditorFile>(
     // is always written back, and differing contents or mode mark the file as
     // modified. editorMetadata never reaches the disk, so a write only carrying it
     // is merged without marking the file modified.
+    const editorMetadata = file.pendingStates?.editorMetadata;
     if (existingFile.state === 'deleted' || !isMemFsEditorFileEqual(existingFile, file)) {
       const { contents, stat } = file;
       setFileState(existingFile, 'modified');
-      Object.assign(existingFile, {
-        contents,
-        stat: stat ?? existingFile.stat,
-        // Merge, so a write carrying some metadata keeps the metadata other writes attached to the file.
-        editorMetadata: file.editorMetadata
-          ? { ...existingFile.editorMetadata, ...file.editorMetadata }
-          : existingFile.editorMetadata,
-      });
+      Object.assign(existingFile, { contents, stat: stat ?? existingFile.stat });
+      if (editorMetadata != null) {
+        mergeEditorMetadata(existingFile, editorMetadata);
+      }
       store.add(existingFile);
-    } else if (file.editorMetadata != null) {
-      existingFile.editorMetadata = {
-        ...existingFile.editorMetadata,
-        ...file.editorMetadata,
-      };
+    } else if (editorMetadata != null) {
+      mergeEditorMetadata(existingFile, editorMetadata);
       store.add(existingFile);
     }
   } else {

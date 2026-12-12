@@ -1,5 +1,5 @@
 import type { Store } from 'mem-fs';
-import type { StatefulFile } from 'mem-fs/state';
+import type { PendingStates, StatefulFile } from 'mem-fs/state';
 import assert from 'node:assert';
 import type fs from 'node:fs';
 import { EOL } from 'node:os';
@@ -12,7 +12,12 @@ import commit from './actions/commit.ts';
 import { globFiles, globFilesAsync, type GlobOptions } from './glob.ts';
 import { dumpFiles, type MemFsEditorFileDump } from './dump.ts';
 import { deleteFiles } from './delete.ts';
-import { writeInternal, resolveWriteOptions, type WriteOptions } from './write.ts';
+import {
+  editorMetadataStates,
+  writeInternal,
+  resolveWriteOptions,
+  type WriteOptions,
+} from './write.ts';
 import { ejs } from '@mem-fs/ejs';
 import { DEFAULT_JSON, type JSONOptions, type JSONReplacer } from './json.ts';
 import type {
@@ -85,7 +90,10 @@ export interface MemFsEditorFile extends StatefulFile {
   stat?: { mode?: number } | null;
   contents: Buffer | null;
 
-  editorMetadata?: Record<string, unknown>;
+  /**
+   * The states of the file until its next commit: the editor keeps the metadata of its actions as `editorMetadata`.
+   */
+  pendingStates?: PendingStates & { editorMetadata?: Record<string, unknown> };
 }
 
 // We don't support StreamFile and stat is not guaranteed to be a fs.Stat instance
@@ -292,7 +300,7 @@ export class MemFsEditor<
       path: this.path(filepath),
       contents: newContents,
       stat: resolved.stat,
-      editorMetadata: resolved.metadata,
+      ...editorMetadataStates(resolved.metadata),
     }) as unknown as EditorFile;
 
     writeInternal(this.store, file);
