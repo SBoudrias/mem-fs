@@ -9,7 +9,7 @@ import {
 
 import type { MemFsEditorFile } from '../index.ts';
 import type { MemFsEditorBase } from '../template.ts';
-import { matchPatterns, normalizePath } from '../util.ts';
+import { matchPatterns, normalizePath, relativizePath } from '../util.ts';
 
 export type GlobOptions = {
   /**
@@ -21,6 +21,12 @@ export type GlobOptions = {
    * relative bases included.
    */
   fromBasePath?: string;
+  /**
+   * Return the matched paths relative to the base the patterns resolve
+   * against, with `/` separators on every platform, instead of absolute
+   * platform paths.
+   */
+  relative?: boolean;
   /**
    * Glob options. `braceExpansion`, `caseSensitiveMatch`, `dot`, `extglob` and `globstar` apply to the disk and the
    * store files, the others to the disk only.
@@ -131,7 +137,7 @@ function matchFiles<EditorFile extends MemFsEditorFile>(
     toStoreMatchOptions(options.globOptions),
   );
 
-  return [
+  const matches = [
     ...new Set([
       // Files on disk deleted in the store are gone.
       ...diskFiles
@@ -144,6 +150,12 @@ function matchFiles<EditorFile extends MemFsEditorFile>(
       ...storeFiles.map((filePath) => path.resolve(filePath)),
     ]),
   ].toSorted();
+
+  // The relative results root at the base the patterns resolve against: the
+  // editor base, or `fromBasePath` when the deprecated option is still given.
+  return options.relative === true
+    ? matches.map((filePath) => relativizePath(fromBasePath, filePath))
+    : matches;
 }
 
 export function globFiles<EditorFile extends MemFsEditorFile>(

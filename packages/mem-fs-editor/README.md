@@ -124,7 +124,7 @@ Optionally take the same JSON formatting arguments than `#writeJSON()`.
 
 Delete a file or a directory.
 
-`filePath` can also be a `glob` (or an array of globs, including negated `!` patterns). You can optionally pass `options.fromBasePath` and `options.globOptions`, as in [`#glob`](#globpatterns-options).
+`filePath` can also be a `glob` (or an array of globs, including negated `!` patterns). You can optionally pass `options.fromBasePath` and `options.globOptions`, as in [`#glob`](#globpatterns-options). `options.relative` is accepted (it shares `glob`'s options) but has no effect: `delete` deletes, it does not return paths.
 
 ### `#copy(from, to, [options])`
 
@@ -215,11 +215,12 @@ Move/rename a file from the `from` path to the `to` path.
 Returns the absolute paths, sorted, of the files matching `patterns` (a glob or an array of globs), on disk and in the `mem-fs` store. A path is returned when it matches a pattern and none of the negated (`!`) ones, whatever their order. Files deleted in the store are left out.
 
 - `options.fromBasePath`: folder the relative patterns are resolved from, as in `copy`. Defaults to the editor `cwd` when configured, `process.cwd()` otherwise.
+- `options.relative`: return the matched paths relative to the base the patterns resolve against — the editor `cwd` when configured, `process.cwd()` (or `fromBasePath`) otherwise — with `/` separators on every platform, instead of absolute paths. Like `#dump`, the paths are then keyed by their relative position; files matched outside the base keep their `../` form.
 - `options.globOptions`: glob matching options. `braceExpansion`, `caseSensitiveMatch`, `dot`, `extglob` and `globstar` apply to the disk and the store files; `debug`, `deep`, `expandDirectories` and `followSymbolicLinks` to the disk only. Use `fromBasePath` instead of `cwd`.
 
 ### `#globAsync(patterns, [options])`
 
-Async version of `glob`, which globs the disk asynchronously.
+Async version of `glob`, which globs the disk asynchronously. Supports `options.relative` like `glob`.
 
 ### `#exists(filepath)`
 

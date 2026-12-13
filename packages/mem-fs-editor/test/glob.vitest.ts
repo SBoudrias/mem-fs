@@ -118,4 +118,55 @@ describe.each(['glob', 'globAsync'] as const)('#%s()', (method) => {
       getFixture('file-a.txt'),
     ]);
   });
+
+  it('returns the paths relative to the base with forward slashes', async () => {
+    memFs.write(getFixture('file-tpl-new.txt'), 'new');
+
+    await expect(run('file-tpl*.txt', { fromBasePath, relative: true })).resolves.toEqual(
+      [
+        'file-tpl-custom-delimiter.txt',
+        'file-tpl-include.txt',
+        'file-tpl-new.txt',
+        'file-tpl-partial.txt',
+        'file-tpl.txt',
+      ],
+    );
+  });
+
+  it('roots the relative paths at fromBasePath when it is given', async () => {
+    memFs.write(getFixture('nested/new.txt'), 'new');
+
+    await expect(
+      run(['nested/**', '!nested/keep/**'], { fromBasePath, relative: true }),
+    ).resolves.toEqual(['nested/file.txt', 'nested/new.txt']);
+  });
+
+  it('returns forward slashes relative to a windows-style base', async () => {
+    // On posix, the drive prefix is only a directory name: both paths resolve
+    // against it alike, so the conversion runs identically on every platform.
+    const winBase = String.raw`C:\base`;
+    memFs.write(path.join(winBase, 'nested', 'file.txt'), 'win');
+    memFs.write(path.join(winBase, 'nested', 'deeper', 'file.txt'), 'win');
+
+    await expect(
+      run('nested/**/*.txt', { fromBasePath: winBase, relative: true }),
+    ).resolves.toEqual(['nested/deeper/file.txt', 'nested/file.txt']);
+  });
+
+  it('roots the relative results at the cwd constructor option', async () => {
+    const editor = create(createMemFs<MemFsEditorFile>(), { cwd: fromBasePath });
+    editor.write(path.join(fromBasePath, 'file-tpl-new.txt'), 'new');
+
+    const results = await Promise.resolve(
+      editor[method]('file-tpl*.txt', { relative: true }),
+    );
+
+    expect(results).toEqual([
+      'file-tpl-custom-delimiter.txt',
+      'file-tpl-include.txt',
+      'file-tpl-new.txt',
+      'file-tpl-partial.txt',
+      'file-tpl.txt',
+    ]);
+  });
 });
