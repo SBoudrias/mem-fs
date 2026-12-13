@@ -3,7 +3,7 @@ import { describe, beforeEach, afterEach, it, expect } from 'vitest';
 import os from 'node:os';
 import path from 'node:path';
 import { create as createMemFs } from 'mem-fs';
-import { type MemFsEditor, type MemFsEditorFile, create } from '../src/index.ts';
+import { type MemFsEditor, type MemFsEditorFile, create } from './src/index.ts';
 
 describe('#create(store, { cwd })', () => {
   let base: string;

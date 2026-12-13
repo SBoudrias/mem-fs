@@ -17,7 +17,6 @@
     "**/*.snap",
     "**/__snapshots__/**",
     "**/fixtures/**",
-    "**/*.test.ts",
-    "**/*.spec.ts"
+    "**/*.vitest.ts"
   ]
 }

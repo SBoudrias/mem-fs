@@ -11,8 +11,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { create as createMemFs, type Store } from 'mem-fs';
-import { type MemFsEditor, type MemFsEditorFile, create } from '../src/index.ts';
-import commitFileAsync from '../src/actions/commit-file-async.ts';
+import { type MemFsEditor, type MemFsEditorFile, create } from './src/index.ts';
+import commitFileAsync from './src/actions/commit-file-async.ts';
 
 // Permission mode are handled differently by windows.
 // More information can be found at Node source https://github.com/nodejs/node/blob/8cf33850bea691d8c53b2d4175c959c8549aa76c/deps/uv/src/win/fs.c#L1743-L1761

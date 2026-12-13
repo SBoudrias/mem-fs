@@ -8,7 +8,7 @@
  *   - mem-fs, from a tarball packed from this repository (head), and
  *   - the pinned published versions of mem-fs-editor (or any other consumer
  *     listed in matrix.json),
- * then runs the shared test suite (tests/*.spec.ts) inside it.
+ * then runs the shared test suite (tests/*.vitest.ts) inside it.
  *
  * The isolated project is created outside the repository tree on purpose:
  * the monorepo workspaces must not influence resolution, and the mem-fs
@@ -19,13 +19,13 @@
  * versions declare `mem-fs: ^4.0.0` as a peer dependency, and npm would
  * otherwise silently install a nested mem-fs@4 next to the head tarball,
  * making the tests pass against the wrong mem-fs. The resolution guard
- * (tests/compat-resolution.spec.ts) double-checks this at runtime.
+ * (tests/compat-resolution.vitest.ts) double-checks this at runtime.
  *
  * Run with a Node.js runtime with native type stripping (>= 22.18).
  */
 
 import { execFileSync } from 'node:child_process';
-import fs, { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
+import fs, { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -129,7 +129,10 @@ function packMemFs(stagingDir: string): PackedMemFs {
 function scaffoldProject(entry: MatrixEntry, memFs: PackedMemFs): string {
   const slug = Object.entries(entry)
     .filter(([name]) => name !== '$comment')
-    .map(([name, version]) => `${name.replaceAll('/', '-')}-${String(version)}`)
+    .map(
+      ([name, version]) =>
+        `${name.replaceAll('/', '-')}-${String(version).replaceAll(/[:@]/gu, '-')}`,
+    )
     .join('+');
   const projectDir = mkdtempSync(path.join(os.tmpdir(), `mem-fs-compat-${slug}-`));
 
@@ -152,9 +155,34 @@ function scaffoldProject(entry: MatrixEntry, memFs: PackedMemFs): string {
     `${JSON.stringify(manifest, null, 2)}\n`,
   );
 
+  // Vitest's default patterns don't include `*.vitest.ts` files.
+  writeFileSync(
+    path.join(projectDir, 'vitest.config.ts'),
+    `import { defineConfig } from 'vitest/config';
+
+export default defineConfig({
+  test: { include: ['tests/*.vitest.ts'] },
+});
+`,
+  );
+
   fs.cpSync(path.join(compatDir, 'tests'), path.join(projectDir, 'tests'), {
     recursive: true,
   });
+
+  // Only the suites whose dependencies the entry pins: the single-editor
+  // suite needs `mem-fs-editor`, the pairs suite needs the `writer` and
+  // `committer` aliases.
+  if (!('mem-fs-editor' in entry)) {
+    rmSync(path.join(projectDir, 'tests', 'editor.vitest.ts'));
+    rmSync(path.join(projectDir, 'tests', 'compat-resolution.vitest.ts'));
+  }
+
+  if (!('writer' in entry && 'committer' in entry)) {
+    rmSync(path.join(projectDir, 'tests', 'pairs.vitest.ts'));
+    rmSync(path.join(projectDir, 'tests', 'aliases.d.ts'));
+  }
+
   // Runtime metadata the tests use to guard the fixture itself.
   writeFileSync(
     path.join(projectDir, 'tests', 'compat-fixture.json'),

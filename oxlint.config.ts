@@ -20,6 +20,15 @@ export default defineConfig({
     es2024: true,
     node: true,
   },
+  overrides: [
+    {
+      // Ambient declaration files are scripts by definition: `declare
+      // module` blocks must stay outside a module for the declarations to
+      // apply globally (tools/compat/tests/aliases.d.ts).
+      files: ['**/*.d.ts'],
+      rules: { 'import/unambiguous': 'off' },
+    },
+  ],
   ignorePatterns: [
     'coverage/**',
     '.yarn/**',
@@ -146,10 +155,9 @@ export default defineConfig({
         caughtErrorsIgnorePattern: '^_',
       },
     ],
-    // Tests live in `.spec.ts` and `.test.ts` files
-    'vitest/consistent-test-filename': [
-      'error',
-      { pattern: String.raw`.*\.(test|spec)\.ts` },
-    ],
+    // Tests live in `*.vitest.ts` files (Inquirer.js nomenclature); the
+    // compat harness suite keeps `.spec.ts`, run inside its isolated
+    // scaffolded projects rather than the monorepo run.
+    'vitest/consistent-test-filename': ['error', { pattern: String.raw`.*\.vitest\.ts` }],
   },
 });

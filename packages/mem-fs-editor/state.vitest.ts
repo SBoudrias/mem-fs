@@ -23,8 +23,8 @@ import {
   setDeletedFileState,
   setFileState,
   setModifiedFileState,
-} from '../src/state.ts';
-import type { MemFsEditorFile } from '../src/index.ts';
+} from './src/state.ts';
+import type { MemFsEditorFile } from './src/index.ts';
 import { getFixture } from './fixtures.ts';
 
 const fixtureFile = getFixture('file-a.txt');

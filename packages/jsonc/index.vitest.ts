@@ -7,7 +7,7 @@ import {
   type MemFsEditor,
   type MemFsEditorFile,
 } from 'mem-fs-editor';
-import { jsonc, parse, stringify } from '../src/index.ts';
+import { jsonc, parse, stringify } from './src/index.ts';
 
 const tsconfigPath = path.join(os.tmpdir(), 'mem-fs-jsonc', 'tsconfig.json');
 

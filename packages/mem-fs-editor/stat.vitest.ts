@@ -4,7 +4,7 @@ import fsPromises from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { create as createMemFs } from 'mem-fs';
-import { create, type MemFsEditor, type MemFsEditorFile } from '../src/index.ts';
+import { create, type MemFsEditor, type MemFsEditorFile } from './src/index.ts';
 import { getFixture } from './fixtures.ts';
 
 describe.each(['stat', 'statAsync'] as const)('#%s()', (method) => {

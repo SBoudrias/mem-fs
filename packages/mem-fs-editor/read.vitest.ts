@@ -1,6 +1,6 @@
 import { describe, beforeEach, it, expect, expectTypeOf } from 'vitest';
 import os from 'node:os';
-import { type MemFsEditor, type MemFsEditorFile, create } from '../src/index.ts';
+import { type MemFsEditor, type MemFsEditorFile, create } from './src/index.ts';
 import { create as createMemFs } from 'mem-fs';
 import { getFixture } from './fixtures.ts';
 

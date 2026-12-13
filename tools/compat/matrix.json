@@ -8,5 +8,30 @@
   },
   {
     "mem-fs-editor": "latest"
+  },
+  {
+    "$comment": "Pairs entries: two pinned mem-fs-editor versions under the `writer` and `committer` npm aliases, one shared head mem-fs store — the mixed-store shape of https://github.com/SBoudrias/mem-fs/issues/180. All ordered pairs of the versions the issue exercised (12.0.9, 12.1.0, 13.0.0): what one editor writes, the other must commit identically.",
+    "writer": "npm:mem-fs-editor@12.0.9",
+    "committer": "npm:mem-fs-editor@12.1.0"
+  },
+  {
+    "writer": "npm:mem-fs-editor@12.0.9",
+    "committer": "npm:mem-fs-editor@13.0.0"
+  },
+  {
+    "writer": "npm:mem-fs-editor@12.1.0",
+    "committer": "npm:mem-fs-editor@12.0.9"
+  },
+  {
+    "writer": "npm:mem-fs-editor@12.1.0",
+    "committer": "npm:mem-fs-editor@13.0.0"
+  },
+  {
+    "writer": "npm:mem-fs-editor@13.0.0",
+    "committer": "npm:mem-fs-editor@12.0.9"
+  },
+  {
+    "writer": "npm:mem-fs-editor@13.0.0",
+    "committer": "npm:mem-fs-editor@12.1.0"
   }
 ]

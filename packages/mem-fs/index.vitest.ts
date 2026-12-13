@@ -3,7 +3,7 @@ import assert from 'node:assert';
 import path from 'node:path';
 import File from 'vinyl';
 
-import { create, type Store } from '../src/index.ts';
+import { create, type Store } from './src/index.ts';
 import { Duplex } from 'node:stream';
 
 const fixtureA = 'fixtures/file-a.txt';

@@ -3,14 +3,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { create as createMemFs } from 'mem-fs';
 import { setFileState } from 'mem-fs/state';
-import { create, type MemFsEditor, type MemFsEditorFile } from '../src/index.ts';
+import { create, type MemFsEditor, type MemFsEditorFile } from './src/index.ts';
 import {
   commonDir,
   getCommonPath,
   globify,
   matchPatterns,
   normalizePath,
-} from '../src/util.ts';
+} from './src/util.ts';
 import { getFixture } from './fixtures.ts';
 
 describe('normalizePath()', () => {
