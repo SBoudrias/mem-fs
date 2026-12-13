@@ -246,6 +246,7 @@ By default only modified files are passed through the pipeline.
 Pass a custom filter `options.filter` to customize files passed through the pipeline.
 If provided, `...transforms` is a vararg of TransformStream to be applied on a stream of vinyl files (like gulp plugins).
 `commitTransform` is appended to `transforms` and persists modified files to disk, non modified files are passed through.
+A modified file the disk already holds, with the same contents and mode, is committed without being rewritten.
 
 Each file passed through the pipeline carries its `editorMetadata` (if any), so transforms can read it to drive content processing. See [File metadata](#file-metadata).
 
@@ -383,6 +384,6 @@ File-state helpers (`setFileState`, `isFilePending`, `clearFileState`, `markComm
 
 These changes are on `main`, for the next release:
 
-- Writing contents identical to a file already in the store keeps the file's state: a file loaded from disk and written back unchanged is not pending, so `commit()` leaves it untouched and its transforms (a conflict checker, for example) do not get it.
+- A write marks its file as modified, whether or not the store already held it; `commit()` is what skips the disk write when a modified file matches what the disk holds (same contents and mode).
 - Relative paths resolve against `create(store, { cwd })` when given, and otherwise against `process.cwd()` as it was when the editor was created: a later `process.chdir()` no longer moves the editor (see [`createEditor(store, { cwd })`](#createeditorstore--cwd-)).
 - `mem-fs` moved from `peerDependencies` to `dependencies`, so installing `mem-fs-editor` installs `mem-fs` directly without requiring consumers to declare it separately.
