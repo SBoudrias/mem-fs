@@ -29,9 +29,10 @@ export function writeInternal<EditorFile extends MemFsEditorFile>(
     // writes are preserved.
     const existingFile = store.get(file.path);
     // A write marks the file modified, whatever the store holds: the copy in
-    // memory tells nothing about the disk, which `commit()` compares the file
-    // with, leaving an unchanged one untouched. Identical contents written again
-    // to a file already modified change nothing, so the store is not notified.
+    // memory is the disk as it was when loaded, and may be stale. `commit()`
+    // compares the file with the disk itself, leaving an unchanged one untouched.
+    // Identical contents written again to a file already modified change nothing,
+    // so the store is not notified.
     if (
       existingFile.state !== 'modified' ||
       !isMemFsEditorFileEqual(existingFile, file)

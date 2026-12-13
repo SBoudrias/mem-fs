@@ -176,6 +176,47 @@ describe('#commit()', () => {
     expect(fs.statSync(file).mtimeMs).toBeLessThan(Date.now() - 30_000);
   });
 
+  it('does not rewrite a file when identical contents were written without loading the disk version', async () => {
+    const file = path.join(output, 'unchanged-not-loaded.txt');
+    fs.mkdirSync(output, { recursive: true });
+    fs.writeFileSync(file, 'same content');
+    const oldTime = new Date(Date.now() - 60_000);
+    fs.utimesSync(file, oldTime, oldTime);
+
+    memFs.write(file, 'same content');
+    await memFs.commit();
+
+    expect(fs.statSync(file).mtimeMs).toBeLessThan(Date.now() - 30_000);
+    expect(memFs.store.get(file).committed).toBe(true);
+  });
+
+  it('passes a file written with identical contents through the transforms, loaded before or not', async () => {
+    const loaded = path.join(output, 'unchanged-loaded.txt');
+    const notLoaded = path.join(output, 'unchanged-not-loaded.txt');
+    fs.mkdirSync(output, { recursive: true });
+    fs.writeFileSync(loaded, 'same content');
+    fs.writeFileSync(notLoaded, 'same content');
+
+    memFs.read(loaded);
+    memFs.write(loaded, 'same content');
+    memFs.write(notLoaded, 'same content');
+
+    const seen: string[] = [];
+    await memFs.commit(
+      Duplex.from(async function* collectFiles(
+        generator: AsyncIterable<MemFsEditorFile>,
+      ) {
+        for await (const file of generator) {
+          seen.push(file.path);
+          yield file;
+        }
+      }),
+    );
+
+    expect(seen).toContain(loaded);
+    expect(seen).toContain(notLoaded);
+  });
+
   it('rewrites a file when different contents were written over the disk version', async () => {
     const file = path.join(output, 'changed.txt');
     fs.mkdirSync(output, { recursive: true });
