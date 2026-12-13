@@ -4,7 +4,7 @@
     "tsc": {
       "dependsOn": ["^tsc"],
       "outputs": ["dist/**"],
-      "inputs": ["../../package.json", "package.json", "src/**", "!**/*.vitest.ts"]
+      "inputs": ["../../package.json", "package.json", "src/**"]
     },
     "//#lint:oxlint": {
       "inputs": [

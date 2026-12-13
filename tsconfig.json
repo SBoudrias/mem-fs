@@ -3,8 +3,7 @@
   "include": [
     "vitest.*.ts",
     "tools/**/*",
-    "**/*.vitest.ts",
-    "packages/*/fixtures.ts",
+    "packages/*/test/**/*.ts",
     "**/*.d.ts",
     "**/examples/**/*"
   ],

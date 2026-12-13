@@ -15,7 +15,7 @@ export default defineConfig({
       '**/tsconfig.json',
     ],
     pool: 'forks',
-    include: ['packages/*/*.vitest.ts'],
+    include: ['packages/*/test/**/*.vitest.ts'],
     testTimeout: 5000,
     coverage: {
       provider: 'v8',
