@@ -1,4 +1,4 @@
-import type { Store } from 'mem-fs';
+import type { FileTransform, PipelineOptions, Store } from 'mem-fs';
 import type { StatefulFile } from 'mem-fs/state';
 import assert from 'node:assert';
 import type fs from 'node:fs';
@@ -8,7 +8,7 @@ import File from 'vinyl';
 import extend from 'deep-extend';
 import { copyFiles, type CopyOptions } from './operations/copy.ts';
 import { copyFilesAsync, type CopyAsyncOptions } from './operations/copy-async.ts';
-import commit from './actions/commit.ts';
+import { commitFiles } from './operations/commit.ts';
 import { globFiles, globFilesAsync, type GlobOptions } from './operations/glob.ts';
 import { statFile, statFileAsync } from './operations/stat.ts';
 import { dumpFiles, type MemFsEditorFileDump } from './operations/dump.ts';
@@ -97,8 +97,6 @@ export interface MemFsEditorFile extends StatefulFile {
 export interface VinylMemFsEditorFile
   extends Omit<File, 'contents' | 'stat'>, MemFsEditorFile {}
 
-// Declaration merging: the interface below adds methods to the class.
-// oxlint-disable-next-line typescript/no-unsafe-declaration-merging
 export class MemFsEditor<
   EditorFile extends MemFsEditorFile = VinylMemFsEditorFile,
   TemplateTransformOptions = DefaultTemplateOptions,
@@ -489,20 +487,18 @@ export class MemFsEditor<
 
     return this.writeJSON(filepath, newContent, replacer, space, options);
   }
-}
 
-// Declaration merging: this interface adds the remaining prototype actions to the
-// class above; it goes away as those actions become class methods.
-// oxlint-disable-next-line typescript/no-unsafe-declaration-merging
-export interface MemFsEditor<
-  EditorFile extends MemFsEditorFile = VinylMemFsEditorFile,
-  // oxlint-disable-next-line no-unused-vars
-  TemplateTransformOptions = DefaultTemplateOptions,
-> {
-  commit: typeof commit<EditorFile>;
+  /**
+   * Commit the store files to disk, running the given transforms over the
+   * pending files before they are written.
+   */
+  async commit(
+    options?: PipelineOptions<EditorFile> | FileTransform<EditorFile>,
+    ...transforms: FileTransform<EditorFile>[]
+  ): Promise<void> {
+    await commitFiles(this, options, ...transforms);
+  }
 }
-
-MemFsEditor.prototype.commit = commit;
 
 export function create<T extends MemFsEditorFile>(
   store: Store<T>,

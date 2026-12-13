@@ -30,7 +30,7 @@ Treat `packages/*/dist` as generated build output.
 
 `MemFsEditor` is a class: its methods (`read`, `write`, `copy`, `copyTpl`, `writeJSON`, …) are declared in the class body in `packages/mem-fs-editor/src/index.ts`. The larger ones delegate to helper modules that take the editor as their first argument, typed `MemFsEditorBase` (`template.ts`): file operations live in `packages/mem-fs-editor/src/operations/` (`copyFiles(editor, …)` in `copy.ts`, `deleteFiles` in `delete.ts`, `globFiles` in `glob.ts`, `dumpFiles` in `dump.ts`, …).
 
-`packages/mem-fs-editor/src/actions/` keeps the last typed `this` action, `commit` (`commit.ts`, with an explicit `this: MemFsEditorBase` parameter), and `commitFileAsync` (`commit-file-async.ts`, used by the commit transform in `transform.ts`). `commit` is attached with `MemFsEditor.prototype.commit = commit` and typed through the `interface MemFsEditor` declaration merging at the end of `index.ts`, which goes away once `commit` becomes a class method.
+`packages/mem-fs-editor/src/actions/` keeps `commitFileAsync` (`commit-file-async.ts`, used by the commit transform in `transform.ts`). `commit` is a class method like the others and delegates to `commitFiles` in `operations/commit.ts`.
 
 When adding or changing a method, declare it in the `MemFsEditor` class; do not add prototype actions.
 
