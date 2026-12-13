@@ -7,10 +7,14 @@ import type { MemFsEditorFile } from '../index.ts';
 type CompareFile = { contents: null | Buffer; stat?: { mode?: number } | null };
 
 export const isMemFsEditorFileEqual = (a: CompareFile, b: CompareFile): boolean => {
-  // Compare the mode only when both files carry a stat: files loaded from disk
-  // always have one, while files built by the editor may not. A missing stat
-  // is not a content difference, so it must not fail the comparison.
-  if (a.stat?.mode != null && b.stat?.mode != null && a.stat.mode !== b.stat.mode) {
+  // A write carrying a mode always applies it: over a file without a stat
+  // (never loaded, built by the editor) the incoming mode must not be
+  // dropped by an identical-contents comparison. A write without a stat
+  // leaves the file's own mode alone and is not a content difference.
+  if (
+    b.stat?.mode != null &&
+    (a.stat?.mode == null || (a.stat.mode & 0o777) !== (b.stat.mode & 0o777))
+  ) {
     return false;
   }
 

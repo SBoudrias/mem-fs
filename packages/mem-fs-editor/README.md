@@ -382,12 +382,8 @@ File-state helpers (`setFileState`, `isFilePending`, `clearFileState`, `markComm
 
 ### After 13.0.0
 
-- Writing contents identical to a file already in the store keeps the file's state: a file loaded from disk and written back unchanged is not pending, so `commit()` leaves it untouched and its transforms (a conflict checker, for example) do not get it.
-- Relative paths resolve against `create(store, { cwd })` when given, and otherwise against `process.cwd()` as it was when the editor was created: a later `process.chdir()` no longer moves the editor (see [`createEditor(store, { cwd })`](#createeditorstore--cwd-)).
-- `mem-fs` moved from `peerDependencies` to `dependencies`, so installing `mem-fs-editor` installs `mem-fs` directly without requiring consumers to declare it separately.
-
-### After 13.1.0
-
 These changes are on `main`, for the next release:
 
-- A write marks the file as modified again, as up to 13.0.0, whether the file was loaded in the store before or not. This replaces the change of 13.1.0 listed above, where identical contents written to a file already in the store kept its state: every written file is pending, and the transforms of `commit()` (a conflict checker, for example) get it. `commit()` is what compares a modified file with the disk, and leaves it untouched there when its contents and mode are the same.
+- A write marks its file as modified, whether or not the store already held it; `commit()` is what skips the disk write when a modified file matches what the disk holds (same contents and mode).
+- Relative paths resolve against `create(store, { cwd })` when given, and otherwise against `process.cwd()` as it was when the editor was created: a later `process.chdir()` no longer moves the editor (see [`createEditor(store, { cwd })`](#createeditorstore--cwd-)).
+- `mem-fs` moved from `peerDependencies` to `dependencies`, so installing `mem-fs-editor` installs `mem-fs` directly without requiring consumers to declare it separately.

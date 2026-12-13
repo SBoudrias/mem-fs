@@ -139,6 +139,23 @@ describe('#write()', () => {
     expect((memFs.store.get(filepath).stat?.mode ?? 0) & 0o777).toBe(0o755);
   });
 
+  it('takes the mode of an identical write to a file modified without a stat', () => {
+    const filepath = getFixture('file-a.txt');
+    memFs.write(filepath, 'some text');
+
+    const other = path.join(os.tmpdir(), `mem-fs-editor-mode-${String(Math.random())}`);
+    fs.writeFileSync(other, 'some text');
+    fs.chmodSync(other, 0o755);
+    try {
+      memFs.write(filepath, 'some text', { stat: fs.statSync(other) });
+    } finally {
+      fs.rmSync(other, { force: true });
+    }
+
+    expect(addSpy).toHaveBeenCalledTimes(2);
+    expect((memFs.store.get(filepath).stat?.mode ?? 0) & 0o777).toBe(0o755);
+  });
+
   it('merges metadata of an identical write to a file loaded from disk, marking it modified', () => {
     const filepath = getFixture('file-a.txt');
     const contents = memFs.read(filepath);
