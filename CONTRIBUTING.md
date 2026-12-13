@@ -30,7 +30,7 @@ git checkout main
 git pull
 
 yarn lerna version           # interactive: pick the bump per package
-# → updates each package.json + CHANGELOG
+# → updates each package.json (no CHANGELOG files — notes live on the GitHub release page)
 # → commits "chore(release): publish"
 # → creates tags like mem-fs@4.1.6 and/or mem-fs-editor@12.0.7
 
