@@ -37,9 +37,43 @@ async function write(file: MemFsEditorFile): Promise<void> {
   }
 }
 
+/**
+ * Whether the disk already holds the file as it would be written: a regular
+ * file with the same contents, and the same permissions when the file carries
+ * a mode.
+ */
+async function isUnchanged(file: MemFsEditorFile): Promise<boolean> {
+  const { contents } = file;
+  if (!contents) {
+    return false;
+  }
+
+  try {
+    const diskStat = await fs.stat(file.path);
+    if (!diskStat.isFile() || diskStat.size !== contents.length) {
+      return false;
+    }
+
+    const mode = file.stat?.mode;
+    if (mode != null && (diskStat.mode & 0o777) !== (mode & 0o777)) {
+      return false;
+    }
+
+    return contents.equals(await fs.readFile(file.path));
+  } catch {
+    // Missing or unreadable: the write reports what is wrong, if anything.
+    return false;
+  }
+}
+
 export default async function commitFileAsync(file: MemFsEditorFile): Promise<void> {
   if (file.state === 'modified') {
-    await write(file);
+    // The disk is what tells whether a write is needed: a file written with
+    // the contents it already has there is committed without being rewritten.
+    if (!(await isUnchanged(file))) {
+      await write(file);
+    }
+
     markCommitted(file);
   } else if (file.state === 'deleted' && isFilePending(file)) {
     await fs.rm(file.path, { recursive: true });

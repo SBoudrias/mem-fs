@@ -16,8 +16,8 @@ import { type MemFsEditor, type MemFsEditorFile, create } from '../src/index.ts'
  * - after every commit, the disk matches the model.
  *
  * The model encodes the semantics the editor is expected to keep, including
- * the two historically broken shapes: rewriting identical contents after a
- * commit must still reach a disk that changed externally (#162/#181), and a
+ * the two historically broken shapes: rewriting identical contents must
+ * still reach a disk that changed externally (#162/#181), and a
  * copy must never carry the commit state of its source (#171). Commands the
  * editor would reject (copying or appending to a missing file) are skipped
  * by the model before the editor runs them.
@@ -132,24 +132,14 @@ class EditorModel {
   }
 
   /**
-   * `write()`: a path not yet cached in the store always enters modified; a
-   * cached file keeps its state when the contents are identical and the
-   * memory copy is a faithful baseline — a cleared state (`stateCleared`)
-   * means the disk may have moved on, so the comparison never skips the
-   * write (#181).
+   * `write()`: the file enters modified whatever the store holds, cached or
+   * not, so a write never depends on what was read before it; `commit()` is
+   * what leaves a file the disk already holds untouched.
    */
   #write(filePath: string, contents: string): void {
-    const inStore = this.#files.has(filePath);
     const file = this.#observe(filePath);
-    if (
-      !inStore ||
-      file.state === 'deleted' ||
-      file.stateCleared != null ||
-      file.contents !== contents
-    ) {
-      file.state = 'modified';
-      file.contents = contents;
-    }
+    file.state = 'modified';
+    file.contents = contents;
   }
 
   /**

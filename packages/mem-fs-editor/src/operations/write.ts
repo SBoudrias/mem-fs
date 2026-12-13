@@ -28,21 +28,12 @@ export function writeInternal<EditorFile extends MemFsEditorFile>(
     // Merge the write onto the existing file so custom properties added by earlier
     // writes are preserved.
     const existingFile = store.get(file.path);
-    // Writing identical contents to a file already in the store keeps its current
-    // state, so `commit()` leaves unchanged files untouched on disk. A deleted file
-    // is always written back, and differing contents or mode mark the file as
-    // modified. editorMetadata never reaches the disk, so a write only carrying it
-    // is merged without marking the file modified.
-    //
-    // A cleared state (`stateCleared`) means the memory copy may be stale relative
-    // to the disk: after a `commit()`, or a `resolveConflict` callback calling
-    // `clearFileState`, disk and memory can disagree. In that case the identical
-    // contents comparison is not a faithful baseline, so the write always marks the
-    // file modified again.
-    const isFaithfulBaseline = existingFile.stateCleared == null;
+    // A write marks the file modified, whatever the store holds: the copy in
+    // memory tells nothing about the disk, which `commit()` compares the file
+    // with, leaving an unchanged one untouched. Identical contents written again
+    // to a file already modified change nothing, so the store is not notified.
     if (
-      existingFile.state === 'deleted' ||
-      !isFaithfulBaseline ||
+      existingFile.state !== 'modified' ||
       !isMemFsEditorFileEqual(existingFile, file)
     ) {
       const { contents, stat } = file;

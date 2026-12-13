@@ -59,17 +59,32 @@ describe('#write()', () => {
     expect(addSpy).toHaveBeenCalledOnce();
   });
 
-  it("doesn't mark a file loaded from disk as modified when writing identical contents", () => {
+  it('marks a file loaded from disk as modified when writing identical contents', () => {
     const filepath = getFixture('file-a.txt');
     const contents = memFs.read(filepath);
 
     memFs.write(filepath, contents);
 
-    expect(addSpy).not.toHaveBeenCalled();
-    expect(memFs.store.get(filepath).state).toBeUndefined();
+    expect(addSpy).toHaveBeenCalledOnce();
+    expect(memFs.store.get(filepath).state).toBe('modified');
   });
 
-  it("doesn't mark a file loaded from disk as modified when writing identical contents with its own stat", () => {
+  it('gives a write the same state whether the file was loaded before or not', () => {
+    const filepath = getFixture('file-a.txt');
+    const contents = fs.readFileSync(filepath, 'utf8');
+    const otherStore = createMemFs<MemFsEditorFile>();
+    const otherMemFs = create(otherStore);
+
+    // Loading the file must not change what a later write does.
+    memFs.exists(filepath);
+    memFs.write(filepath, contents);
+    otherMemFs.write(filepath, contents);
+
+    expect(memFs.store.get(filepath).state).toBe('modified');
+    expect(otherStore.get(filepath).state).toBe('modified');
+  });
+
+  it('marks a file loaded from disk as modified when writing identical contents with its own stat', () => {
     const filepath = getFixture('file-a.txt');
     memFs.read(filepath);
 
@@ -77,8 +92,8 @@ describe('#write()', () => {
       stat: fs.statSync(filepath),
     });
 
-    expect(addSpy).not.toHaveBeenCalled();
-    expect(memFs.store.get(filepath).state).toBeUndefined();
+    expect(addSpy).toHaveBeenCalledOnce();
+    expect(memFs.store.get(filepath).state).toBe('modified');
   });
 
   it('marks a file loaded from disk as modified when writing different contents', () => {
@@ -107,14 +122,45 @@ describe('#write()', () => {
     expect(memFs.store.get(filepath).state).toBe('modified');
   });
 
-  it('merges metadata of an identical write without marking the file modified', () => {
+  it('takes the mode of an identical write to a file already modified', () => {
+    const filepath = getFixture('file-a.txt');
+    memFs.write(filepath, 'some text', { stat: fs.statSync(filepath) });
+
+    const other = path.join(os.tmpdir(), `mem-fs-editor-mode-${String(Math.random())}`);
+    fs.writeFileSync(other, 'some text');
+    fs.chmodSync(other, 0o755);
+    try {
+      memFs.write(filepath, 'some text', { stat: fs.statSync(other) });
+    } finally {
+      fs.rmSync(other, { force: true });
+    }
+
+    expect(addSpy).toHaveBeenCalledTimes(2);
+    expect((memFs.store.get(filepath).stat?.mode ?? 0) & 0o777).toBe(0o755);
+  });
+
+  it('merges metadata of an identical write to a file loaded from disk, marking it modified', () => {
     const filepath = getFixture('file-a.txt');
     const contents = memFs.read(filepath);
 
     memFs.write(filepath, contents, { metadata: { cleanupMarks: true } });
 
-    expect(memFs.store.get(filepath).state).toBeUndefined();
+    expect(memFs.store.get(filepath).state).toBe('modified');
     expect(memFs.store.get(filepath).editorMetadata).toEqual({ cleanupMarks: true });
+  });
+
+  it('merges metadata of an identical write to a file already modified', () => {
+    const filepath = getFixture('file-a.txt');
+    memFs.write(filepath, 'some text', { metadata: { first: true } });
+
+    memFs.write(filepath, 'some text', { metadata: { cleanupMarks: true } });
+
+    expect(addSpy).toHaveBeenCalledTimes(2);
+    expect(memFs.store.get(filepath).state).toBe('modified');
+    expect(memFs.store.get(filepath).editorMetadata).toEqual({
+      first: true,
+      cleanupMarks: true,
+    });
   });
 
   it('writes a file back after deleting it, even with identical contents', () => {

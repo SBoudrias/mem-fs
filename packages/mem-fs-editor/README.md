@@ -246,6 +246,7 @@ By default only modified files are passed through the pipeline.
 Pass a custom filter `options.filter` to customize files passed through the pipeline.
 If provided, `...transforms` is a vararg of TransformStream to be applied on a stream of vinyl files (like gulp plugins).
 `commitTransform` is appended to `transforms` and persists modified files to disk, non modified files are passed through.
+A modified file the disk already holds, with the same contents and mode, is committed without being rewritten.
 
 Each file passed through the pipeline carries its `editorMetadata` (if any), so transforms can read it to drive content processing. See [File metadata](#file-metadata).
 
@@ -379,10 +380,14 @@ File-state helpers (`setFileState`, `isFilePending`, `clearFileState`, `markComm
 - `copyTpl()`, `copyTplAsync()` and `appendTpl()` render with the renderer given to `create(store, { template })`, [`@mem-fs/ejs`](../ejs/README.md) (EJS 7, EJS 6 before) by default. `copyTpl()` and `copyTplAsync()` no longer call `copy()` and `copyAsync()`: code that wrapped or overrode those methods to see the rendered files must pass its own renderer in the `template` option instead (see [Templates](#templates)).
 - `read(path, { defaults: undefined })` returns `undefined` instead of `null`.
 
-### After 13.0.0
-
-These changes are on `main`, for the next release:
+### From 13.0.0 to 13.1.0
 
 - Writing contents identical to a file already in the store keeps the file's state: a file loaded from disk and written back unchanged is not pending, so `commit()` leaves it untouched and its transforms (a conflict checker, for example) do not get it.
 - Relative paths resolve against `create(store, { cwd })` when given, and otherwise against `process.cwd()` as it was when the editor was created: a later `process.chdir()` no longer moves the editor (see [`createEditor(store, { cwd })`](#createeditorstore--cwd-)).
 - `mem-fs` moved from `peerDependencies` to `dependencies`, so installing `mem-fs-editor` installs `mem-fs` directly without requiring consumers to declare it separately.
+
+### After 13.1.0
+
+These changes are on `main`, for the next release:
+
+- A write marks the file as modified again, as up to 13.0.0, whether the file was loaded in the store before or not: every written file is pending, and the transforms of `commit()` (a conflict checker, for example) get it. `commit()` is what compares a modified file with the disk, and leaves it untouched there when its contents and mode are the same.
