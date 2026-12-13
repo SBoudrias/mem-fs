@@ -35,6 +35,15 @@ export function normalizePath(filePath: string): string {
   return prefix + segments.join('/');
 }
 
+/**
+ * Path of `filePath` relative to `basePath`, with `/` separators on every
+ * platform: both paths are normalized first, so a windows-style base yields
+ * forward slashes too, whatever the platform runs the editor.
+ */
+export function relativizePath(basePath: string, filePath: string): string {
+  return path.posix.relative(normalizePath(basePath), normalizePath(filePath));
+}
+
 export function commonDir(paths: string[]): string {
   const [first, ...rest] = paths;
   if (first === undefined) {

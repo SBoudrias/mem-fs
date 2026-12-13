@@ -114,4 +114,15 @@ describe('#delete()', () => {
       memFs.delete('*.txt', { globOptions });
     }).toThrow('`globOptions.cwd` was removed, pass `fromBasePath` instead');
   });
+
+  it('accepts the relative option without changing the deletion', () => {
+    const fromBasePath = getFixture();
+    memFs.write(path.join(fromBasePath, 'file-tpl-new.txt'), 'new');
+    // oxlint-disable-next-line typescript/no-deprecated -- fromBasePath stays honored while deprecated
+    memFs.delete(['file-tpl*.txt', '!file-tpl.txt'], { fromBasePath, relative: true });
+
+    expect(memFs.exists(getFixture('file-tpl.txt'))).toBe(true);
+    expect(memFs.exists(getFixture('file-tpl-include.txt'))).toBe(false);
+    expect(memFs.exists(getFixture('file-tpl-new.txt'))).toBe(false);
+  });
 });
