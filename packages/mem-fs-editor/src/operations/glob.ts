@@ -149,13 +149,18 @@ function matchFiles<EditorFile extends MemFsEditorFile>(
         ),
       ...storeFiles.map((filePath) => path.resolve(filePath)),
     ]),
-  ].toSorted();
+  ];
 
   // The relative results root at the base the patterns resolve against: the
   // editor base, or `fromBasePath` when the deprecated option is still given.
-  return options.relative === true
-    ? matches.map((filePath) => relativizePath(fromBasePath, filePath))
-    : matches;
+  // They are sorted once relative, so their order follows the `/` separators
+  // they carry, the same on every platform, and not the platform separators of
+  // the absolute paths they come from.
+  return (
+    options.relative === true
+      ? matches.map((filePath) => relativizePath(fromBasePath, filePath))
+      : matches
+  ).toSorted();
 }
 
 export function globFiles<EditorFile extends MemFsEditorFile>(

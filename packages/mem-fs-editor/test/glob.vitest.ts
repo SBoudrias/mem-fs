@@ -133,6 +133,21 @@ describe.each(['glob', 'globAsync'] as const)('#%s()', (method) => {
     );
   });
 
+  it('sorts the relative paths as they are returned', async () => {
+    // Sorted as absolute paths, `nested/-.txt` would come after `file-a.txt`
+    // (`/base/f…` before `/base/nested/-…`); relative to `nested`, `-.txt`
+    // sorts before `../file-a.txt`.
+    const base = getFixture('nested');
+    memFs.write(path.join(base, '-.txt'), 'dash');
+
+    const results = await run(['-.txt', '../file-a.txt'], {
+      fromBasePath: base,
+      relative: true,
+    });
+
+    expect(results).toEqual(['-.txt', '../file-a.txt']);
+  });
+
   it('roots the relative paths at fromBasePath when it is given', async () => {
     memFs.write(getFixture('nested/new.txt'), 'new');
 
