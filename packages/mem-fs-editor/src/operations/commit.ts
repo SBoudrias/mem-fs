@@ -1,12 +1,12 @@
 import { isFileTransform, type FileTransform, type PipelineOptions } from 'mem-fs';
-import type { MemFsEditorFile } from '../index.ts';
-import type { MemFsEditorBase } from '../template.ts';
-
-import { createCommitTransform } from '../transform.ts';
 import { isFilePending } from 'mem-fs/state';
 
-async function commit<EditorFile extends MemFsEditorFile>(
-  this: MemFsEditorBase<EditorFile>,
+import type { MemFsEditorFile } from '../index.ts';
+import type { MemFsEditorBase } from '../template.ts';
+import { createCommitTransform } from '../transform.ts';
+
+export function commitFiles<EditorFile extends MemFsEditorFile>(
+  editor: MemFsEditorBase<EditorFile>,
   options?: PipelineOptions<EditorFile> | FileTransform<EditorFile>,
   ...transforms: FileTransform<EditorFile>[]
 ): Promise<void> {
@@ -18,11 +18,9 @@ async function commit<EditorFile extends MemFsEditorFile>(
     pipelineOptions = options;
   }
 
-  await this.store.pipeline(
+  return editor.store.pipeline(
     { filter: isFilePending, ...pipelineOptions },
     ...pipelineTransforms,
     createCommitTransform(),
   );
 }
-
-export default commit;
