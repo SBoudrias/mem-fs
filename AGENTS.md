@@ -28,7 +28,7 @@ Treat `packages/*/dist` as generated build output.
 
 ### Editor Methods (`packages/mem-fs-editor/src/index.ts`)
 
-`MemFsEditor` is a class: its methods (`read`, `write`, `copy`, `copyTpl`, `writeJSON`, …) are declared in the class body in `packages/mem-fs-editor/src/index.ts`. The larger ones delegate to helper modules in `packages/mem-fs-editor/src/` that take the editor as their first argument, typed `MemFsEditorBase` (`template.ts`): for example `copyFiles(editor, …)` in `copy.ts`, `deleteFiles` in `delete.ts`, `globFiles` in `glob.ts`, and `dumpFiles` in `dump.ts`.
+`MemFsEditor` is a class: its methods (`read`, `write`, `copy`, `copyTpl`, `writeJSON`, …) are declared in the class body in `packages/mem-fs-editor/src/index.ts`. The larger ones delegate to helper modules that take the editor as their first argument, typed `MemFsEditorBase` (`template.ts`): file operations live in `packages/mem-fs-editor/src/operations/` (`copyFiles(editor, …)` in `copy.ts`, `deleteFiles` in `delete.ts`, `globFiles` in `glob.ts`, `dumpFiles` in `dump.ts`, …).
 
 `packages/mem-fs-editor/src/actions/` keeps the last typed `this` action, `commit` (`commit.ts`, with an explicit `this: MemFsEditorBase` parameter), and `commitFileAsync` (`commit-file-async.ts`, used by the commit transform in `transform.ts`). `commit` is attached with `MemFsEditor.prototype.commit = commit` and typed through the `interface MemFsEditor` declaration merging at the end of `index.ts`, which goes away once `commit` becomes a class method.
 
@@ -51,10 +51,10 @@ When adding or changing a method, declare it in the `MemFsEditor` class; do not 
 
 ## Testing Guidelines
 
-- Unit tests live at each package root as `*.vitest.ts`, property tests as `*.prop.vitest.ts` (Inquirer.js nomenclature), with fixtures in `packages/<pkg>/fixtures/` and snapshots in `packages/<pkg>/__snapshots__/`.
+- Unit tests live in each package's `test/` folder as `*.vitest.ts`, property tests as `*.prop.vitest.ts` (Inquirer.js nomenclature), with fixtures in `packages/<pkg>/test/fixtures/` and snapshots in `packages/<pkg>/test/__snapshots__/`.
 - `tools/compat` specs are excluded from the monorepo Vitest run and executed independently via `node tools/compat/run.ts`.
 - Vitest enforces **100% coverage** (`thresholds: { '100': true }`) on `packages/*/src/**/*.ts` with `pool: 'forks'` and a 5-second test timeout. Every new branch in `src/` must be covered by tests.
-- Keep tests focused on observable behavior and reuse existing fixtures and helpers (`packages/mem-fs-editor/fixtures.ts`). Update snapshots with `yarn vitest run --update`.
+- Keep tests focused on observable behavior and reuse existing fixtures and helpers (`packages/mem-fs-editor/test/fixtures.ts`). Update snapshots with `yarn vitest run --update`.
 
 ## Commit & Pull Request Guidelines
 

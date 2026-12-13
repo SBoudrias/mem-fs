@@ -6,14 +6,18 @@ import { EOL } from 'node:os';
 import path from 'node:path';
 import File from 'vinyl';
 import extend from 'deep-extend';
-import { copyFiles, type CopyOptions } from './copy.ts';
-import { copyFilesAsync, type CopyAsyncOptions } from './copy-async.ts';
+import { copyFiles, type CopyOptions } from './operations/copy.ts';
+import { copyFilesAsync, type CopyAsyncOptions } from './operations/copy-async.ts';
 import commit from './actions/commit.ts';
-import { globFiles, globFilesAsync, type GlobOptions } from './glob.ts';
-import { statFile, statFileAsync } from './stat.ts';
-import { dumpFiles, type MemFsEditorFileDump } from './dump.ts';
-import { deleteFiles } from './delete.ts';
-import { writeInternal, resolveWriteOptions, type WriteOptions } from './write.ts';
+import { globFiles, globFilesAsync, type GlobOptions } from './operations/glob.ts';
+import { statFile, statFileAsync } from './operations/stat.ts';
+import { dumpFiles, type MemFsEditorFileDump } from './operations/dump.ts';
+import { deleteFiles } from './operations/delete.ts';
+import {
+  writeInternal,
+  resolveWriteOptions,
+  type WriteOptions,
+} from './operations/write.ts';
 import { ejs } from '@mem-fs/ejs';
 import { DEFAULT_JSON, type JSONOptions, type JSONReplacer } from './json.ts';
 import type {
@@ -80,7 +84,7 @@ function resolveCopyTplOptions<
 }
 
 export type { PipelineOptions, FileTransform } from 'mem-fs';
-export type { GlobOptions } from './glob.ts';
+export type { GlobOptions } from './operations/glob.ts';
 
 export interface MemFsEditorFile extends StatefulFile {
   stat?: { mode?: number } | null;
