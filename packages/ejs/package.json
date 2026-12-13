@@ -1,6 +1,6 @@
 {
   "name": "@mem-fs/ejs",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "EJS template adapter for mem-fs-editor",
   "license": "MIT",
   "author": "Simon Boudrias <admin@simonboudrias.com>",
