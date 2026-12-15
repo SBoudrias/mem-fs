@@ -47,6 +47,9 @@
     "vite": "^8.3.1",
     "vitest": "^5.0.1"
   },
+  "resolutions": {
+    "fast-check": "^4.11.0"
+  },
   "nano-staged": {
     "*": "yarn oxfmt --no-error-on-unmatched-pattern",
     "*.m?[jt]sx?": "yarn oxlint --fix"
