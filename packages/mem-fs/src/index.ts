@@ -48,12 +48,14 @@ export function loadFile(filepath: string): File {
   // exist is not read.
   if (stat !== undefined) {
     try {
+      const fileContents = fs.readFileSync(filepath);
       return new File({
         cwd: process.cwd(),
         base: process.cwd(),
         path: path.resolve(filepath),
         stat,
-        contents: stripBomBuffer(fs.readFileSync(filepath)),
+        // strip-bom-buf types its return as Uint8Array; vinyl files hold Buffers.
+        contents: Buffer.from(stripBomBuffer(fileContents)),
       });
     } catch {
       // Unreadable: a file without contents, like a missing one.
