@@ -38,7 +38,7 @@
     "tsc": "tsc"
   },
   "dependencies": {
-    "strip-bom-buf": "^3.0.1",
+    "strip-bom-buf": "^4.0.0",
     "vinyl": "^3.0.1"
   },
   "peerDependencies": {

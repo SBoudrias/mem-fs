@@ -3536,7 +3536,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "mem-fs@workspace:packages/mem-fs"
   dependencies:
-    strip-bom-buf: "npm:^3.0.1"
+    strip-bom-buf: "npm:^4.0.0"
     vinyl: "npm:^3.0.1"
   peerDependencies:
     "@types/node": ">=18"
@@ -4639,12 +4639,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"strip-bom-buf@npm:^3.0.1":
-  version: 3.0.1
-  resolution: "strip-bom-buf@npm:3.0.1"
+"strip-bom-buf@npm:^4.0.0":
+  version: 4.0.0
+  resolution: "strip-bom-buf@npm:4.0.0"
   dependencies:
     is-utf8: "npm:^0.2.1"
-  checksum: 10/eeee3d7bfdeec5ad901b61675145d3f0b3c5df95dfb50c3cffd0e38afa897ded90ccbd61949cf66507ec4b56d747d90cd10874b39b63affe61310c48d4f47ebf
+    uint8array-extras: "npm:^0.3.0"
+  checksum: 10/b33730c2f8df9a5fa70157354fe7763568e12c071a4074df3947e86fb526cbda266c05665c7f58c771fb9a99313d3da18914bd01b02af75abeddf654e1414820
   languageName: node
   linkType: hard
 
@@ -4948,6 +4949,13 @@ __metadata:
   bin:
     uglifyjs: bin/uglifyjs
   checksum: 10/6b9639c1985d24580b01bb0ab68e78de310d38eeba7db45bec7850ab4093d8ee464d80ccfaceda9c68d1c366efbee28573b52f95e69ac792354c145acd380b11
+  languageName: node
+  linkType: hard
+
+"uint8array-extras@npm:^0.3.0":
+  version: 0.3.0
+  resolution: "uint8array-extras@npm:0.3.0"
+  checksum: 10/d5c0fbc1bcdf3720bc497111812ffdf7073cf4d65146ef14d5a420eefac66789ab8925817ab6bca5bf3b4390e0065cb3df82e07a69b2a66368f3aa9ded4b9edc
   languageName: node
   linkType: hard
 
