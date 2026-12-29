@@ -171,7 +171,8 @@ export async function copyFilesAsync<
   if (typeof from === 'string') {
     const oneFile = await getOneFile(editor, from);
     if (oneFile != null) {
-      return copySingleAsync(editor, oneFile, resolvedTo, options);
+      await copySingleAsync(editor, oneFile, resolvedTo, options);
+      return;
     }
   }
 
